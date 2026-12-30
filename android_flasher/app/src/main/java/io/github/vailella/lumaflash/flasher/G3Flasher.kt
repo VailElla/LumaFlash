@@ -242,7 +242,7 @@ class G3Flasher(private val tx: HidTransport) {
         val expId = expectedDeviceId.trim()
 
         if (expectedV2 == false && liveV2) {
-            throw G3ProtocolError("硬件实时复核冲突：此前为 Legacy，但当前接入了 G3 V2.0 设备 ('$liveId')！已中止防变砖。")
+            throw G3ProtocolError("硬件实时复核冲突：此前为 Legacy，但当前接入了 G3 V2.0 设备 ('$liveId')！已中止。")
         }
         if (expectedV2 == true && !liveV2) {
             throw G3ProtocolError("硬件实时复核失败：预期为 G3 V2.0 ('$expId')，但 A0 握手无响应，已拒绝降级按 Legacy 写入！")
@@ -251,7 +251,7 @@ class G3Flasher(private val tx: HidTransport) {
             throw G3ProtocolError("G3 V2.0 实时握手未返回有效型号 ID，请重新扫描")
         }
         if (liveV2 && expId.isNotEmpty() && !liveId.equals(expId, ignoreCase = true)) {
-            throw G3ProtocolError("硬件实时复核发现设备已更换：预期 '$expId'，实测 '$liveId'，已中止刷写防变砖！")
+            throw G3ProtocolError("设备已更换：预期 '$expId'，实测 '$liveId'，已中止刷写。")
         }
 
         val v2Mode = liveV2
@@ -260,12 +260,12 @@ class G3Flasher(private val tx: HidTransport) {
         if (v2Mode && !force) {
             if (devId.isEmpty() || !FirmwareProbe.g3DeviceIdMatchesFirmware(devId, fw)) {
                 throw G3ProtocolError(
-                    "G3 V2.0 设备 ID '${devId.ifEmpty { "未知" }}' 与固件 '${fw.g3ContainerName.ifEmpty { fw.filename }}' 主干不匹配，已阻止写入防变砖！"
+                    "G3 V2.0 设备 ID '${devId.ifEmpty { "未知" }}' 与固件 '${fw.g3ContainerName.ifEmpty { fw.filename }}' 主干不匹配，已阻止写入。"
                 )
             }
         } else if (!v2Mode && !FirmwareProbe.isG3RawImage(fw)) {
             throw G3ProtocolError(
-                "固件 '${fw.filename}' 为 G3 V2.0 容器，但实测设备未响应 V2.0 握手（表现为 Legacy），已拒绝降级写入防变砖！"
+                "固件 '${fw.filename}' 为 G3 V2.0 容器，但实测设备未响应 V2.0 握手（表现为 Legacy），已拒绝降级写入。"
             )
         }
 

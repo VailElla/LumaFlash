@@ -95,7 +95,7 @@ export async function guideWorkflowChecks({evalJs, cdp, waitFor, check, opts}) {
       list();
       return opened && requests.length===1 && requests[0].url==="/api/guide/identify-original" &&
         /^[a-f0-9]{64}$/.test(requests[0].body.sha256) && Object.keys(requests[0].body).length===1 &&
-        msg.includes("匹配 LumaFlash 目录登记项") && msg.includes("设备型号和版本仍需另行核对") &&
+        msg.includes("匹配 LumaFlash 目录登记项") && msg.includes("请对照机身核对型号和版本") &&
         before[0]===state.target && before[1]===state.file && before[2]===state.connection;
     } finally { window.fetch = original; }
   })()`));
@@ -188,7 +188,7 @@ export async function guideWorkflowChecks({evalJs, cdp, waitFor, check, opts}) {
   await click("review");
   check("手动匹配必须独立确认并显示完整摘要",await evalJs(`
     $("confirm").open && !$("agreement").checked && $("commit").disabled &&
-    $("confirmCopy").textContent.includes("亲自核对本机型号、卡口及硬件版本") &&
+    $("confirmCopy").textContent.includes("我已核对机身型号、卡口及硬件版本") &&
     $("connectionTip").textContent.includes("设备售后确认版本") &&
     $("confirmDigest").textContent==="a".repeat(64) &&
     $("confirmFirmware").textContent.includes("本机制作 / 更新包配置") &&

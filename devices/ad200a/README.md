@@ -4,7 +4,7 @@ Godox AD200 Pro (VerA) 是 AD200 Pro 的 VerA 硬件版本（与标准版 AD200 
 
 本目录记录 **AD200pro_V1.60_VerA.bin**（45,636 B，sha256 `7cf66503…ba7b7b2a`）的静态逆向、私有密钥补丁与可选 `1/512` 超低功率解锁规格；补丁实现见 [`keypatch/devices/ad200a.py`](../../keypatch/devices/ad200a.py)（基于共享引擎 [`keypatch/families/cm0_flash.py`](../../keypatch/families/cm0_flash.py)）。
 
-> ⚠️ 先读仓库根 [`DISCLAIMER.md`](../../DISCLAIMER.md)。固件不随仓库分发；刷机前请保留同版本原版固件以便回滚。
+> 仓库不含原版固件。[刷写前](../../DISCLAIMER.md)请保留同版本原版固件以便回滚。
 > 离线验证 = 静态逐字节校验 + 原版 diff 边界校验 + Unicorn 调用级仿真（默认 **13/13 PASS**，`unlock_512` **18/18 PASS**）。
 
 ---

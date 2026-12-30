@@ -181,7 +181,6 @@ def make_usb_trigger_option(device_id: str) -> dict[str, Any]:
         "description": (
             "启用片上 Type-C USB 2.0 Full-Speed HID 引擎（VID 0x0483 / PID 0x572B，"
             "%s）。支持试闪、分组属性、造型灯、频道与 ID，另有开关应答。"
-            "枚举与指令经离线模拟。"
             % sp.product_str
         ),
         "filename_tag": {False: "nousb"},

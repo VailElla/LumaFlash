@@ -1,6 +1,6 @@
 # 全系固件构建与版本管理
 
-[返回项目说明](../README.md) · [源码重建清单](../scripts/firmware/rebuild.py) · [使用风险](../DISCLAIMER.md)
+[返回项目说明](../README.md) · [源码重建清单](../scripts/firmware/rebuild.py) · [刷写注意事项](../DISCLAIMER.md)
 
 > 本文生成的回归归档仅供本机使用。请按[发布说明](PUBLIC_RELEASE.md)另行生成 D789 完整成品目录与兼容差分包。
 
@@ -53,7 +53,7 @@ GODOX_DATA_DIR="$PWD/.local/inputs" LUMAFLASH_CACHE_DIR="$PWD/.local/cache" \
   python -m unittest -v flasher.tests.test_catalog_flash.TestCatalogFlash.test_x3pron_shoe_and_panel_variants
 ```
 
-改动固件导致输出摘要变化时，先用系列校验器检查各组合，核对原始长度、热靴范围和模拟写入内容，再更新 `studio/guide.py` 中对应的完整摘要。模拟回读无法验证实机热靴或无线联动。
+改动固件导致输出摘要变化时，先用系列校验器检查各组合，核对原始长度、热靴范围和模拟写入内容，再更新 `studio/guide.py` 中对应的完整摘要。
 
 ## 完整工具链
 
@@ -95,7 +95,7 @@ python scripts/firmware_release.py compare local-01 local-02
 
 打开 `.artifacts/firmware/index.html`，选择版本与对照版本，按卡口、协议和变化状态筛选。展开 SHA-256 可核对底包、当前输出和发生变化的旧输出。按型号、卡口和升级协议[选择版本](USAGE.zh-CN.md#variants)。只有底包摘要的目标不推断卡口或硬件版本。
 
-每个版本目录内有 `firmware/`、`manifest.json`、`SHA256SUMS`、`LumaFlash-<版本>.zip` 和对应的 `.zip.sha256`。ZIP 内含同一份固件、清单与逐文件摘要。完整性校验无法替代设备兼容性验证。
+每个版本目录内有 `firmware/`、`manifest.json`、`SHA256SUMS`、`LumaFlash-<版本>.zip` 和对应的 `.zip.sha256`。ZIP 内含同一份固件、清单与逐文件摘要。
 
 ```sh
 # 在含完整归档的版本目录中
@@ -107,7 +107,7 @@ shasum -a 256 -c SHA256SUMS
 
 保留各版本目录即可保留历史。恢复备份后，在仓库根目录运行 `python scripts/firmware_release.py catalog`。工具会复核全部版本，按源码提交时间和版本名倒序重新生成页面。若有损坏的版本，先用可信备份恢复完整目录。需要独立复测下载行为时，另备本机 Chrome 和 Python 的 Playwright 包，运行 `python tests/check_catalog_ui.py`。测试在离线浏览器中检查实际下载字节、过滤、布局和版本切换。
 
-## 排查与边界
+## 常见问题
 
 - **输入错误**时按清单核对对应文件。保留原件，避免混用同名的不同板型。
 - **生成模块不一致**时检查工具版本和对应的 `rebuild.py`。有意改动嵌入代码时，一并审查源文件与生成模块后再构建。

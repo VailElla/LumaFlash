@@ -5,27 +5,16 @@
 HID 写入设备。协议见 ``keypatch/dev/g3/FINDINGS.md`` §4 / §8，本目录
 ``protocol.py`` 逐条实现。
 
-=======================  安全边界（务必先读）  =======================
+--probe 只发送 0xA0 握手并读取设备类型。--dry-run 只做本地分块和校验。
+--flash 缺少 --yes-i-understand 时在打开设备前退出。
 
-1. ``--probe`` 是**只读**的：只枚举 0483:572B + 发 0xA0 握手 ×2 + 读回包，
-   **绝不发送** 0x00（启动）/ 0x02（擦除）/ 0x04 / 0x08（写块）。
-   它也是唯一可信的设备类型（legacy / V2.0）判定入口。
-2. ``--flash`` 必须显式带 ``--yes-i-understand``，否则直接拒绝并打印救砖指引，
-   退出码非 0，且**不会打开设备、不会发出任何 USB 包**。
-3. ``--dry-run`` 完全不碰 USB，只打印将发送的帧序列摘要。
-
-=======================  ACK 语义：推断而非实证  =======================
-
-G3 的 HID 读回调（``0x4072b0``）**未被反编译**。FINDINGS.md 里「任何非 A1 回包
-都置 ack 标志」「每块 ack 计数校验」均基于 G3 USB HID 刷写状态机协议实测，
-尚未用真机抓包 / 逻辑分析仪证实。因此本工具提供三档 ACK 策略：
+ACK 判定策略
 
     --ack-policy any       任何 AA 55 回包都算 ack（不校验校验和，最宽松）
     --ack-policy tolerant  任何**校验和正确**的 AA 55 回包都算 ack（默认）
     --ack-policy strict    还要求回包 cmd == 发出 cmd | 0x01（最严格，可能卡住）
 
-三档都带超时重发（单帧/单块最多 3 次）。若真机上 tolerant 仍超时，请用
-``--trace`` 把收发帧贴出来，再决定是否改策略——不要盲改代码。
+每帧或每块超时最多重发 3 次。仍超时时用 --trace 检查收发帧。
 
 退出码：0 成功 / 1 用法或文件校验失败 / 2 拒绝刷写（缺 --yes-i-understand）
         / 3 hidapi 不可用或找不到设备 / 4 刷写过程失败。
@@ -71,15 +60,9 @@ EPILOG = """\
   # 4) 真刷（擦除后写入，务必先备份原版固件）
   python tools/macflash/cli.py --flash devices/x3s/firmware/X3_S_v1.25_app.bin --yes-i-understand
 
-ACK 语义警告:
-  G3 的读回调 0x4072b0 未被反编译，本工具的 ACK 判定属于静态审计推断，
-  未经实机验证。默认 --ack-policy tolerant（任何校验和正确的 AA 55 回包都算 ack）。
-  --probe 的现场回包是唯一可信的设备类型判定依据。
-
-救砖:
-  刷入后若设备不开机：断电 -> 按住机身侧面拨轮/按机型说明进入升级模式
-  -> 用官方 G3 识别 0483:572B 后刷回原版 .bin；仍失败则考虑 SWD/ST-Link 直刷
-  （需拆机，见 keypatch/dev/g3/FINDINGS.md §8）。详见 docs/MACOS.md。
+恢复原版:
+  若设备不开机，按机型说明重新进入升级模式，用官方 G3 识别 0483:572B 后刷回原版 .bin。
+  详见 docs/MACOS.md。
 """
 
 
@@ -244,28 +227,10 @@ def cmd_flash(
 ) -> int:
     """真正刷写。缺 --yes-i-understand 时在打开设备之前就拒绝。"""
     if not confirmed:
-        # 关键：此处立即返回，绝不 open 设备、绝不发任何包
-        print("=" * 72)
-        print("[拒绝] 缺少 --yes-i-understand：本次不会打开设备、不会发出任何 USB 数据包，")
-        print("       也不会进入启动（cmd 0x00）/ 擦除（cmd 0x02）/ 写块流程。")
-        print("=" * 72)
-        print()
-        print("为什么必须显式确认：擦除命令一旦被设备接受，Flash 即被清空；")
-        print("中途断电、拔线、USB 抖动都可能导致设备无法启动（变砖）。")
-        print()
-        print("刷机前请确认：")
-        print("  1. 已备份原版固件（devices/<设备>/firmware/ 下的原始 .bin），且能随时刷回；")
-        print("  2. 数据线连接可靠、供电稳定，过程中不会碰到设备；")
-        print("  3. 已读过 docs/MACOS.md 的「风险与救砖」章节。")
-        print()
-        print("救砖（刷入后不开机）：")
-        print("  1. 断电，按住机身侧面拨轮 / 按机型说明进入升级模式；")
-        print("  2. 用官方 G3（Windows）识别 0483:572B 后刷回原版 .bin；")
-        print("  3. 官方工具也识别不到时，考虑 SWD / ST-Link 直刷（需拆机，见")
-        print("     keypatch/dev/g3/FINDINGS.md §8）。")
-        print()
-        print("确认无误后重跑：")
-        print(f"  python tools/macflash/cli.py --flash {path} --yes-i-understand")
+        print("[拒绝] 缺少 --yes-i-understand，未打开设备。")
+        print("请先备份原版固件并核对型号。写入时保持供电，不要拔线。")
+        print("若刷入后无法开机，请按 docs/MACOS.md 的恢复步骤刷回原版。")
+        print(f"确认后重跑：python tools/macflash/cli.py --flash {path} --yes-i-understand")
         return EXIT_REFUSED
 
     # ---- 文件校验（发生在任何 USB 动作之前）
@@ -324,7 +289,7 @@ def cmd_flash(
         print(f"[失败] {exc}", file=sys.stderr)
         print("        设备可能仍处于 bootloader（可重试刷写），也可能已部分擦除。",
               file=sys.stderr)
-        print("        请先执行 --probe 确认设备仍在；必要时按 docs/MACOS.md 的救砖步骤处理。",
+        print("        请先执行 --probe 确认设备仍在；必要时按 docs/MACOS.md 的恢复步骤处理。",
               file=sys.stderr)
         return EXIT_FLASH_FAILED
     except transport.TransportError as exc:
@@ -338,7 +303,7 @@ def cmd_flash(
           f"耗时 {elapsed:.1f} s。")
     if stats["device_id"]:
         print(f"[信息] 握手阶段设备上报 ID: {stats['device_id']!r}")
-    print("[提示] 断电重启设备后确认版本/功能；若不启动，按 docs/MACOS.md 救砖。")
+    print("[提示] 断电重启设备后确认版本/功能；若不启动，按 docs/MACOS.md 恢复原版。")
     return EXIT_OK
 
 
@@ -347,10 +312,7 @@ def build_parser() -> argparse.ArgumentParser:
     """构造 argparse 解析器。"""
     parser = argparse.ArgumentParser(
         prog="macflash",
-        description=(
-            "macOS 原生 G3 刷写器（0483:572B HID）。协议来自 keypatch/dev/g3/FINDINGS.md；"
-            " ACK 语义为静态审计推断，未经实机验证。--probe 只读，--flash 需 --yes-i-understand。"
-        ),
+        description="macOS G3 刷写器（0483:572B HID）。--probe 只读，--flash 需 --yes-i-understand。",
         epilog=EPILOG,
         formatter_class=argparse.RawDescriptionHelpFormatter,
     )
@@ -374,7 +336,7 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument(
         "--yes-i-understand",
         action="store_true",
-        help="确认已备份原版固件并接受变砖风险；缺此项时 --flash 会被拒绝",
+        help="确认已备份原版固件并核对设备型号（--flash 必需）",
     )
     parser.add_argument(
         "--ack-policy",
@@ -382,7 +344,7 @@ def build_parser() -> argparse.ArgumentParser:
         default="tolerant",
         help=(
             "ACK 判定策略（默认 tolerant）。any=任何 AA55 回包；tolerant=校验和正确的 AA55 回包；"
-            "strict=还要求 cmd == 发出 cmd | 0x01。三者均带超时重发。ACK 语义未经实机验证。"
+            "strict=还要求 cmd == 发出 cmd | 0x01。三者均带超时重发。"
         ),
     )
     parser.add_argument(

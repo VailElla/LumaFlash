@@ -203,7 +203,7 @@ internal class FlashSession(
         val check = safety(false, permitted)
         if (!check.allowed || active != null || scan != null) return null
         val warning = when {
-            check.conflict -> "设备报告的型号和所选固件无法匹配。请先核对型号、卡口和硬件版本；如需更换固件，可返回选择。" + VERSION_EVIDENCE
+            check.conflict -> "型号不匹配，请核对卡口和硬件版本，或返回重选固件。" + VERSION_EVIDENCE
             check.manual && hasAlternate -> "请核对型号、卡口和升级协议，确认写入所选版本。" + TRIAL_HINT
             check.manual -> "请再次核对本机型号、卡口及硬件版本。" + VERSION_EVIDENCE
             else -> "写入会更换设备中的固件。"
@@ -226,7 +226,7 @@ internal class FlashSession(
         if (fw.target != null && (!fw.checksumVerified || fw.target.generation != fw.protocol)) {
             return Safety("清单校验失败或固件协议不符，请重新导入。")
         }
-        if (dryRun) return Safety("仅演示刷写进度，不会连接或写入真机。", allowed = true)
+        if (dryRun) return Safety("模拟刷写，不连接设备。", allowed = true)
         val dev = device ?: return Safety("准备写入时请先连接设备，允许手机读取设备信息。")
         if (!permitted) return Safety("设备访问权限已失效，请重新检查连接。")
         if (fw.protocol != dev.protocol) return Safety("固件与设备的升级方式不一致。请核对型号和版本。")

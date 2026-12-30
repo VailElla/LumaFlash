@@ -9,7 +9,7 @@ import target_identity  # Firmware loaders resolve the bundled keypatch path.
 
 MAX_REFERENCE_BYTES = 16 * 1024 * 1024
 CHUNK_BYTES = 64 * 1024
-NOTICE = "这只是文件线索，设备型号和版本仍需另行核对。"
+NOTICE = "请对照机身核对型号和版本。"
 
 
 def _file_digest(path: Path) -> str:

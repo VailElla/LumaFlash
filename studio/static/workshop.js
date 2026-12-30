@@ -16,7 +16,7 @@
   const labelFor = device => device.model + (Luma.boardName(device) && !device.model.includes(Luma.boardName(device)) ?
     " · " + Luma.boardName(device) : "");
   const atRisk = opts => opts.overdrive_level === "1.3";
-  const risk = "1.3/1 超频可能损坏设备。请勿高频连闪，建议保持机型默认。";
+  const risk = "1.3/1 会增加灯管发热，请勿连续闪光。";
   let activeId = "", keyRevision = 0, editing = false;
 
   function selectTargets(add, remove = []) {
@@ -336,7 +336,7 @@
     const bool = [["on","开启"],["off","关闭"]];
     const fields = [
       ["min_power", "最低功率", [["stock",M.stockLabel(list)], ...["256","512","1024","2048","4096","8192"].map(n => [n,"1/" + n])]],
-      ["max_power", "最高功率", [["stock","原版（按机型）"],["1.1","1.1/1"],["1.3","1.3/1 · 高风险"]]],
+      ["max_power", "最高功率", [["stock","原版（按机型）"],["1.1","1.1/1"],["1.3","1.3/1 · 勿连闪"]]],
       ["tx_id","机位编号",["0","1","2","3"].map(n => [n,"机位 " + n])],
       ["anti_replay","抗重放",bool], ["usb_trigger","USB 引闪",bool], ["touch_ui","增强界面",bool],
       ["led_mgr","独立常亮灯管理",bool], ["native_ttl","线性测光",bool], ["preset","可选布光预设",bool]

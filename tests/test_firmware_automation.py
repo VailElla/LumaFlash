@@ -142,6 +142,8 @@ class PublicationTests(unittest.TestCase):
                      "SHA256SUMS", "D789", "X3 Pro N", *pub.full.contract.FULL_CATEGORIES):
             self.assertIn(text, notes)
         self.assertNotIn("/releases/tag/", notes)
+        self.assertIn("X3 Pro N 会改写热靴固件", notes)
+        self.assertIn("切勿写入 ZIP、清单或 .lfp", notes)
         for tag in ("apps-2027.1.3", "fw-27.1.3", "v27.1.3", "release-27.1.3"):
             with self.assertRaises(ValueError):
                 pub.release_page(tag, self.doc["commit"])

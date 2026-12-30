@@ -31,5 +31,5 @@ internal fun firmwareReferenceMessage(hints: List<String>): String {
     if (hints.isEmpty()) return "该文件未匹配 LumaFlash 固件目录。" + VERSION_EVIDENCE
     val heading = if (hints.size == 1) "匹配本机 LumaFlash 目录登记项：" else "同一文件匹配多个 LumaFlash 目录登记项："
     return heading + "\n\n" + hints.joinToString("\n") +
-        "\n\n这只是文件线索，设备型号和版本仍需另行核对。"
+        "\n\n请对照机身核对型号和版本。"
 }

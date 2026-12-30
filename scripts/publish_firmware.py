@@ -234,8 +234,8 @@ def release_page(tag, source):
 ## 设备固件
 [完整镜像]({url}{fw}.zip) · {categories}
 
-完整镜像使用 D789。解压后核对型号、卡口、协议和基版。**X3 Pro N 会改写热靴固件。**
-[兼容差分包]({url}LumaFlash-{firmware}.zip) 使用 D789，需匹配包内清单的底包摘要。
+完整镜像与差分包的默认配对 KEY 为 D789。解压后核对型号、卡口、协议和基版。**X3 Pro N 会改写热靴固件。**
+[兼容差分包]({url}LumaFlash-{firmware}.zip) 需匹配包内清单的底包摘要。
 切勿写入 ZIP、清单或 .lfp。
 
 ## 变更与校验

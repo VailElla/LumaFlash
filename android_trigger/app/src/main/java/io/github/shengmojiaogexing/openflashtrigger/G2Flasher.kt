@@ -71,13 +71,13 @@ class G2Flasher(
             val minAddr = sectors.minOf { it.start }
             val maxAddr = sectors.maxOf { it.end }
             if (start < minAddr || end > maxAddr) {
-                throw G2ProtocolError("固件目标区间超出设备 Flash 物理边界，已禁止擦除防变砖！")
+                throw G2ProtocolError("固件目标区间超出设备 Flash 物理边界，已禁止擦除。")
             }
             val overlapping = sectors.filter { it.start < end && it.end > start }.sortedBy { it.start }
             if (overlapping.isEmpty()) throw G2ProtocolError("目标地址未命中有效 Flash 扇区")
             val protected = overlapping.firstOrNull { !(it.erasable && it.writable) }
             if (protected != null) {
-                throw G2ProtocolError("目标地址触及只读 Bootloader 分区 (0x${protected.start.toString(16)})，已禁止擦除防变砖！")
+                throw G2ProtocolError("目标地址触及只读 Bootloader 分区 (0x${protected.start.toString(16)})，已禁止擦除。")
             }
             var covered = start
             for (s in overlapping) {

@@ -1119,7 +1119,7 @@ class TestCliAndStudioApi(unittest.TestCase):
                     urllib.request.urlopen(swap_req, timeout=5)
                 self.assertEqual(ctx_swap.exception.code, 409)
 
-                # 8e. 注入 G3 V2.0 硬件 (V480S)，即便显式指定 device_id='x3pro' 也必须 409 强拦截防变砖！
+                # 8e. 注入 G3 V2.0 硬件 (V480S)，即便显式指定 device_id='x3pro' 也必须返回 409。
                 fake_v480s = DeviceInfo(
                     "g3:simv2", "G3", 0x0483, 0x572B, "win_hid", "hid://simv2", "Godox G3 V2.0 (V480S)",
                     driver_status="ready", g3_v2=True, g3_device_id="V480S",
@@ -1142,7 +1142,7 @@ class TestCliAndStudioApi(unittest.TestCase):
                 with self.assertRaises(urllib.error.HTTPError) as ctx_wrong:
                     urllib.request.urlopen(wrong_model_req, timeout=5)
                 self.assertEqual(ctx_wrong.exception.code, 409)
-                # 清空模拟硬件缓存，避免后续 dry_run 演练仍被 V480S 防变砖规则拦截
+                # 清空模拟硬件缓存，避免后续 dry_run 演练仍被 V480S 型号检查拦截
                 srv.remember_flasher_devices([])
 
                 # 9. 验证 T.hiery iT32 贡献署名 + /api/key/random-ar + 独立 128-bit ar_secret 直刷差异
@@ -1458,7 +1458,7 @@ class TestAutoMatchAndUnifiedConfig(unittest.TestCase):
             self.assertTrue(mismatch["hardware_verified"])
             self.assertEqual(mismatch["confidence"], "image_mismatch")
 
-        # 2) 跨代队列 [x3pro(G3), ad200_v1(G2)] 接入 G2 -> queue_exact，但防变砖铁律禁止自动刷写！
+        # 2) 跨代队列 [x3pro(G3), ad200_v1(G2)] 接入 G2 -> queue_exact，仍须手动确认。
         usb_g2 = {"protocol": "G2", "vid_int": 0x0483, "pid_int": 0xDF11, "driver_status": "ready"}
         m_g2 = match_connected_device(usb_g2, catalog, queue_ids=["x3pro", "ad200_v1"], done_ids=[])
         self.assertEqual(m_g2["confidence"], "queue_exact")
@@ -1493,7 +1493,7 @@ class TestAutoMatchAndUnifiedConfig(unittest.TestCase):
 
 
 class TestAntiBrickSafetyInterlocks(unittest.TestCase):
-    """零原版固件依赖（CI 必跑）的全面防变砖识别与底层互锁回归测试套件。"""
+    """设备识别与写入互锁回归，无需原版固件。"""
 
     def test_strict_g3_device_id_blocks_substring_collisions(self) -> None:
         from flasher.firmware_probe import g3_device_id_matches_text

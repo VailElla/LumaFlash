@@ -186,7 +186,7 @@ sha256 与原版不符（HTTP 400）：
 
 `POST /api/guide/practice-live` 以 `session`、`node` 和 `generation` 定位当前设备。以下操作仅作用于模拟器。
 
-返回的 `node.directModelingCct` 表示当前设备、固件和角色能通过 `led_control` 设置造型灯色温。独立灯具、单组造型灯的菜单预览以各自的 `actions` 为准。`node.modelingCctRanges` 按当前可用入口列出以 K 为单位的 `min`、`max`、`step`：`direct` 对应直接设置，`head` 对应单组造型灯预览，`light` 对应独立灯具预览。范围是模拟设置值，未测实体灯头的输出。`node.modelingDimRanges` 使用相同的入口键，范围以百分比表示。直接设置接受 0%；造型灯预览从 10% 起，独立灯具预览从 1% 起。
+返回的 `node.directModelingCct` 表示当前设备、固件和角色能通过 `led_control` 设置造型灯色温。独立灯具、单组造型灯的菜单预览以各自的 `actions` 为准。`node.modelingCctRanges` 按当前可用入口列出以 K 为单位的 `min`、`max`、`step`：`direct` 对应直接设置，`head` 对应单组造型灯预览，`light` 对应独立灯具预览。范围按模拟设置值计算。`node.modelingDimRanges` 使用相同的入口键，范围以百分比表示。直接设置接受 0%；造型灯预览从 10% 起，独立灯具预览从 1% 起。
 
 - `op: "attach"` 创建或替换整台模拟设备，默认只使用本地已校验的输入、缓存或指定的 `imageToken`。更换机型或固件会开启新的计数。
 - `op: "reload"` 需要当前 `generation`。已绑定固件时只重启屏幕，保留无线节点和计数。协议模型可传入相同型号与固件版本的 `config` 重新检查本地文件。载入成功后更新 `generation` 并保留试闪、收发计数，失败时原设备和编号继续有效。

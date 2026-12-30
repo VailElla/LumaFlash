@@ -4,7 +4,7 @@ Godox AD400 Pro 是Godox 400Ws 外拍灯，2.4 GHz 链路使用 TI CC2500 兼容
 
 本目录记录 **AD400pro_V1.50.bin**（72,992 B，sha256 `7eea75d1…a429dcb`）的静态逆向、私有密钥补丁与可选 `1/512` 超低功率解锁规格；补丁实现见 [`keypatch/devices/ad400.py`](../../keypatch/devices/ad400.py)（基于共享引擎 [`keypatch/families/cm0_flash.py`](../../keypatch/families/cm0_flash.py)）。
 
-> ⚠️ 先读仓库根 [`DISCLAIMER.md`](../../DISCLAIMER.md)。固件不随仓库分发；刷机前请保留同版本原版固件以便回滚。
+> 仓库不含原版固件。[刷写前](../../DISCLAIMER.md)请保留同版本原版固件以便回滚。
 > 离线验证 = 静态逐字节校验 + 原版 diff 边界校验 + Unicorn 调用级仿真（默认 **12/12 PASS**，`unlock_512` **20/20 PASS**）。
 
 ---

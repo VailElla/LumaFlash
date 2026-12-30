@@ -12,6 +12,6 @@
 | 仅登记机身菜单 | 40 | 显示已登记的容量，模拟器未提供直接保存和调用动作 |
 | 当前模式不适用 | 278 | 原版构建或接收角色未开放增强版的保存和调用动作 |
 
-另核对了 17 个可关闭预设依赖的构建：关闭后仍显示登记容量，当前可用槽位为空。浏览器的 `practice-controls` 回归还覆盖从四槽主控切换到三槽主控后选择 P1，并完成保存和调用。上述数据以协议模型和浏览器模拟为证据。
+另核对了 17 个可关闭预设依赖的构建：关闭后仍显示登记容量，当前可用槽位为空。浏览器的 `practice-controls` 回归还覆盖从四槽主控切换到三槽主控后选择 P1，并完成保存和调用。
 
-已有的 `tests/test_manual_banks.py` 验证分组状态、模拟重启恢复和复位。`tests/check_preset_x3.py` 用已提交的原生读取模块验证预设记录与显示；`keypatch/verify_x3_controls.py Layout.test_preset_writes -v` 使用已登记的底包验证六款 X3 的原生菜单写入。它们是不同层级的证据，不替代彼此。
+已有的 `tests/test_manual_banks.py` 验证分组状态、模拟重启恢复和复位。`tests/check_preset_x3.py` 用已提交的原生读取模块验证预设记录与显示；`keypatch/verify_x3_controls.py Layout.test_preset_writes -v` 使用已登记的底包验证六款 X3 的原生菜单写入。

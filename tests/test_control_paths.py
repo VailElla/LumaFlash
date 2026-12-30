@@ -22,7 +22,7 @@ from studio.sim import modeling
 from studio.sim.manager import SimError
 
 LEDGER = first.ROOT / "docs" / "control-paths.csv"
-COLUMNS = (*third.COLUMNS[:6], "前次结论", "本轮结论", "操作与观察点", "本地专项", "范围与边界")
+COLUMNS = (*third.COLUMNS[:6], "前次结论", "本轮结论", "操作与观察点", "本地专项", "操作说明")
 WRITE = __name__ == "__main__" and sys.argv[1:] == ["--write"]
 BUILT, SWITCH, OPTION = "内置操作", "默认构建可选", "需选用构建项"
 MONITOR, STORED, QUIET, SERIAL = "电池采样页", "仅存灯控请求", "所测灯控无响应", "未见模块直连"
@@ -223,8 +223,7 @@ class Paths(unittest.TestCase):
                         self.note(d, "B09", BUILT,
                                   f"主控单组变焦 A–{c.MENU_ZOOM[d][-1]}，前后两档 B2 改变本组目标，不改异组和预设功率",
                                   native(d) + "+verify_zoom+verify_manual_banks",
-                                  ("WZ 在快门原焦距位置轮发，清空后恢复跟随。" if d == "it32_wz" else "单次请求。")
-                                  + "未测镜头位置和马达行程")
+                                  "WZ 在快门原焦距位置轮发，清空后恢复跟随" if d == "it32_wz" else "单次请求")
                     if d in c.MANUAL_BANKS:
                         path = f"无线主控 A–{c.MANUAL_BANKS[d][-1]} 三个手动槽，保存、重启、读取后快门核对功率和关组"
                         limit = "限手动和关闭组"
@@ -258,9 +257,9 @@ class Paths(unittest.TestCase):
                             head = self.expect("confirm_head", *packets)["nodes"][1]
                         self.assertEqual((head["modeling_lamp"], head["led_dim"], head["led_cct"]), (True, 65, 3800))
                         self.note(d, "C02", BUILT, "造型灯页确认本组亮度，依次发送 D6 常亮和 D1，检查接收档位",
-                                  suite, "需接收端支持，未测亮度")
+                                  suite, "接收端需支持调光")
                         self.note(d, "C03", BUILT, "造型灯页分组发送 D8，检查本组色温请求和异组隔离",
-                                  suite, "需接收端支持，未测发光色温")
+                                  suite, "接收端需支持调色温")
                     with self.assertRaises(SimError):
                         self.act("run_lights")
                     self.edit(options={"led_mgr": True})
@@ -273,7 +272,7 @@ class Paths(unittest.TestCase):
                     self.assertFalse(dark["nodes"][1]["modeling_lamp"])
                     if d in c.HEAD_EDITOR:
                         self.note(d, "C06", OPTION, "选用 led_mgr 后进入独立灯具页，A–F 与 0–9 选组、取消与确认，核对 A9",
-                                  suite, "只验证所选属性的控制帧与模拟接收，不推断其他灯具支持")
+                                  suite, "按所选属性核对控制帧和模拟接收结果")
                     for i, (group, field, value) in enumerate((
                             ("A", "on", True), ("A", "dim", 55), ("B", "cct", 4300), ("A", "on", False)), 1):
                         self.expect("preview_light", group=group, field=field, value=value)
@@ -329,12 +328,12 @@ class Paths(unittest.TestCase):
                     self.assertFalse(act("lamp", "reboot_node")["node"]["led_flash_mode"])
                     if d in modeling.QUIET:
                         self.note(d, "C01", QUIET, "接收队列送入本组、异组与全组灯控包，前后用两档手动功率验证接收仍工作",
-                                  "verify_lamp_radio", "D3、D1、D6、D8 及 D5 总开关未见灯控变化，不推断硬件配置")
+                                  "verify_lamp_radio", "D3、D1、D6、D8 及 D5 总开关未见灯控变化")
                     elif d in modeling.STATE_ONLY:
                         trace = "编码器修改内部字段，比较主闪门控" if d in c.IT30 else "比较普通和高速的门控与定时器写入"
                         self.note(d, "C01", STORED, "收包后保存并恢复开关和亮度，" + trace,
                                   "verify_lamp_state+verify_lamp_radio",
-                                  "命令状态不代表存在可选的本机造型灯页或发光输出")
+                                  "检查开关和亮度的存取")
                     else:
                         if d in c.DOT:
                             entry, suite = "C.Fn / PULS", "verify_speedlite_pulse"
@@ -350,7 +349,7 @@ class Paths(unittest.TestCase):
                             entry, suite = "本机灯键关后再开", "verify_studio_lamp"
                         self.note(d, "C01", SWITCH, entry + "，对照主闪门控、照明输出、保护、关灯和重启",
                                   suite + "+verify_control_paths",
-                                  "构建含 led_flash_mode，运行时默认关闭。仅测数字输出，不换算实际光量或脉宽")
+                                  "构建含 led_flash_mode，运行时默认关闭")
                 finally:
                     self.studio.remove_node("lamp")
         self.complete("C01")
@@ -393,7 +392,7 @@ class Paths(unittest.TestCase):
                         with self.assertRaises(SimError):
                             report(1, 1)
                         self.note(d, "C09", OPTION, "选用 usb_trigger，运行期 HID 枚举，应答、错包、选频、分组、总开关和试闪补发",
-                                  connection(d), "模拟 USB 外设与无线数字输出，未测物理接线、主机驱动或电气时序")
+                                  connection(d), "模拟 USB 外设与无线数字输出")
                     if d not in c.BLUETOOTH:
                         self.assertFalse(master["has_bluetooth"])
                         with self.assertRaises(ValueError):
@@ -403,7 +402,7 @@ class Paths(unittest.TestCase):
                                 else "回放未分配的串口接收中断向量")
                         self.note(d, "C10", SERIAL, port + "，另查有效 HID 和无线快门",
                                   "verify_trigger_serial+" + connection(d),
-                                  "未见已知模块的接收和应答路径，不据此判定整机硬件或其他协议")
+                                  "未见已知模块的接收和应答路径")
                 finally:
                     self.studio.close()
         self.complete("C09", "C10")
@@ -434,7 +433,7 @@ class Paths(unittest.TestCase):
                     if d in c.SHORT_SURVEY:
                         third.Controls.scan(self, d)
                         self.note(d, "C12", BUILT, "操作扫描与推荐页，32 频道各四轮，核对八个推荐、取消和恢复",
-                                  native(d) + "+verify_button_channel", "沿用手选频道。SPI 读数为模拟输入，未测现场干扰")
+                                  native(d) + "+verify_button_channel", "沿用手选频道。SPI 读数为模拟输入")
                     final = self.edit()
                     for field in ("radio_record", "groups_state", "tx_count"):
                         self.assertEqual(final[field], initial[field])

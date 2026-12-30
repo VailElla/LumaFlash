@@ -26,7 +26,7 @@ class FirmwareReferenceTest {
         assertTrue(hints.single().contains("(it32r)"))
         val message = firmwareReferenceMessage(hints)
         assertTrue(message.contains("目录登记项"))
-        assertTrue(message.contains("设备型号和版本仍需另行核对"))
+        assertTrue(message.contains("请对照机身核对型号和版本"))
         assertTrue(message.startsWith("匹配本机 LumaFlash 目录登记项："))
     }
 

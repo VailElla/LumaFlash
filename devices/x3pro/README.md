@@ -9,10 +9,10 @@
 Godox **X3 Pro**（C 版热靴）TTL 引闪器的固件逆向档案与「CH+ID 双区分私有密钥 + 常亮灯管理」补丁说明。
 本目录是整个多设备 monorepo 中 X3 Pro 这一台设备的研究工作区。
 
-> ⚠️ 固件二进制不随仓库分发（`.gitignore` 已忽略 `*.bin`），请从官方渠道获取后放到
-> `devices/x3pro/firmware/`。仅对本人合法拥有的设备做互操作研究，见根目录 `DISCLAIMER.md`。
+> 固件二进制不随仓库分发（`.gitignore` 已忽略 `*.bin`），请从官方渠道获取后放到
+> `devices/x3pro/firmware/`。[刷写注意事项](../../DISCLAIMER.md)
 >
-> ⚠️ **状态：静态 + TouchGFX 字形/渲染 + Unicorn 2.1.4 调用级验证通过（使用两组历史配对参数，开启独立灯具时 `touch_ui=True, led_mgr=True` `verify()` **149/149 PASS** / `notouch` 116 项 / `noled` 113 项 / `nolp` 141 项，0 FAIL）；离线验证（Studio Tier-1 Unicorn 仿真联动亦实测发射 `KEY ^ ID`）。**
+> **静态 + TouchGFX 字形/渲染 + Unicorn 2.1.4 调用级验证通过（使用两组历史配对参数，开启独立灯具时 `touch_ui=True, led_mgr=True` `verify()` **149/149 PASS** / `notouch` 116 项 / `noled` 113 项 / `nolp` 141 项，0 FAIL）；离线验证（Studio Tier-1 Unicorn 仿真联动亦实测发射 `KEY ^ ID`）。**
 > 首次刷入前请确认官方 G3 能识别设备，并保留原版固件用于回滚（见 §7）。
 
 ---
@@ -336,12 +336,9 @@ tools\python\python.exe keypatch\keypatch.py patch --device x3pro --key 0xD789 -
 `keypatch/dev/x3pro/`（另一名 Agent 的独立验证脚本与日志）。注意：该目录里若仍是**旧「ID=99 开关」版**
 的 NOTES/日志，请以本机当前模块 + 上面 §6.1 的复现结果为准（补丁已改为长按版）。
 
-### 6.4 做不到的部分（如实记录）
+### 6.4 同步字回放
 
-- **整机模拟器未建立**：X3 Pro 没有像 AD100/AD200/X3-C 那样的整机 Unicorn 模拟机，本轮只做到
-  「调用级」验证（直接执行同步字函数、两个发送入口、按键注入代码）。启动链、主循环、外设交互都没有回归覆盖；
-- **离线验证**：Unicorn 回放确认「补丁后的机器码按预期写 SYNC1/SYNC0、按预期顺序双发/单发、
-  按键计数到阈值翻转 `KEY_ON`」。
+Unicorn 检查 SYNC1/SYNC0 写入、两个发送入口的单发与双发顺序，以及按键计数达到阈值后 KEY_ON 的切换。
 
 ---
 

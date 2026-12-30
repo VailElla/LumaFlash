@@ -192,7 +192,7 @@ async function identifyOriginal(file) {
     const title = boards.length === 1 ? "匹配 LumaFlash 目录登记项：" : "同一文件匹配多个 LumaFlash 目录登记项：";
     const families = [...new Set(result.matches.map(match =>
       state.models.find(row => row.id === match.id)?.family).filter(Boolean))];
-    report(title + boards.join("；") + "。这只是文件线索，设备型号和版本仍需另行核对。", families);
+    report(title + boards.join("；") + "。请对照机身核对型号和版本。", families);
   } catch (e) {
     report(e.message);
   }
@@ -480,7 +480,7 @@ function review() {
   text("confirmCopy", state.connection.manual && Luma.hasAlternate(state.target.id) ?
     "我已核对型号、卡口和升级协议，确认写入上方所选版本。" :
     state.connection.manual ?
-    "设备未报告完整型号。我已亲自核对本机型号、卡口及硬件版本，确认文件匹配。" :
+    "我已核对机身型号、卡口及硬件版本，确认文件匹配。" :
     "我已核对机身型号与版本，确认要写入这台设备。");
   $("confirm").showModal();
 }
@@ -519,7 +519,7 @@ async function runJob(rehearsal) {
       const job = response.job;
       if (job.status === "done") {
         if (rehearsal) {
-          show("模拟刷写通过，真机没有被改动。", "文件和写入步骤检查通过。准备好真机后，可检查设备连接。");
+          show("模拟刷写通过，未写入设备。", "要写入固件，请连接设备并点「检查设备连接」。");
           writeStatus("仅完成模拟刷写");
         } else {
           show("固件写入已完成。", "等待设备重启，再检查设备上的版本和功能。");

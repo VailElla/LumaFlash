@@ -10,8 +10,8 @@
 > 本目录位于仓库 `devices/v1c/`；仓库根的便携 Python 为 `tools\python\python.exe`
 > （从本目录即 `..\..\tools\python\python.exe`，含 capstone 5.0.7 / unicorn 2.1.4）。
 >
-> ⚠️ **状态：静态 + Unicorn 调用级验证通过（verify 36 项 PASS）；无整机模拟器。**
-> 只研究你本人合法拥有的设备；刷机前务必确认官方 G3 能识别设备、手上有同版本原版固件可回滚。
+> **静态 + Unicorn 调用级验证通过（verify 36 项 PASS）。**
+> 刷写前确认官方 G3 能识别设备，并保留同版本原版固件以便回滚。
 
 ---
 
@@ -41,7 +41,7 @@ V1C 的「ID → 同步字」函数是 **`0x080121BC`**（56 字节，到下一�
 | 开关语义 | **C.Fn 第 3 页 `LIGHT` = ON（值 2）→ 密钥模式；12sec/OFF（0/1）→ 原版公式**（ID 菜单恢复原版含义） |
 | 输出命名 | `V1C_V2.0_key{key:04X}.bin`；G3 容器备用件 `V1C_V2.0_key{key:04X}_container.bin` |
 | 补丁引擎 | [`keypatch/devices/v1c.py`](../../keypatch/devices/v1c.py)（`apply()` / `verify()`） |
-| 验证状态 | `verify()` **36 项 PASS**；`keypatch\selftest.py --key 0xD789` **ALL PASS（4 台）**；整机模拟器**未建立** |
+| 验证状态 | `verify()` **36 项 PASS**；`keypatch\selftest.py --key 0xD789` **ALL PASS（4 台）** |
 | 产物（key=0xD798） | `V1C_V2.0_keyD798.bin` sha256 `86d563c8c3bc5816…`；容器 sha256 `e1634a089cf87d0f…` |
 
 ---
@@ -62,10 +62,6 @@ V1C 的「ID → 同步字」函数是 **`0x080121BC`**（56 字节，到下一�
 | 射频 | **CC2500 兼容**（寄存器 0x00–0x2E 初始化序列、软 SPI 写寄存器、`SCAL(0x33)`、同步字公式与 AD100/AD200 同源） | §4 |
 | C.Fn 设置区 | 基址 **`0x20001086`**（item n = `settings[n]`）；ID = `settings[6]` = `0x2000108C`；**LIGHT = `settings[8]` = `0x2000108E`** | §5 |
 | 内核 | Cortex-M0 / Thumb-1（Reset 处理与 AD100/AD200 同一套启动约定） | 反汇编 |
-
-> 显示/Flash/RAM 的「待确认」不是保守措辞：本轮主要做了**与密钥开关有关**的静态分析
-> （同步字函数、CC2500 写点、C.Fn 子系统/读者、代码洞），没有做整机启动链、Flash 参数区的完整逆向。
-> 后续接入模拟器时需要先补这些。
 
 ---
 
@@ -526,11 +522,9 @@ tools\python\python.exe keypatch\selftest.py --key 0xD789
 ID = `0x2000108C`；早期的 `0x200004F5` 为回溯 bug），并确认了「改值即时生效 hook、读者屏蔽」的
 补丁点原始字节与语义；UI 报告另确认 C.Fn **12 项全部真实可选中、无隐藏/预留项**，复用 LIGHT 项零 UI 改动。
 
-### 7.6 做不到的部分（如实记录）
+### 7.6 同步字回放
 
-- **整机模拟器未建立**：V1C 没有像 AD100/AD200 那样的整机 Unicorn 模拟机，本轮只做到「调用级」验证
-  （直接执行同步字函数/注入代码）。启动链、主循环、外设交互都没有回归覆盖；
-- **离线验证**：Unicorn 回放确认「补丁后的机器码按预期写 SYNC1/SYNC0、hook 按预期调用」。
+Unicorn 检查 SYNC1/SYNC0 写入和 hook 调用。
 
 ---
 

@@ -3,7 +3,7 @@
  * @brief 合宙 CORE-ESP32-C3 (A12) Type-C 外挂三品牌蓝牙桥接固件主入口
  *
  * 核心特性：
- * 1. 双模 Type-C 防变砖机制：开机前 3 秒锁定原生 USB-Serial/JTAG；3 秒后无 PC Host 自动切
+ * 1. 双模 Type-C 启动检测：开机前 3 秒锁定原生 USB-Serial/JTAG；3 秒后无 PC Host 自动切
  *    GPIO18/19 为 UART1 (115200 8N1) 对接Godox X3；随时支持 BOOT 长按 1.5s / Web / CLI 双向切换。
  * 2. 硬件 IO：D4(GPIO12) BLE状态灯、D5(GPIO13) 模式/爆闪灯、BOOT(GPIO9) 短按测试/长按切模、
  *    EXT_SYNC(GPIO4) 外部热靴/光敏下降沿 20ms 消抖触发闪光、GPIO6/7 备用排针 UART1。
@@ -161,7 +161,7 @@ void dongle_cli_print(const char *fmt, ...) {
 }
 
 /* ========================================================================= */
-/* 双模 Type-C 防变砖切换实现 (USB-Serial/JTAG <-> GPIO18/19 UART1)           */
+/* 双模 Type-C 切换 (USB-Serial/JTAG <-> GPIO18/19 UART1)           */
 /* ========================================================================= */
 
 dongle_mode_t dongle_get_mode(void) {
@@ -195,7 +195,7 @@ esp_err_t dongle_set_mode(dongle_mode_t new_mode) {
         if (usb_serial_jtag_is_driver_installed()) {
             const char *notice =
                 "\r\n[模式切换] 正在切换 Type-C GPIO18(RX)/19(TX) 为硬件 UART1 (115200 8N1) 对接Godox X3...\r\n"
-                "[防变砖提示] 可通过 Web (http://192.168.4.1) 或长按 BOOT 1.5s 随时切回 PC USB 模式！\r\n";
+                "通过 http://192.168.4.1 或长按 BOOT 1.5s 切回 PC USB 模式。\r\n";
             usb_serial_jtag_write_bytes(notice, strlen(notice), pdMS_TO_TICKS(80));
             usb_serial_jtag_wait_tx_done(pdMS_TO_TICKS(150));
         }
@@ -759,7 +759,7 @@ static void usb_cli_task(void *param) {
 }
 
 /* ========================================================================= */
-/* 开机 3 秒安全检测任务（防变砖核心）                                        */
+/* 开机 3 秒 USB 主机检测                                        */
 /* ========================================================================= */
 
 static void boot_autodetect_task(void *param) {
@@ -768,7 +768,7 @@ static void boot_autodetect_task(void *param) {
         "\r\n============================================================\r\n"
         "  合宙 CORE-ESP32-C3 Type-C 外挂三品牌蓝牙模块 (%s)\r\n"
         "  蓝牙名: %s | Web 热点: %s (12345678) -> http://192.168.4.1\r\n"
-        "  [防变砖窗口] 3 秒内检测 PC USB 主机...\r\n"
+        "  正在检测 PC USB 主机（3 秒）...\r\n"
         "============================================================\r\n",
         DONGLE_FW_VERSION, DONGLE_BLE_NAME, DONGLE_WIFI_SSID
     );

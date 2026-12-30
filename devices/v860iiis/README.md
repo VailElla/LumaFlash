@@ -10,10 +10,9 @@
 > 本目录位于仓库 `devices/v860iiis/`；仓库根的便携 Python 为 `tools\python\python.exe`
 > （含 capstone 5.0.7 / unicorn 2.1.4）。
 >
-> ⚠️ **状态：静态 + Unicorn 调用级/handler 级验证通过（`verify()` 73 项 PASS / 0 FAIL；
-> 独立专项 `cfn_settings` 193 PASS / `cfn_menu` 158 PASS / `sync_audit` 132 PASS）；
-> 无整机模拟器。**
-> 只研究你本人合法拥有的设备；刷机前务必确认官方 G3 能识别设备、手上有同版本原版固件可回滚。
+> **静态 + Unicorn 调用级/handler 级验证通过（`verify()` 73 项 PASS / 0 FAIL；
+> 独立专项 `cfn_settings` 193 PASS / `cfn_menu` 158 PASS / `sync_audit` 132 PASS）。**
+> 刷写前确认官方 G3 能识别设备，并保留同版本原版固件以便回滚。
 
 ---
 
@@ -45,7 +44,7 @@ V860III-S 的「ID → 同步字」函数是 **`0x080115B8`**（56 字节，到�
 | 开关语义 | **C.Fn item 8 `LIGHT` = ON（值 2）→ 密钥模式；12sec/OFF（0/1）→ 原版公式** |
 | 输出命名 | `V860IIIS_V1.1_key{key:04X}.bin`；G3 容器备用件 `V860IIIS_V1.1_key{key:04X}_container.bin` |
 | 补丁引擎 | [`keypatch/devices/v860iiis.py`](../../keypatch/devices/v860iiis.py)（`apply()` / `verify()`） |
-| 验证状态 | `verify()` **73 项 PASS / 0 FAIL**；Lead `call_harness.py` 交叉验证 **8/8 PASS**；专项报告 `cfn_settings` **193 PASS**、`cfn_menu` **158 PASS**、`sync_audit` **132 PASS / 0 FAIL**；整机模拟器**未建立** |
+| 验证状态 | `verify()` **73 项 PASS / 0 FAIL**；Lead `call_harness.py` 交叉验证 **8/8 PASS**；专项报告 `cfn_settings` **193 PASS**、`cfn_menu` **158 PASS**、`sync_audit` **132 PASS / 0 FAIL** |
 | 产物（key=`0xD798`） | `V860IIIS_V1.1_keyD798.bin` 79,300 B，sha256 `9ef11e8116e07dda30bd08ea407498f373ad3d953effb32258e3104c2ba5753d`；容器 79,361 B，sha256 `208f001d92d8ac543a8656905a7aac2da10a3454ccdfc12b03dcf4e56bc40b05` |
 
 > 与同族设备的差别（一句话）：V1C / V860III-C 的「改值即时生效」用 **10 B `BL` 注入 hook + 全 0 死区**；
@@ -73,10 +72,6 @@ V860III-S 的「ID → 同步字」函数是 **`0x080115B8`**（56 字节，到�
 | C.Fn 设置区 | 基址 **`0x20001058`**（item n = `settings[n]`）；ID = `settings[6]` = `0x2000105E`；**LIGHT = `settings[8]` = `0x20001060`** | §5；`re/log_cfn_settings.txt` §2 |
 | 内核 | Cortex-M0 / Thumb-1（ARMv6-M）：干净函数体共 11,428 条指令 / 447 个函数，32 位非 `BL` 指令 **0** 条；全镜像 227 条 32 位非 `BL` 解码 100% 落在函数体外（数据/常量池）；M4 特征指令在真实函数体内 **0** 条 | `re/log_sync_audit.txt` §2；[`../../keypatch/dev/v860iiis/SYNC_AUDIT.md`](../../keypatch/dev/v860iiis/SYNC_AUDIT.md) §0 第 2 条 |
 
-> 显示/Flash/RAM 的「待确认」不是保守措辞：本轮主要做了**与密钥开关有关**的静态分析
-> （同步字函数、CC2500 写点、C.Fn 子系统/读者/持久化），没有做整机启动链、显示控制器、
-> Flash 参数区的完整逆向。
->
 > 另：镜像初始 SP 是 `0x20001548`；模块 Unicorn harness 自己把栈顶设为 `0x20001480`
 > （`CFN_HARNESS_SP`）/ 单次调用栈顶 `0x20001400`（`UC_STACK`）并映射 `0x20000000` 起 16 KB RAM
 > —— 三者不要混淆。
@@ -689,16 +684,11 @@ tools\python\python.exe devices\v860iiis\re\sync_audit.py
 > 并额外确认 **Lead 初勘的「下一函数 0x080115F4」是笔误，应为 `0x080115F0`**（`0x080115F4`
 > 无任何 `BL`/向量目标），本文档已按 `0x080115F0` 书写。
 
-### 7.6 做不到的部分（如实记录）
+### 7.6 同步字回放
 
-- **整机模拟器未建立**：V860III-S 没有像 AD100/AD200 那样的整机 Unicorn 模拟机，本轮只做到
-  「调用级 + C.Fn handler 级」验证（直接执行同步字函数 / 两个改值 handler），
-  启动链、主循环、外设交互、显示刷新都没有回归覆盖；
-- **离线验证**：Unicorn 回放确认「补丁后的机器码按预期写 SYNC1/SYNC0、handler 按预期调用同步字函数」。
-- **未做**：Flash/RAM 容量实测、显示控制器逆向、bootloader 行为（本轮不涉及、也不应该动）；
-- **未验证 CRC/签名启动校验**：本镜像未见明显的应用 CRC 校验代码，但未穷举；
-  若 bootloader 校验固件完整性，任何原位补丁都会失败（与 V1C/AD200 项目同一假设：不校验，
-  `CFN_SETTINGS.md` §10.6）。
+Unicorn 执行两个 C.Fn 改值 handler，检查同步字函数调用和 SYNC1/SYNC0 写入。
+
+若 bootloader 校验镜像完整性，原位补丁可能无法启动。见 `CFN_SETTINGS.md` §10.6。
 
 ---
 

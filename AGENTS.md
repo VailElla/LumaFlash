@@ -55,6 +55,6 @@ sh scripts/check_macos.sh
 
 ## 安全与提交
 
-未经用户明确授权，不连接或操作实体设备。写入前核实目标、协议、镜像和本次授权，保留回退文件。离线回放、USB 模拟和设备逐块确认均不能证明实机功能正常。详见[风险说明](DISCLAIMER.md)。
+未经用户明确授权，不连接或操作实体设备。写入前核实目标、协议、镜像和本次授权，保留回退文件。详见[刷写与使用注意事项](DISCLAIMER.md)。
 
 从最新 `main` 建独立分支，保留已有改动。只暂存相关文件，排除底包、外部基线、个人密钥、缓存与构建产物。运行 `git diff --cached --check` 和 `python scripts/check_compliance.py` 检查暂存区。提交后用完整历史运行 `python scripts/check_compliance.py --ref HEAD --history`。在 PR 中列出影响范围、验证结果与未测项，合并前确认 CI 和 Source audit 通过。

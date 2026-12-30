@@ -62,7 +62,7 @@ C 版从 A 组开始，其他版本在 A 上方保留本机 M 行。C 版开启�
 
 **TTL 接收**可选 **标准**（Standard only）或 **增强**（Auto）。接收未修改的主控时可保留「增强」。两行各自保存，选中项带「+」。空白记录、菜单复位和按键复位采用发射「原版协议」、接收「增强」。升级保留有效的明确选择。参见[混用设置](../../../docs/SHOOT.md#搭配未修改固件的灯或引闪器)。
 
-[V100 手册第 49 页](https://godox.com/Downloads/Godox_V100.pdf#page=49)给出出厂分组。启用 Gr 扩展后，五款均保留 A–E 供 TTL 选用，F 和数字组仅限手动或关闭。本机 M 行与接收端选组单独处理。下表是本页所列各版的固件报文回放结果。给定多个不同的输入可以检验路由，不推断相机提供的测光值数量。
+[V100 手册第 49 页](https://godox.com/Downloads/Godox_V100.pdf#page=49)给出出厂分组。启用 Gr 扩展后，五款均保留 A–E 供 TTL 选用，F 和数字组仅限手动或关闭。本机 M 行与接收端选组单独处理。下表是本页所列各版的固件报文回放结果。
 
 | 版本 | 外灯输入位置 | 可单独调节补偿的地址 | D、E 的读数来源 |
 | --- | --- | --- | --- |
@@ -109,9 +109,7 @@ python devices/v100s/gr_controls/verify.py --device v100n --matrix --screens wor
 - [V100 菜单](../../../keypatch/families/v100_menu.py) 在 LVGL 销毁对象时清除所属引用，避免重进设置时把已复用的地址当成旧标签。直接返回主控时，先确认当前页面和列表归属，再释放旧列表。协议行沿用 8 KiB 内存检查，若连续分配失败，再尝试同时持有两个 4 KiB 块。
 - [回归测试](verify.py) 校验固件版本、关闭时的字节一致性、开启后的全部补丁范围、触摸与拨轮、跨 1/1024 调节、选组取消和恢复、设置兼容性。加 `--matrix` 会遍历其余四个开关的 16 种组合。
 - [补丁表](../../../keypatch/families/v100_gr_hooks.py) 按设备 ID 选择入口，[安装程序](../../../keypatch/families/v100s_gr.py) 检查代码和入口是否匹配。[C 源码](groups.c) 使用独立的 256 字节 CCM 区保存运行状态，另留 512 字节作预设缓冲。原有 80 字节设置记录长度不变，选组与配色使用五个标志字节的空余位，并带标记和 CRC-8。可读取带 0xD4 标记的旧选组记录，其新增开关均关。未知格式或校验失败回到 A–F 彩色，保留独立设置。
-- [布光存储](scenes.h) 在 0x081FB000 和 0x081FC000 两个 4 KiB 页内轮换写入。保留既有 D、E、F 页。每个槽 76 字节，每次提交写 320 字节，校验后最后写提交字。 [回放](lighting.py) 以模拟的硬件擦写接口检查中断、损坏、回收、失效测光和权限。不能由离线验证推断硬件页布局和真实断电恢复已通过台架验收。
+- [布光存储](scenes.h) 在 0x081FB000 和 0x081FC000 两个 4 KiB 页内轮换写入。保留既有 D、E、F 页。每个槽 76 字节，每次提交写 320 字节，校验后最后写提交字。 [回放](lighting.py) 以模拟的硬件擦写接口检查中断、损坏、回收、失效测光和权限。
 - 日常生成使用[预编译模块](../../../keypatch/families/v100s_gr_code.py)。修改 C 源码后，使用 Arm GNU Toolchain 14.2.1，确保 `arm-none-eabi-gcc`、`arm-none-eabi-nm` 和 `arm-none-eabi-objcopy` 在 PATH 中。运行 `python devices/v100s/gr_controls/rebuild.py --write` 后去掉 `--write` 重跑，确认结果一致。此步骤不需要厂商镜像或个人配对信息。
 
 中文缺字使用 [Noto Sans SC](https://github.com/google/fonts/tree/main/ofl/notosanssc) 的少量点阵，附 [SIL OFL 1.1](../../../keypatch/families/OFL-NotoSansSC.txt)。普通生成不需要另装字体。维护点阵时按 [重建脚本](rebuild_labels.py) 指定的文件哈希、Pillow 和 FreeType 版本，执行 `python devices/v100s/gr_controls/rebuild_labels.py 'NotoSansSC[wght].ttf'`。需要更新时加 `--write` 后再校验一次。
-
-以上为固件离线验证。

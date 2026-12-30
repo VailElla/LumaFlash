@@ -8,7 +8,7 @@ Godox **X3-C** TTL 引闪器的固件逆向资料与 Unicorn 模拟机。
 本目录是整个多设备 monorepo 中 X3-C 这一台设备的研究工作区。
 
 > ⚠️ 内置固件二进制不随仓库分发（`.gitignore` 已忽略 `*.bin`），请从官方渠道获取后放到
-> `devices/x3c/firmware/`。仅对本人合法拥有的设备做互操作研究，见根目录 `DISCLAIMER.md`。
+> `devices/x3c/firmware/`。[刷写注意事项](../../DISCLAIMER.md)
 
 ## 机型与固件
 

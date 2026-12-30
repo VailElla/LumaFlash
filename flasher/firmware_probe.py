@@ -754,7 +754,7 @@ def check_compatibility(
                 reasons.append(
                     f"G3 V2.0 握手未通过：目标机型 '{fw.filename}' 为原生 G3 V2.0 硬件，"
                     "但当前连接的 USB 设备表现为 G3 Legacy（未回复 0xA1 型号 ID）。"
-                    "这通常意味着错插了 G3 Legacy 机型，或设备刚接入握手未就绪；已禁止降级写入以防变砖！"
+                    "这通常意味着错插了 G3 Legacy 机型，或设备刚接入握手未就绪；已禁止降级写入！"
                 )
             elif fw.g3_is_v2_container:
                 reasons.append(

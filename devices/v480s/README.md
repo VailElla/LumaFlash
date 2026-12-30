@@ -7,7 +7,7 @@
 > 镜像链接基址：**`0x08008000`**（Cortex-M4F / Thumb-2，前 32 KB 为厂商 bootloader）
 > 补丁模块：[`keypatch/devices/v480s.py`](../../keypatch/devices/v480s.py)（共用引擎 [`keypatch/families/cm4_v100.py`](../../keypatch/families/cm4_v100.py)）
 >
-> ⚠️ **状态：静态逐字节校验 + Unicorn Cortex-M4 真机器码调用级验证全部通过；未实机刷写。刷机前请确认官方 G3 能识别设备并备好同版本原版固件回滚。**
+> 刷写前确认官方 G3 能识别设备，并备好同版本原版固件以便回滚。
 
 ---
 

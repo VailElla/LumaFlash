@@ -10,8 +10,8 @@ class RehearsalResultTest {
         assertEquals("模拟演练已中止", stopped.title)
         assertEquals("演练已中止。", stopped.message("内部停止事件"))
         assertEquals("模拟演练失败", failed.title)
-        assertEquals("模拟演练失败，未向硬件写入数据。 原因：示例", failed.message("示例"))
-        assertEquals("模拟演练失败，未向硬件写入数据。", failed.message(null))
+        assertEquals("演练失败：示例", failed.message("示例"))
+        assertEquals("演练失败，请重试。", failed.message(null))
     }
 
     @Test fun completedKeepsTheExistingMessage() {

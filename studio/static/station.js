@@ -361,7 +361,7 @@
       !device.match?.hardware_verified || !payload.model || payload.model.id !== device.match?.matched_device_id;
     const confirmation = input("checkbox");
     const lines = [
-      note("真机写入会替换现有固件。确认已备份原版，过程中请勿断电或拔线。","warn"),
+      note("请先备份原版固件。写入时保持供电，不要拔线。","warn"),
       el("div","compact-line",hint("实际设备"),el("b","",device.g3_device_id || device.description),
         hint([device.protocol,device.vid,device.pid].join(" · "))),
       el("div","compact-line",hint(payload.model ? "目标与底包 SHA-256" : "文件与 SHA-256"),
@@ -370,7 +370,7 @@
     if (payload.model?.danger_warning) lines.push(note(payload.model.danger_warning,"alert"));
     if (payload.model && payload.body.mode !== "stock") {
       lines.push(hint("增强固件 · KEY " + payload.body.key));
-      if (payload.body.options?.overdrive_level === "1.3") lines.push(note("1.3/1 超频存在设备损坏风险。","alert"));
+      if (payload.body.options?.overdrive_level === "1.3") lines.push(note("1.3/1 会增加灯管发热，请勿连续闪光。","alert"));
     }
     if (payload.body.force) lines.push(note("已手动选版。请核对设备型号、卡口、升级协议和所选固件。","alert"));
     if (manual) lines.push(el("label","check-line",confirmation,

@@ -21,7 +21,7 @@ import feature_config
 import feature_evidence
 
 LEDGER = first.ROOT / "docs" / "workflow-followup.csv"
-COLUMNS = ("目标 ID", "型号", "输入版本", "功能码", "功能", "原评估", "回放范围", "操作与观察点", "本地专项", "回放边界")
+COLUMNS = ("目标 ID", "型号", "输入版本", "功能码", "功能", "原评估", "回放范围", "操作与观察点", "本地专项", "后续核对项")
 OPEN = {(d, code) for d in devices.DEVICE_IDS
         for code, value in feature_evidence.assessments(d).items()
         if value != "不适用" and code not in first.workflow_evidence(d)[3]}

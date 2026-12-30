@@ -147,20 +147,20 @@ class G3Flasher(private val tx: FlashHidTransport) {
         val liveId = liveIdRaw.trim()
         val expId = expectedDeviceId.trim()
 
-        if (expectedV2 == false && liveV2) throw G3ProtocolError("硬件复核冲突：接入了 G3 V2.0 ('$liveId')，已中止防变砖")
+        if (expectedV2 == false && liveV2) throw G3ProtocolError("硬件复核冲突：接入了 G3 V2.0 ('$liveId')，已中止")
         if (expectedV2 == true && !liveV2) throw G3ProtocolError("硬件复核失败：预期 G3 V2.0 ('$expId')，已拒绝降级为 Legacy")
         if (liveV2 && expId.isNotEmpty() && liveId.isNotEmpty() && !liveId.equals(expId, ignoreCase = true)) {
-            throw G3ProtocolError("设备已更换：预期 '$expId'，实测 '$liveId'，已中止防变砖")
+            throw G3ProtocolError("设备已更换：预期 '$expId'，实测 '$liveId'，已中止")
         }
 
         val v2Mode = liveV2
         val devId = liveId.ifEmpty { expId }
         if (v2Mode && !force) {
             if (devId.isEmpty() || !FirmwareProbe.g3DeviceIdMatchesFirmware(devId, fw)) {
-                throw G3ProtocolError("G3 V2.0 设备 ID '${devId.ifEmpty { "未知" }}' 与固件主干不匹配，已阻止写入防变砖！")
+                throw G3ProtocolError("G3 V2.0 设备 ID '${devId.ifEmpty { "未知" }}' 与固件主干不匹配，已阻止写入。")
             }
         } else if (!v2Mode && fw.g3IsV2Container && !force) {
-            throw G3ProtocolError("固件为 G3 V2.0 容器，但设备未响应 V2.0 握手，已拒绝降级写入防变砖！")
+            throw G3ProtocolError("固件为 G3 V2.0 容器，但设备未响应 V2.0 握手，已拒绝降级写入。")
         }
 
         val totalBlocks = (totalBytes + BLOCK_SIZE - 1) / BLOCK_SIZE

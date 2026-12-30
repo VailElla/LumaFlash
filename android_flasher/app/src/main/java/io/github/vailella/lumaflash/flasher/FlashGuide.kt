@@ -12,7 +12,7 @@ internal enum class RehearsalResult(val title: String) {
     fun message(failure: String?) = when (this) {
         COMPLETED -> "演练结束，未向硬件写入数据。"
         STOPPED -> "演练已中止。"
-        FAILED -> "模拟演练失败，未向硬件写入数据。" + (failure?.takeIf { it.isNotBlank() }?.let { " 原因：$it" } ?: "")
+        FAILED -> failure?.takeIf { it.isNotBlank() }?.let { "演练失败：$it" } ?: "演练失败，请重试。"
     }
 
     companion object {
