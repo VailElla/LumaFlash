@@ -13,7 +13,6 @@ import sys
 import tempfile
 import time
 import urllib.request
-import zipfile
 from pathlib import Path
 from unittest.mock import patch
 
@@ -44,7 +43,7 @@ def published_catalog(version):
     url = f"{library_updates.DOWNLOAD}{library_updates.PREFIX}{version}/{library_updates.MANIFEST}"
     full = f"{library_updates.DOWNLOAD}fw-{version}/manifest.json"
     if contract.version_key(version) >= contract.version_key(contract.FIRST_UNIFIED):
-        root = contract.DOWNLOAD + contract.PREFIX + contract.normalized(version) + "/"
+        root = contract.DOWNLOAD + contract.PREFIX + contract.published_version(version) + "/"
         url, full = root + contract.LIBRARY_MANIFEST, root + contract.FULL_MANIFEST
     meta = library_updates.verify(app_release.get(url, app_release.MANIFEST_LIMIT), version)
     assert base.digest in meta["deltas"] and app_release.version_key(version) > app_release.version_key(base.version)
@@ -121,21 +120,28 @@ def replay_library(port, *, stage=None, activate=None):
         info = request("/api/library/activate", {})
         assert info["current"] == activate.version
         rows = list(activate.targets.values())
+        single = activate.single
         print("Activated public library after offline restart", activate.version)
     else:
         assert info["state"] == "idle"
-        with zipfile.ZipFile(firmware_library.embedded_path()) as archive:
-            rows = json.loads(archive.read("manifest.json"))["targets"]
+        rows = list(seed.catalog.targets.values())
+        single = seed.catalog.single
     with urllib.request.urlopen(origin + "/api/library/source", timeout=15) as response:
         firmware_library.checked(response.read(), spec["sourceSha256"], spec["sourceSize"])
     catalog = request("/api/guide/models")
     supported = {r["id"] for r in catalog["models"]}
-    assert {r["id"] for r in rows} == set(catalog["libraryTargets"]) <= supported
+    targets = {r["id"] for r in rows}
+    assert targets <= supported
+    # The shared edition is selectable, but does not add a physical target or seed image.
+    if single:
+        assert single["id"] == catalog["v100Single"]["id"] and single["id"] not in supported
+        targets.add(single["id"])
+    assert targets == set(catalog["libraryTargets"])
     assert {"v1midf", "v1midn", "v1mids"} <= set(catalog["libraryTargets"])
     if {"v1midc", "v1mido"} & set(catalog["libraryTargets"]):
         assert {"v1midc", "v1mido"} <= set(catalog["libraryTargets"])
     count = 0
-    for row in rows:
+    for row in rows + ([single] if single else []):
         for panel in (False, True) if "linked" in row else (False,):
             entry = row["linked"] if panel else row
             name = row["id"]
@@ -157,7 +163,8 @@ def replay_library(port, *, stage=None, activate=None):
                 time.sleep(.02)
             assert job["status"] == "done" and job["result"]["dry_run"], name
             count += 1
-    assert count == info["images"] == len(rows) + sum("linked" in row for row in rows)
+    assert info["images"] == len(rows) + sum("linked" in row for row in rows)
+    assert count == info["images"] + bool(single)
     print("Offline packaged selector, custom KEY and rehearsal verified for", count, "images")
 
 
@@ -305,7 +312,7 @@ if __name__ == "__main__":
     work = Path(tempfile.mkdtemp())
     try:
         if len(sys.argv) == 3 and sys.argv[1] == "--published":
-            run_published(work, sys.argv[2])
+            run_published(work, contract.published_version(sys.argv[2]))
         elif len(sys.argv) == 1:
             run(work)
         else:

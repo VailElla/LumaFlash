@@ -3,7 +3,7 @@
 
 固件格式
 --------
-* 原版文件：``devices/ad200_v1/firmware/AD200 V2.6.dfu``（40,921 B，ST DfuSe v1.1a 容器，
+* 原版文件：``devices/ad200_v1/firmware/AD200_app.dfu``（40,921 B，ST DfuSe v1.1a 容器，
   裸 Cortex-M0 payload 40,612 B，加载基址 ``0x08003000``）。
 * 输出保持 ST DfuSe v1.1a 容器格式与总长度并重算 USB DFU CRC32，可直接用官方 Godox G2 刷入。
 
@@ -31,6 +31,7 @@
 """
 from __future__ import annotations
 
+import display_version as dv
 import os
 import struct
 import sys
@@ -56,7 +57,7 @@ DEVICE = {
     "kind": "flash",
     "model": "AD200",
     "firmware_version": "V9.1.2",
-    "image": "devices/ad200_v1/firmware/AD200 V2.6.dfu",
+    "image": "devices/ad200_v1/firmware/AD200_app.dfu",
     "base": 0x08003000,
     "sha256": "aafad9dc8fc739c1681ad473366bdd10b36ffa1fac91737218f0cf133a1b4af2",
     "out_name": "AD200_V2.6_key{key:04X}.dfu",
@@ -957,8 +958,8 @@ def _ad200_extra_patches(spec: fam.ModelSpec, norm_opts: dict) -> list[tuple[int
     ))
 
     # 2) 机内固件版本号显示 U 2.6 -> U 9.1
-    out.append((0x080087B2, b"\x02\x20", b"\x09\x20", "ver: 机内版本号主位 '2' -> '9' (U 9.1)"))
-    out.append((0x080087BA, b"\x06\x20", b"\x01\x20", "ver: 机内版本号次位 '6' -> '1' (U 9.1)"))
+    out.append((0x080087B2, bytes.fromhex("0220"), bytes((dv.TENS, 0x20)), f"版本 {dv.SEGMENT} 第 1 位"))
+    out.append((0x080087BA, bytes.fromhex("0620"), bytes((dv.ONES, 0x20)), f"版本 {dv.SEGMENT} 第 2 位"))
 
     # 3) 16 组扩展 (A..F, 0..9) + KeyDown 洞共享打包 (od_sub + grp_cycle + grp_eeload + grp_eesave)
     grp_draw = _build_grp_draw_helper()
@@ -1303,7 +1304,7 @@ def _ad200_extra_verify(spec: fam.ModelSpec, patched_pay: bytes, orig_pay: bytes
         ))
 
     # B) 验证机内版本号渲染 U 9.1
-    gold_v91 = eval_segs(orig_pay, [("d", 0x13, 5), ("s", 1, 8), ("s", 3, 0xA), ("d", 9, 9), ("d", 1, 0xB)])
+    gold_v91 = eval_segs(orig_pay, [("d", 0x13, 5), ("s", 1, 8), ("s", 3, 0xA), ("d", dv.TENS, 9), ("d", dv.ONES, 0xB)])
     u_ver = new_uc()
     u_ver.mem_write(_SEG_BUF, b"\x00" * 16)
     u_ver.mem_write(0x080087C0, bytes.fromhex("fee7"))

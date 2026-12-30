@@ -19,7 +19,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import lcd_decode as _lcdmod
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-FW = os.path.join(ROOT, 'firmware', 'AD100pro_V1.2.bin')
+FW = os.path.join(ROOT, 'firmware', 'AD100pro_app.bin')
 
 IMG_BASE = 0x08003000
 IMG_END = IMG_BASE + 50248

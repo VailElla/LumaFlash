@@ -7,6 +7,8 @@ plugins {
 android {
     namespace = "io.github.shengmojiaogexing.openflashtrigger"
     compileSdk = 34
+    sourceSets.getByName("main").java.srcDir("../../android_shared/src/main/kotlin")
+    sourceSets.getByName("test").java.srcDir("../../android_shared/src/test/kotlin")
 
     // Shared byte vectors are test-only and must never ship with the app.
     sourceSets.getByName("test").resources.srcDir("../../tests/vectors")
@@ -50,6 +52,14 @@ chaquopy {
                 if (System.getProperty("os.name").startsWith("Windows")) "py" else "python3.12"
             )
         ).get())
+    }
+}
+
+tasks.withType<Test>().configureEach {
+    val files = listOf("LUMAFLASH_V100_IMAGE", "LUMAFLASH_V100_PREVIOUS") +
+        "CNSFO".map { "LUMAFLASH_V100_RESTORE_$it" }
+    for (name in files) {
+        providers.environmentVariable(name).orNull?.let { inputs.file(it).withPathSensitivity(PathSensitivity.NONE) }
     }
 }
 

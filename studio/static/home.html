@@ -9,6 +9,8 @@
   <link rel="icon" href="/icon-512.png" type="image/png" sizes="512x512">
   <link rel="icon" href="/favicon.svg" type="image/svg+xml" sizes="any">
   <link rel="apple-touch-icon" href="/apple-touch-icon.png" sizes="180x180">
+  <script src="/language.js"></script>
+  <script src="/static/i18n.js"></script>
   <script src="/static/appearance.js"></script>
   <link rel="stylesheet" href="/static/surface.css">
   <link rel="stylesheet" href="/static/home.css">
@@ -30,7 +32,7 @@
   <div class="rail-footer">
     <div class="rail-community">
       <a class="foot-link project-link" href="https://github.com/VailElla/LumaFlash" target="_blank" rel="noopener noreferrer" data-glyph="star" title="打开 LumaFlash 项目，喜欢的话可以在 GitHub 点 Star">GitHub 项目</a>
-      <a class="foot-link feedback-link" href="https://github.com/VailElla/LumaFlash/issues/new" target="_blank" rel="noopener noreferrer" title="问题反馈 / 提建议"><span>问题反馈<span class="feedback-detail"> / 提建议</span></span></a>
+      <a class="foot-link feedback-link" href="https://github.com/VailElla/LumaFlash/issues" target="_blank" rel="noopener noreferrer" title="问题反馈 / 提建议"><span>问题反馈<span class="feedback-detail"> / 提建议</span></span></a>
     </div>
     <button class="foot-link" data-help="guideHelp" data-glyph="help">操作指南</button>
     <div class="rail-meta">桌面客户端<br><span class="mono" id="clientVersion">仅限本机</span></div>
@@ -40,6 +42,7 @@
   <div class="topline">
     <div class="crumb"><span id="spaceName">刷写固件</span><span data-glyph="chevron"></span><strong id="pathName">设备目录</strong></div>
     <div class="wrap status-tools"><span class="tag" id="writeStatus" hidden></span>
+      <button type="button" class="small ghost" data-language translate="no" aria-label="切换到英文">EN</button>
       <label class="size-pick appearance"><span>外观</span>
         <select data-appearance aria-label="外观">
           <option value="auto">自动（跟随系统）</option>
@@ -129,7 +132,7 @@
           </div>
           <div id="ttlChoice" class="notice warn" hidden>
             <label class="check-line"><input id="nativeTtl" type="checkbox">双芯片 TTL</label>
-            <p>仅适用于 X3 Pro N。本机制作时默认保留热靴固件，开启后将同时修改热靴。</p>
+            <p>仅适用于 X3 Pro N。默认开启，制作的固件包含热靴更新。如需保留输入文件的原热靴，请关闭此项。设备仍用旧热靴时，标准协议下的高速同步仍可能退回普通单闪。</p>
           </div>
           <p id="buildKeyHint" class="hint" hidden>本机制作和随附更新包默认使用 D789；自定义配对 KEY 仅适用于获取完整固件。</p>
           <div class="wrap" id="makeActions" hidden>
@@ -183,6 +186,7 @@
     <div class="page-title">
       <div class="wrap"><h1 id="practiceTitle" tabindex="-1">模拟引闪</h1><span class="tag ok">分组测试</span></div>
       <div class="wrap practice-tools">
+        <button type="button" class="small ghost" data-language translate="no" aria-label="切换到英文">EN</button>
         <span data-appearance-slot></span>
         <label class="size-pick"><span>界面</span><select data-ui-scale aria-label="模拟界面比例"></select></label>
         <label class="size-pick"><span>预览</span><select id="previewSize" aria-label="设备预览大小">
@@ -217,7 +221,7 @@
   </section>
     <div class="compact-community">
       <a class="compact-project" href="https://github.com/VailElla/LumaFlash" target="_blank" rel="noopener noreferrer" data-glyph="star" title="打开 LumaFlash 项目，喜欢的话可以在 GitHub 点 Star">GitHub 项目</a>
-      <a class="compact-feedback" href="https://github.com/VailElla/LumaFlash/issues/new" target="_blank" rel="noopener noreferrer">问题反馈 / 提建议</a>
+      <a class="compact-feedback" href="https://github.com/VailElla/LumaFlash/issues" target="_blank" rel="noopener noreferrer">问题反馈 / 提建议</a>
     </div>
 </main>
 <template id="settings">

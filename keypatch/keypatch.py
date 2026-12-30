@@ -130,7 +130,8 @@ def cmd_list(args) -> int:
         if ok:
             got = common.sha256_hex(common.read_file(path))
             sha_ok = " sha256 OK" if got == info.get("sha256") else " sha256 MISMATCH!"
-        print("  %-6s  %-24s  %s%s" % (d, target_identity.display_model(info.get("model", "?")), _rel(path), sha_ok))
+        detail = _rel(path) if args.paths else ("就绪" if ok else "未提供")
+        print("  %-6s  %-24s  %s%s" % (d, target_identity.display_model(info.get("model", "?")), detail, sha_ok))
     if not any_dev:
         print("  （无）")
     return 0
@@ -433,6 +434,7 @@ def main(argv=None) -> int:
     sub = ap.add_subparsers(dest="cmd", required=True)
 
     p = sub.add_parser("list", help="列出支持的设备与原版固件状态")
+    p.add_argument("--paths", action="store_true", help="在本地诊断时显示输入路径")
     p.set_defaults(fn=cmd_list)
 
     p = sub.add_parser("keygen", help="生成/派生私有密钥")

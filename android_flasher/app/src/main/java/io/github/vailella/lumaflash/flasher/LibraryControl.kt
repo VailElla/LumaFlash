@@ -57,7 +57,7 @@ internal class LibraryControl(
         if (!activity.isFinishing && !activity.isDestroyed) block()
     }
 
-    private fun toast(text: String) = Toast.makeText(activity, text, Toast.LENGTH_LONG).show()
+    private fun toast(text: String) = Toast.makeText(activity, Language.text(text), Toast.LENGTH_LONG).show()
 
     fun start(startup: StartupIndex) {
         button.shown(bundled)
@@ -88,9 +88,10 @@ internal class LibraryControl(
     fun stop() = worker.shutdownNow()
 
     private fun render() {
-        button.text = when {
+        val active = active
+        button.localizedText = when {
             updates?.ready != null -> "固件更新已就绪"
-            active != null -> "离线固件库 · " + active?.catalog?.version
+            active != null -> "离线固件库 · " + displayVersion(active.catalog.version)
             else -> message
         }
     }
@@ -98,8 +99,8 @@ internal class LibraryControl(
     private fun details() {
         val store = updates
         val ready = store?.ready
-        val info = store?.active?.catalog?.let { it.images.size.toString() + " 份完整固件 · " + it.version }.orEmpty()
-        val next = ready?.let { " → " + it.catalog.version }.orEmpty()
+        val info = store?.active?.catalog?.let { it.images.size.toString() + " 份完整固件 · " + displayVersion(it.version) }.orEmpty()
+        val next = ready?.let { " → " + displayVersion(it.catalog.version) }.orEmpty()
         val dialog = StudioDialog(activity).setTitle("离线固件库")
             .setMessage("$info$next\n\n$message\n\n切换仅影响之后准备的固件，已选择的文件保持不变。")
             .setNegativeButton("关闭", null)
@@ -149,7 +150,7 @@ internal class LibraryControl(
                 val result = runCatching { store.publish(candidate.getOrThrow(), session) }
                 working = false
                 message = when {
-                    result.isSuccess -> "已启用固件库 " + store.active.catalog.version
+                    result.isSuccess -> "已启用固件库 " + displayVersion(store.active.catalog.version)
                     session.libraryBusy -> "请等设备操作结束后再切换。"
                     else -> "切换失败，当前固件库保持不变。"
                 }

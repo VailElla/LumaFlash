@@ -15,6 +15,14 @@ import java.util.zip.ZipEntry
 import java.util.zip.ZipOutputStream
 
 class FirmwareImportTest {
+    @Test fun operationLogSuppressesPrivateLocations() {
+        for (input in listOf("/tmp/fixture/file", "content://fixture/item", "C:\\fixture\\input",
+                "https://example.invalid/fixture", "%2ftmp%2ffixture%2finput")) {
+            assertFalse(safeOperationLog("error $input").contains("fixture"))
+        }
+        assertEquals("G3 1/2", safeOperationLog("G3 1/2"))
+    }
+
     private val bin = makeValidArmBin(2048)
 
     private fun zip(vararg files: Pair<String, ByteArray>): ByteArray {
@@ -228,6 +236,16 @@ class FirmwareImportTest {
         val original = "AD200pro_V1.60_VerA_LumaFlash_ad200a_2027.1.1.bin"
         assertTrue(second.matchesFilename(original))
         assertFalse(second.matchesFilename(original.replace("_VerA", "")))
+        assertTrue(second.matchesFilename(original.replace("V1.60", "app")))
+        val special = model.copy(model = "iT32", id = "it32_wz", mount = "", inputVersion = "V1.18")
+        val specialName = "iT32_app_WZ_LumaFlash_it32_wz_2027.1.1.bin"
+        assertTrue(special.matchesFilename(specialName))
+        assertFalse(special.matchesFilename(specialName.replace("_WZ", "")))
+        val studio = model.copy(model = "P2400", id = "p2400", mount = "", inputVersion = "V2.7")
+        val studioName = "P2400_V2.7_LumaFlash_p2400_2027.1.1.bin"
+        assertTrue(studio.matchesFilename(studioName))
+        assertFalse(studio.matchesFilename(studioName.replace("V2.7", "V2.8")))
+        assertFalse(studio.copy(inputVersion = "V2.8").matchesFilename(studioName))
     }
 
     @Test fun hardwareMustAgreeWithBothG3NamesAndTheSelectedMount() {

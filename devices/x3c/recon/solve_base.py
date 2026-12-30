@@ -1,6 +1,6 @@
 import struct
 from capstone import *
-b=open(r'devices/x3c/firmware/X3_C_v1.38_app.bin','rb').read()
+b=open(r'devices/x3c/firmware/X3_C_app.bin','rb').read()
 md=Cs(CS_ARCH_ARM,CS_MODE_THUMB)
 # find aligned fe e7 (b .)
 loops=[]

@@ -26,7 +26,7 @@ SPEC = {
     "model": "V1Pro-C",
     "mount": "Canon",
     "firmware_version": "V9.1.2",
-    "fw_filename": "V1Cpro_V1.2.bin",
+    "fw_filename": "V1Cpro_app.bin",
     "image_size": 89932,
     "sha256": "613ab0834694c34cd0802a12e11c9885be0d69df4b96006a5a9487f8e02c110c",
     "sync_fn": 0x080128F4,

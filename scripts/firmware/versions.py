@@ -1,4 +1,4 @@
-"""Release calendar with read compatibility for the former short years."""
+"""Release calendar with read compatibility for the former four-digit years."""
 from datetime import date, datetime, timedelta, timezone
 import re
 
@@ -23,7 +23,9 @@ def bump(previous: str, day: date | None = None) -> str:
     day = day or old
     if not old <= day <= date(2099, 12, 31):
         raise ValueError("Invalid firmware release date")
-    year = day.year if day >= date(2026, 12, 29) else f"{day.year % 100:02}"
+    if modern and day == old and revision >= 999:
+        raise ValueError("Daily firmware revision limit reached")
+    year = f"{day.year % 100:02}"
     base = f"{year}.{day.month}.{day.day}"
     return f"{base}.{revision + 1}" if modern and day == old else base
 

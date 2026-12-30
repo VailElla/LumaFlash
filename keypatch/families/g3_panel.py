@@ -9,13 +9,13 @@ import common
 import tcm
 
 from families import cm0_flash as family
-from families import g3_panel_code as asm, mode_dot
+from families import g3_panel_code as asm, head_thumb, mode_dot
 from families import m0_g3_dial_code as dial
 
 F = 0x08000000
 RAM = 0x200000F0
 LIMIT = 0x0801F000  # First settings bank. Firmware and records never share a page.
-SIZE = ((len(asm.CODE) + len(dial.CODE) + mode_dot.EXTRA + 8 + 31) // 32) * 32
+SIZE = ((len(asm.CODE) + len(dial.CODE) + mode_dot.EXTRA + head_thumb.EXTRA + 8 + 31) // 32) * 32
 PROGRAM = 16
 WORK = 0x20001700
 # Check the output of the preceding patch, not just the input. The last
@@ -93,7 +93,13 @@ def dial_image(start, mask, spec, data, key):
     return bytes(code)
 
 
+def _head(start):
+    entry = start + len(asm.CODE) + len(dial.CODE) + mode_dot.EXTRA
+    return head_thumb.dial_program("v860iin_g3", entry, RAM, 0x20000455, 0x20000431)
+
+
 def ops(start, mask):
+    yield from _head(start)[1]
     low = bool(mask & 4)
     for name, (offset, old) in HOOKS.items():
         if name in ("dim", "bright") and not low:
@@ -150,6 +156,7 @@ def install(spec, data, mask, key, report=None):
     code = bytearray(asm.CODE)
     code[asm.OFFSETS["compiled"]] = 11 | (mask & 4)
     code.extend(dial_image(start, mask, spec, data, key))
+    code.extend(_head(start)[0])
     out.extend(code.ljust(SIZE - 8, b"\xff"))
     out.extend(struct.pack("<6sBB", b"PG3V02", mask, mask ^ 255))
     if report is not None:

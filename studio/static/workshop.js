@@ -208,8 +208,8 @@
       else renderCatalog();
     };
     const controls = el("div","dropzone stack", el("b", "", file.path?.split("/").pop() || device.id),
-      hint("登记的 SHA-256"), el("code", "", device.original_sha256 || "未登记"));
-    if (file.present) controls.append(hint("本机文件 · " + bytes(file.size) + " · " + original(device)), el("code", "", file.sha256));
+      hint("选择后将在本机核对文件内容。"));
+    if (file.present) controls.append(hint("本机文件 · " + bytes(file.size) + " · " + original(device)));
     if (!demo) {
       const load = button("选择或拖入原版文件", () => pick(".bin,.fri,.dfu", upload), "small", "folder");
       const actions = el("div", "wrap", load);
@@ -227,7 +227,7 @@
     const query = $("findFeature").value;
     const list = ($("compare").value === "chosen" ? selected() : state.rows).filter(device =>
       M.matches(device, query) || [effective(device).summary, device.notes, ...(device.feature_summary?.added_features || [])
-        .map(item => item.name + " " + item.effect)].join(" ").toLowerCase().includes(query.toLowerCase().trim()));
+        .map(item => item.name + " " + item.effect)].some(text => text && [text, LumaLanguage.english(text)].some(value => value.toLowerCase().includes(query.toLowerCase().trim()))));
     $("featureList").replaceChildren(hint("找到 " + list.length + " 个硬件版本"));
     for (const device of list) {
       const title = el("div", "feature-head", Luma.instrument(device.family, device.category),
@@ -296,7 +296,9 @@
         action = {remove:preset};
         $("sheet").close();
       }, "small ghost");
-      list.append(el("div", "between", el("b", "", preset.name), el("div", "wrap", stamp(preset.hex), use, remove)));
+      const label = el("b", "", preset.name);
+      label.translate = false;
+      list.append(el("div", "between", label, el("div", "wrap", stamp(preset.hex), use, remove)));
     }
     const save = await modal("本机密钥预设", [list, field("将当前配对保存为", name)], {
       accept:"保存当前预设", check:() => {
@@ -309,8 +311,13 @@
       $("arSecret").value = action.use.ar_secret || "";
       return useKey(action.use.key);
     }
+    function presetNotice(prefix, value) {
+      const name = el("span", "", value);
+      name.translate = false;
+      return el("p", "hint", prefix, name, "」。");
+    }
     if (action?.remove) {
-      if (await modal("删除预设", hint("将从本机删除「" + action.remove.name + "」。"), {accept:"确认删除",danger:true})) {
+      if (await modal("删除预设", presetNotice("将从本机删除「", action.remove.name), {accept:"确认删除",danger:true})) {
         await api(path + "/" + encodeURIComponent(action.remove.id), undefined, {method:"DELETE"});
         toast("已删除预设。");
       }
@@ -319,7 +326,7 @@
     if (!save) return;
     const value = name.value.trim();
     if (items.some(p => p.name.toLowerCase() === value.toLowerCase()) &&
-        !await modal("替换现有预设", hint("已存在同名预设「" + value + "」。"), {accept:"替换",danger:true})) return;
+        !await modal("替换现有预设", presetNotice("已存在同名预设「", value), {accept:"替换",danger:true})) return;
     const key = await validateKey();
     await api(path, {name:value, key, ar_secret:secret()});
     toast("预设已保存到本机。");
@@ -546,7 +553,6 @@
     const download = name => link("下载 " + name, path + encodeURIComponent(name));
     body.append(hint((file.name || file.device) + " · " + bytes(file.size)),
       el("code", "", "SHA-256  " + file.sha256));
-    if (file.original_sha256) body.append(el("code", "", "原版  " + file.original_sha256));
     if (file.warnings?.length) body.append(note(file.warnings.join(" · "), "warn"));
     if (file.verify_results?.length) {
       const items = file.verify_results.map(step => ({status: step.ok ? "通过" : "未通过",

@@ -25,7 +25,7 @@ SPEC = {
     "kind": 'flash',
     "model": 'AD360II-C',
     "firmware_version": 'V9.1.2',
-    "filename": 'AD360IIC_V2.8.fri',
+    "filename": 'AD360IIC_app.fri',
     "fri_size": 0x3ABBF,
     "fri_sha256": 'a40b992962207b1e6d80ede3b38e2e6df62ed6e88b148400f45c4c219893763a',
     "fri_model": 'AD360II-C',

@@ -24,7 +24,7 @@ OPTION = {
 HOOKS = MOUNT_HOOKS["v100s"]
 
 
-def patches(device_id="v100s", *, standalone=False, strip=False) -> list[tuple[int, bytes, bytes, str]]:
+def patches(device_id="v100s", *, standalone=False, strip=False, camera=True) -> list[tuple[int, bytes, bytes, str]]:
     from .cm4_v100 import _t_branch_w, _t_movw
     if strip:
         from .v100s_strip_code import CODE, CODE_SHA256, ENTRIES, START, VARIANTS
@@ -57,6 +57,8 @@ def patches(device_id="v100s", *, standalone=False, strip=False) -> list[tuple[i
         (HEAP_LIMIT[device_id], bytes.fromhex("4ff61861"), _t_movw(1, 0xFB18), "V100 TX Gr 预留 768 字节 CCM"),
     ]
     for address, before, kind, name in hooks:
+        if not camera and name in {"gr_shoe", "gr_preflash", "gr_exposure"}:
+            continue
         target = entries[name]
         if target & 1 or not START <= target < START + len(code):
             raise ValueError(f"V100 Gr 入口地址无效 {name}")

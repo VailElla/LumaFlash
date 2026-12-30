@@ -15,7 +15,7 @@ import zipfile
 
 from check_packaged_updates import fixture_key, ROOT
 from scripts import package_firmware_library as package
-from flasher import app_release, engine, firmware_library as lib, library_updates as updates
+from flasher import app_release, engine, firmware_library as lib, library_updates as updates, release_contract as contract
 from flasher.file_lock import slot_lock
 
 # The first release with a new hardware roster has no compatible predecessor.
@@ -75,7 +75,7 @@ def verify_installation(cache, old, folder):
     print("Verified fresh application seed after update over old cache:", len(installed.catalog.images))
 
 
-def reject_modified_release(current, folder):
+def reject_modified_release(current, folder, *, historical):
     """A checksum over attacker-selected members is insufficient when rotating a pin."""
     for extra in (True, False):
         changed = folder / lib.filename(current.catalog.version)
@@ -98,7 +98,11 @@ def reject_modified_release(current, folder):
         try:
             package.reviewed(changed)
         except ValueError as error:
-            assert "published tag" in str(error)
+            if historical:
+                assert "published tag" in str(error)
+            else:
+                expected = "Unexpected publication tree" if extra else "Target differs from Studio:"
+                assert str(error).startswith(expected), str(error)
         else:
             raise AssertionError("Accepted an altered package")
 
@@ -106,16 +110,18 @@ def reject_modified_release(current, folder):
 def run(base, folder, current_path, *, install=False):
     folder.mkdir(parents=True)
     # A later change to the download instructions must not reject an older,
-    # tag-verified package or silently replace its README.
+    # tag-verified package or silently replace its README. A current HEAD
+    # build must still be checked against its own README generator.
     with patch("full_release.readme", side_effect=AssertionError("Used the current README template")):
         previous, pin = package.reviewed(base)
-        current = package.reviewed(current_path)[0]
+    current = package.reviewed(current_path)[0]
+    historical = any("linked" in row for row in json.loads(current.catalog.raw)["targets"])
     current.verify_all(personalize=True)
     write_default_digests(current, folder)
     (folder / "base.json").write_text(json.dumps(pin), encoding="utf8")
     shutil.copyfile(base, folder / "base.zip")
     with tempfile.TemporaryDirectory() as tmp:
-        reject_modified_release(current, Path(tmp))
+        reject_modified_release(current, Path(tmp), historical=historical)
         store, password, fingerprint = fixture_key(Path(tmp))
         args = ["library", "sign", "--base", str(base), "--current", str(current_path),
                 "--folder", str(folder / "release"), "--keystore", str(store), "--alias", "test"]
@@ -132,8 +138,14 @@ def run(base, folder, current_path, *, install=False):
     else:
         raise AssertionError("A fixture signer must never be accepted in production")
     version = current.catalog.version
-    tag = updates.PREFIX + version
-    index = [{"draft": False, "prerelease": False, "tag_name": tag, "assets": [{"name": updates.MANIFEST}]}]
+    if historical:
+        tag, names = updates.PREFIX + version, {updates.MANIFEST}
+    else:
+        tag = contract.PREFIX + contract.published_version(version)
+        names = {contract.DESCRIPTOR, "SHA256SUMS", *(p.name for p in release.iterdir())}
+        for role in ("app", "full", "patch"):
+            names.update(contract.required(version)[role])
+    index = [{"draft": False, "prerelease": False, "tag_name": tag, "assets": [{"name": n} for n in sorted(names)]}]
     files = {updates.DOWNLOAD + tag + "/" + p.name: p for p in release.iterdir()}
     paths = []
 

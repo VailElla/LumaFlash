@@ -312,3 +312,12 @@ body:has(#practice:not([hidden])) .topline {display:none}
 }
 
 #practice .appearance select {max-width:11em}
+
+/* Make room for the language switch before the shot summary wraps. */
+@container practice (max-width:1080px) {
+  #practice .size-pick span {display:none}
+  #practice .practice-tools {gap:6px}
+}
+@container practice (max-width:920px) {
+  #practice .practice-tools {flex-wrap:wrap}
+}

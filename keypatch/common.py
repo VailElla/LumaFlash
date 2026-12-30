@@ -393,6 +393,16 @@ def validate_patch_output(info: dict, src: bytes, patched: bytes, *, options: di
     if len(patched) != expected:
         raise PatchError("%s 输出固件长度 %d 与期望 %d 不符（原版 %d）"
                          % (info["id"], len(patched), expected, len(src)))
+    if __package__:
+        from .families import ui_motion
+    else:
+        from families import ui_motion
+    device = info["id"]
+    if device in ui_motion.LV or device in ui_motion.GFX:
+        try:
+            ui_motion.check(device, patched, info["base"], patched=True)
+        except ValueError as exc:
+            raise PatchError(str(exc)) from exc
     if not info.get("container_builtin") or not info["image"].lower().endswith(".bin"):
         return
 

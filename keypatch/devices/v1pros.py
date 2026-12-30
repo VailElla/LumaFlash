@@ -26,7 +26,7 @@ SPEC = {
     "model": "V1Pro-S",
     "mount": "Sony",
     "firmware_version": "V9.1.2",
-    "fw_filename": "V1Spro_V1.2.bin",
+    "fw_filename": "V1Spro_app.bin",
     "image_size": 81732,
     "sha256": "c655d98f744b362841219841fff869f2ff57053be6ff721c7298da0c7f7ce92a",
     "sync_fn": 0x08011BE0,

@@ -20,6 +20,7 @@ TOOLS = (
     "studio/tests/test_ai_update.py",
     "studio/tests/test_api.py",
     "studio/tests/test_guide.py",
+    "studio/tests/test_v100_single.py",
     "studio/tests/test_live_practice.py",
     "studio/tests/test_sim_api.py",
     "ble_bridge/tests/test_e2e.py",

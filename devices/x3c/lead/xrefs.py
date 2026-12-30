@@ -9,7 +9,7 @@ import sys
 from collections import defaultdict
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-IMAGE = os.path.join(HERE, "..", "firmware", "X3_C_v1.38_app.bin")
+IMAGE = os.path.join(HERE, "..", "firmware", "X3_C_app.bin")
 BASE = 0x08004800
 
 from capstone import Cs, CS_ARCH_ARM, CS_MODE_THUMB  # noqa: E402

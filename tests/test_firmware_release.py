@@ -271,8 +271,11 @@ class TestArchive(unittest.TestCase):
 
     def test_missing_and_mismatched_input(self):
         (self.root / "input").write_bytes(b"wrong")
-        with self.assertRaisesRegex(ValueError, "2 input errors"):
+        with self.assertRaisesRegex(ValueError, "2 input errors") as failure:
             build.check_inputs(self.root, {"absent": "0" * 64, "input": rebuild.sha(b"ok")})
+        self.assertNotIn("absent", str(failure.exception))
+        self.assertIn("missing input #1", str(failure.exception))
+        self.assertIn("wrong SHA-256 for input #2", str(failure.exception))
         with self.assertRaisesRegex(ValueError, "wrong SHA"):
             build.check_inputs(self.root, {"input": rebuild.sha(b"ok")})
 
@@ -397,6 +400,25 @@ class TestSourceGate(unittest.TestCase):
                         audit.audit("HEAD", (keyword,), True)
                 with self.assertRaises(ValueError):
                     audit.audit("HEAD", ("forbidden",), False, ["refs/heads/forbidden-x"])
+
+                registry = Path("studio/official_sources.json")
+                registry.parent.mkdir()
+                registry.write_text('{"sample": "archived-entry"}')
+                git("add", str(registry))
+                git("commit", "-qm", "historic input")
+                base = audit.git("rev-parse", "HEAD").decode().strip()
+                with patch.object(audit, "PUBLIC_BASE", base):
+                    with self.assertRaises(ValueError):
+                        audit.audit("HEAD", (), True)
+                    git("rm", "-q", str(registry))
+                    git("commit", "-qm", "remove old input")
+                    audit.audit("HEAD", (), True)
+                    with self.assertRaises(ValueError):
+                        audit.audit("HEAD", ("archived-entry",), True)
+                    git("checkout", base, "--", str(registry))
+                    git("commit", "-qm", "reintroduce identical bytes")
+                    with self.assertRaises(ValueError):
+                        audit.audit("HEAD", (), True)
 
 
 if __name__ == "__main__":

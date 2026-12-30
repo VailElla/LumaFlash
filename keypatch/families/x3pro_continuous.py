@@ -1,4 +1,4 @@
-"""Install the L1..L4 view above scenes, power and optional single-group controls."""
+"""Install the mixed flash and L1..L6 list above scenes, power and optional single-group controls."""
 
 import hashlib
 import struct
@@ -21,6 +21,16 @@ DIAL = {
 }
 
 
+# Native Add/remove groups page. Vtable, draw, setup, click and drag.
+GRID = {
+    "x3pros": (0x080B8DBC, 0x0809D103, 0x0807D4D9, 0x0807D321, 0x0807D391),
+    "x3pro":  (0x080BB878, 0x0809F86F, 0x0807F6FD, 0x0807F525, 0x0807F5A5),
+    "x3pron": (0x080B91A8, 0x0809D4AB, 0x0807D695, 0x0807D4BD, 0x0807D53D),
+    "x3prof": (0x080B8C74, 0x0809CFBB, 0x0807D3B5, 0x0807D1DD, 0x0807D25D),
+    "x3proo": (0x080B8D10, 0x0809D05B, 0x0807D419, 0x0807D241, 0x0807D2C1),
+}
+
+
 def _parts(spec, image, groups, restoring):
     d = spec.device_id
     ui = LAYOUTS[d]
@@ -39,14 +49,20 @@ def _parts(spec, image, groups, restoring):
     draw = x3pro_scene_code.ENTRIES["scene_screen"]
     click, drag, setup = (group["ui_click"], group["ui_drag"], group["ui_setup"]) if groups else (
         ui.click, ui.drag, ui.setup)
-    profile = struct.pack("<11I", draw, ui.hal, ui.draw_text, ui.invalidate, ui.modal, ui.drawer,
-                          click, drag, setup, tick, ui.ram_shift)
+    grid, *grid_functions = GRID[d]
+    profile = struct.pack("<15I", draw, ui.hal, ui.draw_text, ui.invalidate, ui.modal, ui.drawer,
+                          click, drag, setup, tick, ui.ram_shift, *grid_functions)
     parts = [(PROFILE, b"\xff" * len(profile), profile, "profile"),
              (START, b"\xff" * len(CODE), CODE, "controls")]
     for slot, name, old in ((8, "draw", draw), (12, "setup", setup), (24, "click", click),
                             (28, "drag", drag), (36, "tick", tick)):
         parts.append((ui.vtable + slot, struct.pack("<I", old | 1),
                       struct.pack("<I", ENTRIES["light_" + name] | 1), name))
+
+    for slot, name, old in zip((8, 12, 24, 28), ("draw", "setup", "click", "drag"),
+                               grid_functions, strict=True):
+        parts.append((grid + slot, struct.pack("<I", old),
+                      struct.pack("<I", ENTRIES["light_grid_" + name] | 1), "grid " + name))
 
     a = led.Thumb2Asm(PROFILE + 64)
     for button, (site, signature) in enumerate(DIAL[d]):

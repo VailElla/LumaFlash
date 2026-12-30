@@ -10,7 +10,7 @@ RAM_BASE = 0x20000000
 RAM_SIZE = 0x2000
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-DEFAULT_BIN = os.path.join(ROOT, 'firmware', 'AD200pro_V1.60.bin')
+DEFAULT_BIN = os.path.join(ROOT, 'firmware', 'AD200pro_app.bin')
 SYMBOLS_JSON = os.path.join(ROOT, 'analysis', 'symbols.json')
 
 

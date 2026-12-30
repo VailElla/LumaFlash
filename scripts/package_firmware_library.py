@@ -6,6 +6,7 @@ import argparse
 import base64
 import io
 import json
+import os
 from pathlib import Path
 import stat
 import subprocess
@@ -17,7 +18,7 @@ REPO = Path(__file__).resolve().parents[1]
 sys.path[:0] = [str(REPO), str(REPO / "keypatch"), str(REPO / "scripts")]
 
 from flasher import app_release, firmware_library as lib, library_updates as updates, local_patch, release_contract, pairing
-from check_compliance import MAX_BYTES, check_blob, safe_path
+from check_compliance import MAX_BYTES, check_blob, check_text, rules, safe_path
 from firmware import archive as release_archive
 from publish_firmware import record, verify_catalog
 
@@ -45,6 +46,8 @@ def sources(commit):
     """Archive exact source blobs, including the Studio registry and firmware regression tests."""
     entries = []
     names = {"source_commit.txt"}
+    restriction = os.environ.get("LOCAL_DENYLIST_FILE")
+    terms = rules(Path(restriction) if restriction else None)
     for row in git("ls-tree", "-rz", "--full-tree", commit).split(b"\0"):
         if not row:
             continue
@@ -52,6 +55,7 @@ def sources(commit):
         mode, kind, oid = header.split()
         name = raw_name.decode("utf-8")
         safe_path(name)
+        check_text(name, terms)
         if mode not in {b"100644", b"100755"} or kind != b"blob" or name.casefold() in names:
             raise ValueError("Unexpected source entry")
         names.add(name.casefold())
@@ -70,7 +74,7 @@ def sources(commit):
             data = objects.read(int(size))
             if len(data) != int(size) or objects.read(1) != b"\n":
                 raise ValueError("Incomplete source object")
-            check_blob(name, data, ())
+            check_blob(name, data, terms)
             add(archive, name, data, executable=executable)
     if not entries or objects.read(1) or out.tell() > lib.MAX_PACKAGE:
         raise ValueError("Unexpected source archive size")
@@ -107,7 +111,7 @@ def verify_published_tree(archive, doc, reviewed_targets):
     if sums != release_archive.checksums({k: v for k, v in files.items() if k != "SHA256SUMS"}):
         raise ValueError("Firmware package checksum mismatch")
     if not any("linked" in row for row in doc["targets"]):
-        tag = release_contract.PREFIX + release_contract.normalized(version)
+        tag = release_contract.PREFIX + release_contract.published_version(version)
         if (git("rev-parse", "HEAD").decode().strip() != doc["commit"]
                 and git("rev-parse", f"refs/tags/{tag}^{{commit}}").decode().strip() != doc["commit"]):
             raise ValueError("Unified release tag and reviewed source differ")
@@ -204,7 +208,7 @@ def download_pinned():
     from guide import PACK, PACK_SHA
     spec = lib.pin()
     version = spec["version"]
-    tag = release_contract.PREFIX + release_contract.normalized(version)
+    tag = release_contract.PREFIX + release_contract.published_version(version)
     for name, digest in ((lib.filename(version), spec["sha256"]), (PACK, PACK_SHA)):
         target = REPO / "changes" / name
         target.parent.mkdir(exist_ok=True)
@@ -309,4 +313,8 @@ def main():
 
 
 if __name__ == "__main__":
+    # Never send a traceback with input or build paths to automated logs.
+    import sys
+    sys.excepthook = lambda kind, value, tb: print(
+        f"Build failed ({kind.__name__})", file=sys.stderr)
     main()

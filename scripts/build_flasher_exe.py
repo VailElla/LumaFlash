@@ -8,6 +8,9 @@
 
     # macOS:
     python3 scripts/build_flasher_exe.py
+
+    # macOS 本机验证，仅生成 .app，不打包安装镜像或压缩文件
+    python3 scripts/build_flasher_exe.py --app-only
 """
 from __future__ import annotations
 
@@ -19,6 +22,7 @@ import plistlib
 import shutil
 import subprocess
 import sys
+import zipfile
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parent.parent
@@ -26,8 +30,6 @@ DIST_DIR = REPO / "dist"
 BUILD_TMP = REPO / "build_exe_tmp"
 EXE_NAME = "LumaFlash"
 DESKTOP_VERSION = json.loads((REPO / "scripts/firmware/release.json").read_bytes())["version"]
-if len(DESKTOP_VERSION.split(".")[0]) == 2:
-    DESKTOP_VERSION = "20" + DESKTOP_VERSION
 
 
 def _find_macos_usb_dylibs() -> list[Path]:
@@ -79,6 +81,23 @@ def _portable_sysconfig(build_dir: Path) -> Path | None:
     return root
 
 
+def check_resources(paths):
+    from scripts.check_compliance import check_registry
+    for root in paths:
+        for file in root.rglob("*"):
+            if file.is_symlink():
+                raise ValueError("Unexpected link in application resources")
+            if file.is_file():
+                check_registry(file.relative_to(root).as_posix(), file.read_bytes())
+
+
+def check_source_archive(source):
+    from scripts.check_compliance import check_registry
+    with zipfile.ZipFile(source) as package:
+        for name in package.namelist():
+            check_registry(name, package.read(name))
+
+
 def main() -> int:
     sys.path.insert(0, str(REPO))
     from scripts.package_app_updates import core_id
@@ -121,7 +140,7 @@ def main() -> int:
     shutil.copyfile(REPO / "scripts/firmware/release.json", st_stage / "firmware_release.json")
     (st_stage / "app_build.json").write_text(
         json.dumps({"version": DESKTOP_VERSION, "core": core_id()}), encoding="ascii")
-    for extra_name in ("official_sources.json", "firmware_library.json",
+    for extra_name in ("firmware_library.json",
                        "server.py", "guide.py", "guide_session.py", "fw_official_feed.py",
                        "fw_fetcher.py", "ble_usbc_bridge.py"):
         src = REPO / "studio" / extra_name
@@ -154,6 +173,8 @@ def main() -> int:
     )
     if (REPO / "ble_bridge" / "gateway.py").is_file():
         shutil.copy2(REPO / "ble_bridge" / "gateway.py", bb_stage / "gateway.py")
+
+    check_resources((kp_stage, st_stage, bb_stage))
 
     # 严格排除本机环境中体积庞大的无关第三方库，保持产物轻巧
     excludes = [
@@ -245,6 +266,7 @@ def main() -> int:
         library.Embedded().verify_all(personalize=True)
         spec, source = library.pin(), library.source_path()
         library.checked(library.read(source, library.MAX_PACKAGE), spec["sourceSha256"], spec["sourceSize"])
+        check_source_archive(source)
         cmd += ["--add-data", f"{complete}{data_sep}changes", "--add-data", f"{source}{data_sep}changes"]
     pack = REPO / "changes" / PACK
     if pack.is_file():
@@ -258,7 +280,7 @@ def main() -> int:
             "-framework", "Cocoa", "-framework", "WebKit", "-install_name",
             "@rpath/studio_window.dylib", str(REPO / "flasher" / "mac_window.m"),
             "-o", str(shell),
-        ], check=True)
+        ], check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         cmd += ["--add-binary", f"{shell}{data_sep}."]
         hooks = _portable_sysconfig(BUILD_TMP)
         if hooks:
@@ -288,8 +310,8 @@ def main() -> int:
         cmd += ["--exclude-module", mod]
     cmd.append(str(REPO / "flasher" / "desktop_launcher.py"))
 
-    print("Running PyInstaller:", " ".join(cmd[:14]), "...")
-    rc = subprocess.call(cmd, cwd=str(REPO))
+    print("Building desktop client with PyInstaller", flush=True)
+    rc = subprocess.call(cmd, cwd=str(REPO), stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     if rc != 0:
         print(f"[ERROR] PyInstaller failed with exit code {rc}")
         return rc
@@ -314,8 +336,11 @@ def main() -> int:
             metadata["CFBundleGetInfoString"] = EXE_NAME + " " + version
             plist.write_bytes(plistlib.dumps(metadata))
             if shutil.which("codesign"):
-                subprocess.run(["codesign", "--force", "--deep", "--sign", "-", str(app_path)], check=True)
-            print(f"\n[OK] 已生成 macOS 应用包: {app_path}")
+                subprocess.run(["codesign", "--force", "--deep", "--sign", "-", str(app_path)], check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            print(f"\n[OK] 已生成 macOS 应用包: {Path(app_path).name}")
+            if "--app-only" in sys.argv:
+                shutil.rmtree(BUILD_TMP)
+                return 0
             # 顺手封装可分发的 .dmg 与 .zip（使用 ditto 保留符号链接与代码签名）
             dmg_path = DIST_DIR / f"{EXE_NAME}-macOS-{arch}.dmg"
             if dmg_path.exists():
@@ -329,10 +354,10 @@ def main() -> int:
                     "hdiutil", "create", "-volname", EXE_NAME,
                     "-srcfolder", str(dmg_stage),
                     "-ov", "-format", "UDZO", str(dmg_path),
-                ])
+                ], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
                 if drc == 0 and dmg_path.is_file():
                     mb = dmg_path.stat().st_size / (1024 * 1024)
-                    print(f"[OK] 已生成 macOS 镜像: {dmg_path} ({mb:.2f} MB)")
+                    print(f"[OK] 已生成 macOS 镜像: {Path(dmg_path).name} ({mb:.2f} MB)")
             zip_path = DIST_DIR / f"{EXE_NAME}-macOS-{arch}.zip"
             if zip_path.exists():
                 zip_path.unlink()
@@ -340,24 +365,28 @@ def main() -> int:
                 zrc = subprocess.call([
                     "ditto", "-c", "-k", "--sequesterRsrc", "--keepParent",
                     str(app_path), str(zip_path),
-                ])
+                ], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
                 if zrc == 0 and zip_path.is_file():
                     mb_z = zip_path.stat().st_size / (1024 * 1024)
-                    print(f"[OK] 已生成 macOS 压缩包: {zip_path} ({mb_z:.2f} MB)")
+                    print(f"[OK] 已生成 macOS 压缩包: {Path(zip_path).name} ({mb_z:.2f} MB)")
             else:
                 zip_base = DIST_DIR / f"{EXE_NAME}-macOS-{arch}"
                 zip_out = shutil.make_archive(str(zip_base), "zip", root_dir=str(DIST_DIR), base_dir=app_path.name)
                 mb_z = Path(zip_out).stat().st_size / (1024 * 1024)
-                print(f"[OK] 已生成 macOS 压缩包: {zip_out} ({mb_z:.2f} MB)")
+                print(f"[OK] 已生成 macOS 压缩包: {Path(zip_out).name} ({mb_z:.2f} MB)")
     else:
         exe_path = DIST_DIR / (f"{EXE_NAME}.exe" if sys.platform == "win32" else EXE_NAME)
         if exe_path.is_file():
             mb = exe_path.stat().st_size / (1024 * 1024)
-            print(f"\n[OK] 已生成独立可执行文件: {exe_path} ({mb:.2f} MB)")
+            print(f"\n[OK] 已生成独立可执行文件: {Path(exe_path).name} ({mb:.2f} MB)")
 
     shutil.rmtree(BUILD_TMP, ignore_errors=True)
     return 0
 
 
 if __name__ == "__main__":
-    raise SystemExit(main())
+    try:
+        raise SystemExit(main())
+    except Exception as exc:
+        print(f"Desktop build failed ({type(exc).__name__})", file=sys.stderr)
+        raise SystemExit(getattr(exc, "returncode", 1)) from None

@@ -177,22 +177,26 @@ SITES = {
 
 
 class Local:
-    def __init__(self, d, image, gr=False, slot=None):
+    def __init__(self, d, image, gr=False, slot=None, *, master=False):
         self.d = d
         self.s = s = SITES[d]
         self.slot = slot
         self.docked = d.startswith("it32")
         self.it = d in sync.IT30
         self.compact = d in shutter.COMPACT
+        self.master = master
+        group = "TTL" if master else "M"
         if self.docked:
             self.b = b = Host(d, image, slot)
             b.configure(0, 0, 0, 0)
             self.role = R + 0x828
+            self.head = R + 0xB3C + 2 * b.r
             self.ready = b.ready
             self.clock = R + {"it32": 0x1104, "it32r": 0x1100, "it32_wz": 0x1110}[d]
         elif self.compact:
             self.b = b = small.Camera(d, image)
-            b.configure("M", "M", 0)
+            b.configure(group, "M", 0)
+            self.head = b.radio.enabled
             self.role = b.spec.rf_cfg_base
             self.ready = b.arm - 6
             self.clock = shutter.PANEL_CLOCKS[d]
@@ -200,10 +204,11 @@ class Local:
             settings, self.replay, self.b = (sync.it30 if self.it else sync.v100)(
                 d, image, compact=not gr
             )
-            settings("M", "M", 0)
+            settings(group, "M", 0)
             from targets import hw
 
             self.role = hw.role
+            self.head = hw.enabled if self.it else hw.flag_first
             self.ready = hw.ready if self.it else hw.flash_state - 6
             self.clock = shutter.SITES[d].clock
         self.u = u = self.b.u
@@ -222,7 +227,16 @@ class Local:
 
             u.hook_add(UC_HOOK_CODE, attach, begin=F + s.adc, end=F + s.adc)
             self.write(R + s.timer, 0x40000C00, 4)
-        self.write(self.role, 0)
+        self.write(self.role, 3 if master else 0)
+        if master:
+            self.write(s.mode + 1, 0)
+            self.write(self.head, 1)
+            if self.docked and b.mount_label == "c":
+                self.head = R + 0xB30 + 2 * b.r
+            elif d.endswith("c"):
+                self.head = {"v100c": R+0x547, "it30proc": R+0x5B3,
+                             "v480c": R+0x5A3, "v1midc": R+0x59F}[d]
+            self.write(self.head, 1)
         self.write(self.ready - 2, 495, 2)
         self.write(self.ready, 1)
         self.write(s.power, 33)
@@ -264,18 +278,19 @@ class Local:
             self.write(R + self.present, 1)
         self.write(self.s.fec, 0)
 
-    def shoot(self, phase, high, ready=1, repeat=True):
+    def shoot(self, phase, high, ready=1, repeat=True, *, decoded=None):
         self.changes.clear()
         repeat = repeat and phase != "cancel"
         self.write(self.ready, ready)
         if self.docked:
             row = self.b.shutter(high, phase, repeated=repeat)
         elif self.compact:
-            row = self.b.replay(phase, high, reset=False, duplicate=repeat, ready=ready)
+            row = self.b.replay(phase, high, reset=False, duplicate=repeat, ready=ready, decoded=decoded)
         else:
             row = self.replay(
-                phase, high, False, duplicate=repeat, reset=False, ready=ready
+                phase, high, self.master, duplicate=repeat, reset=False, ready=ready, decoded=decoded
             )
+        self.group_tcm = row.get("tcm")
         return dict(
             device=self.d,
             slot=self.slot,

@@ -127,6 +127,20 @@ class LibraryUpdatesTest {
         session.finish(job)
     }
 
+    @Test fun exactLegacyFileReferenceStillPinsTheSource() {
+        val parser = OnlineFirmware(temp.root)
+        val previousBytes = catalog(previous, image(1))
+        val base = LibraryCatalog(previous, sha(previousBytes), previousBytes, parser)
+        fun migrated(name: String): LibraryCatalog {
+            val doc = JSONObject(catalog(version, image(2)).decodeToString())
+            doc.getJSONArray("targets").getJSONObject(0).put("source", "ref-" + sha(name.toByteArray()))
+            val raw = doc.toString().toByteArray()
+            return LibraryCatalog(version, sha(raw), raw, parser, base)
+        }
+        assertEquals(1, migrated("AD100.bin").images.size)
+        assertThrows(LibraryUpgradeRequired::class.java) { migrated("ad100.bin") }
+    }
+
     @Test fun onlyTheInitialListingIsSharedAcrossTheTwoUpdateChannels() {
         publish()
         val store = client()
@@ -373,6 +387,19 @@ class LibraryUpdatesTest {
 
     private fun verifySelections(offline: FirmwareLibrary, expected: JSONObject) {
         assertEquals(offline.catalog.images.size, expected.length())
+        val advertised = JSONObject(offline.catalog.raw.decodeToString()).optJSONObject(V100Edition.FIELD)
+        assertEquals(advertised != null, offline.catalog.single != null)
+        offline.catalog.single?.let { single ->
+            val normal = offline.select(single.target.id, false, Pairing.PUBLIC)
+            val custom = offline.select(single.target.id, false, "2867")
+            assertTrue(normal.v100Single && custom.v100Single)
+            assertEquals(requireNotNull(advertised).getString("sha256"), normal.sha256)
+            assertEquals(single.plan.getString("test_sha256"), custom.sha256)
+            assertEquals(single.target, custom.target)
+            rehearsal(normal)
+            rehearsal(custom)
+            println("Verified the offline V100 single-contact edition and custom pairing")
+        }
         for (image in offline.catalog.images.values) {
             val entry = image.entry
             val normal = offline.select(entry.target.id, entry.target.panel, Pairing.PUBLIC)

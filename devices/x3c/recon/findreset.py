@@ -1,5 +1,5 @@
 import re
-b=open(r'devices/x3c/firmware/X3_C_v1.38_app.bin','rb').read()
+b=open(r'devices/x3c/firmware/X3_C_app.bin','rb').read()
 pats={
  'keil_reset': b'\x04\x48\x80\x47\x04\x48\x00\x47',
  'keil_reset2': b'\x03\x48\x80\x47\x03\x48\x00\x47',

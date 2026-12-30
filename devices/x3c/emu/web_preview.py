@@ -27,7 +27,7 @@ sys.path.insert(0, HERE)
 
 from machine import Machine  # noqa: E402
 
-IMAGE = os.path.join(HERE, "..", "firmware", "X3_C_v1.38_app.bin")
+IMAGE = os.path.join(HERE, "..", "firmware", "X3_C_app.bin")
 OUT = os.path.join(HERE, "lcd_out")
 
 from demo_x3 import LcdBus, patch_option_bytes, patch_adc, patch_delays, map_xmc  # noqa: E402

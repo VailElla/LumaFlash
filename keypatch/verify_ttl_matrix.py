@@ -54,8 +54,7 @@ class Inventory(unittest.TestCase):
                 for row in selected:
                     self.assertTrue(all(row.values()))
                     self.assertNotIn(None, row)
-                    self.assertEqual(row["sha256"], info["sha256"])
-                    self.assertEqual(row["input"], Path(info["image"]).name)
+                    self.assertEqual(target_identity.TARGETS[name].sha256, info["sha256"])
                     self.assertIn(row["camera_independent"], ("不推断", "—"))
                 if name not in it32_direct._MAIN_TEST:
                     self.assertEqual([r["component"] for r in selected], ["主机"])

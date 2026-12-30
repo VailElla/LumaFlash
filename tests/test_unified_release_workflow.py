@@ -14,7 +14,7 @@ from flasher import app_release, release_contract as c
 from scripts import stage_unified_release as staging, unified_release_workflow as workflow
 from scripts import prepare_release_apps as apps, release_handoff as handoff
 
-VERSION = "2026.12.31"
+VERSION = "26.12.31"
 SOURCE = "a" * 40
 BRIDGE = "apps-2026.12.30"
 
@@ -26,7 +26,7 @@ class ReleaseWorkflow(unittest.TestCase):
         activity = android + "src/main/java/io/github/vailella/lumaflash/flasher/MainActivity.kt"
         gradle = android + "build.gradle.kts"
         for name in ("studio/firmware_library.json", "studio/guide.py", "studio/static/home.html",
-                     activity, gradle):
+                     "studio/static/messages.json", activity, gradle):
             (tree / name).parent.mkdir(parents=True, exist_ok=True)
             shutil.copyfile(apps.ROOT / name, tree / name)
         version = "27.1.1"
@@ -39,6 +39,8 @@ class ReleaseWorkflow(unittest.TestCase):
         for name in ("studio/guide.py", gradle):
             self.assertIn(digest, (tree / name).read_text(encoding="utf8"))
         self.assertIn(version, (tree / "studio/static/home.html").read_text(encoding="utf8"))
+        catalog = json.loads((tree / "studio/static/messages.json").read_bytes())
+        self.assertEqual(catalog[f"用随附更新包制作 · {version}"], f"Build from bundled update · {version}")
         with (tree / activity).open("a", encoding="utf8") as stream:
             stream.write(pack)
         with self.assertRaisesRegex(ValueError, "Expected one package reference"):
@@ -148,7 +150,7 @@ class ReleaseWorkflow(unittest.TestCase):
         self.assertFalse(result["published"])
         names = {p.name for p in staged.iterdir()}
         self.assertEqual({n for n in names if "SHA256" in n or n.endswith(".sha256")}, {"SHA256SUMS"})
-        self.assertFalse(any("-26." in n or "apps-" in n for n in names))
+        self.assertFalse(any("-2026." in n or "apps-" in n for n in names))
         self.assertTrue(set.union(*c.required(VERSION).values()) <= names)
         self.assertEqual(workflow.verify_staged(staged, result), len(names) - 1)
 
@@ -352,10 +354,23 @@ class ReleaseWorkflow(unittest.TestCase):
             self.assertEqual(text.count("\n  " + job + ":"), 1)
         for forbidden in ("contents: write", "gh release", "--execute", "macos-"):
             self.assertNotIn(forbidden, text.lower())
+        for diagnostic in ("tail -40", "logcat -d", "dumpsys activity"):
+            self.assertNotIn(diagnostic, text)
+        for phase in ("prepare", "install"):
+            self.assertIn(f'> "$RUNNER_TEMP/update-{phase}.log" 2>&1; then', text)
         self.assertIn("tests/check_unified_release.py", text)
+        self.assertIn('git worktree add --detach "$RUNNER_TEMP/proposed-source"', text)
+        self.assertIn('snapshot="$RUNNER_TEMP/proposed-snapshot"', text)
+        self.assertLess(text.index("--version-pr"), text.index("tests/check_unified_release.py"))
         self.assertEqual(text.count("uses: actions/download-artifact@"), 3)
         self.assertEqual(text.count('python scripts/prepare_release_apps.py --published --tag "$TAG" --commit "$COMMIT" release-build'), 2)
         self.assertEqual(text.count("python scripts/prepare_release_apps.py \""), 2)
+        for job in ("packaged", "android"):
+            body = text.split("\n  " + job + ":\n", 1)[1].split("\n\n  ", 1)[0]
+            self.assertIn("if: env.APP_TREE == '.'\n        run: python scripts/package_firmware_library.py prepare --download", body)
+            replay = body.index("python tests/check_firmware_library.py --download-history")
+            self.assertLess(body.index("python scripts/prepare_release_apps.py --published"), replay)
+            self.assertEqual(body[replay:].splitlines()[1], "        working-directory: ${{ env.APP_TREE }}")
         self.assertIn("--check-apps", text)
         self.assertIn("path: release-build/dist/LumaFlash.exe", text)
         self.assertIn("path: release-build/android_flasher/app/build/outputs/apk/release/", text)

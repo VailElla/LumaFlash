@@ -6,7 +6,7 @@ import struct
 import collections
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))  # devices/ad100pro
-d = open(os.path.join(ROOT, 'firmware', 'AD100pro_V1.2.bin'), 'rb').read()
+d = open(os.path.join(ROOT, 'firmware', 'AD100pro_app.bin'), 'rb').read()
 vals = [struct.unpack_from('<I', d, i)[0] for i in range(0, len(d) - 3, 4)]
 fl = [v for v in vals if 0x08000000 <= v < 0x08010000]
 print('flash-valued words:', len(fl))

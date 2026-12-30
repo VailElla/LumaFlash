@@ -40,7 +40,7 @@ DEVICE = {
     "kind": "flash",
     "model": 'AD600BM II',
     "firmware_version": 'V9.1.2',
-    "image": "devices/ad600bmii/firmware/AD600BMII_v1.06_App.bin",
+    "image": "devices/ad600bmii/firmware/AD600BMII_app.bin",
     "base": BASE,
     "sha256": '3ef3f07671c04d146811e4366a9d52df0587607b08c1febd9ea610e2048233e0',
     "out_name": 'AD600BMII_v9.1.2_App_key{key:04X}.bin',

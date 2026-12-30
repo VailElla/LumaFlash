@@ -2,12 +2,13 @@
 """Godox X1R-N (G3)（Nikon）V22 —— 私有密钥（CC2500 16 位硬件同步字）补丁模块。
 
 基于共用引擎 ``keypatch/families/trigger_cm0_m4.py``（profile='cm0_x1r'）：
-* 原版文件：``devices/x1rn/firmware/X1R-N_V22.bin``（25,040 B，sha256 ``7acda1a174715e2d…``，基址 ``0x08003000``）。
+* 原版文件：``devices/x1rn/firmware/X1R-N_app.bin``（25,040 B，sha256 ``7acda1a174715e2d…``，基址 ``0x08003000``）。
 * 开关机制：按住 CH 键同时开机切换私有密钥开关（全屏段码闪 1 秒 = 已开启 KEY；直接正常显示 = 已关闭回原版）。
 * 兼容性：官方 CH 与 ID 100% 保持原版功能。
 """
 from __future__ import annotations
 
+import display_version as dv
 import os
 import sys
 
@@ -23,7 +24,7 @@ SPEC = _fam.TriggerSpec(
     name='Godox X1R-N (G3)',
     model='X1R-N',
     firmware_version='V9.1.2',
-    image='devices/x1rn/firmware/X1R-N_V22.bin',
+    image='devices/x1rn/firmware/X1R-N_app.bin',
     base=0x08003000,
     sha256='7acda1a174715e2d04ccd3eacf6c26eac6857e811865bfdf08edc2c929833c82',
     image_size=25040,
@@ -75,8 +76,8 @@ SPEC = _fam.TriggerSpec(
     x1r_pwr2_orig=_fam.SourceRegion(198, 'f1c2d465bfd2ac18b4758ead50cff3af1d7abf3af2fe5265904c0593892102b4'),
     x1r_pwr2_mode='nikon',
     ver_patches=(
-        (0x08005FA2, '0220', '0920', '版本号显示十位 2 -> 9（U 91）'),
-        (0x08005FAA, '0846', '0120', '版本号显示个位 2 -> 1（U 91）'),
+        (0x08005FA2, '0220', bytes((dv.TENS, 0x20)).hex(), f"版本 {dv.SEGMENT} 第 1 位"),
+        (0x08005FAA, '0846', bytes((dv.ONES, 0x20)).hex(), f"版本 {dv.SEGMENT} 第 2 位"),
     ),
     rx_ar_cc_init_fn=0x080088A8,
     rx_ar_cc_init_orig=_fam.SourceRegion(432, 'a5b122f002c00df1293d7901872320324580497048b8f9d70735f5386009da2d', bytes.fromhex('38b56aa0')),

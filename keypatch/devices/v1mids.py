@@ -9,6 +9,8 @@ _KEYPATCH_DIR = os.path.dirname(_HERE)
 if _KEYPATCH_DIR not in sys.path:
     sys.path.insert(0, _KEYPATCH_DIR)
 
+from identity_review import reviewed_layout, neutral_output  # noqa: E402
+
 from families import lighting  # noqa: E402
 from families.cm4_v100 import (  # noqa: E402
     BASE,
@@ -31,7 +33,7 @@ DEVICE = {
     "kind": "flash",
     "model": 'V1mid S',
     "firmware_version": 'V9.1.2',
-    "image": "devices/v1mids/firmware/V1midS_V1.00.bin",
+    "image": "devices/v1mids/firmware/V1midS_app.bin",
     "base": BASE,
     "sha256": '96491c39ad8acf3fbc0d0a33dda2130cdb83057a7b4adaf6a026a0cdb66cceff',
     "out_name": "V1midS_V1.00_key{key:04X}.bin",
@@ -366,11 +368,13 @@ SPEC = FamilySpec(
 )
 
 
+@neutral_output(DEVICE)
 def apply(data: bytes, key: int, options: dict | None = None) -> tuple[bytes, list[dict]]:
     """对原版 V1mid S V1.00 固件打私有密钥补丁（原位等长）。"""
     return apply_spec(SPEC, DEVICE, data, key, options=options)
 
 
+@reviewed_layout(DEVICE, apply)
 def verify(patched: bytes, key: int, options: dict | None = None) -> list[tuple[bool, str]]:
     """静态校验 + Unicorn Cortex-M4 真机器码调用级验证。"""
     return verify_spec(SPEC, DEVICE, patched, key, options=options)

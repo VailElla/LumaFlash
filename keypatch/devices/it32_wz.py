@@ -23,6 +23,8 @@ _KEYPATCH_DIR = os.path.dirname(_HERE)
 if _KEYPATCH_DIR not in sys.path:
     sys.path.insert(0, _KEYPATCH_DIR)
 
+from identity_review import reviewed_layout, neutral_output  # noqa: E402
+
 from families import it32_wz_panel, lighting  # noqa: E402
 from families.cm4_proii import (  # noqa: E402
     BASE,
@@ -45,7 +47,7 @@ DEVICE = {
     "kind": "flash",
     "model": 'iT32 王者荣耀版',
     "firmware_version": 'V9.1.2',
-    "image": "devices/it32_wz/firmware/iT32_V1.18_WZ.bin",
+    "image": "devices/it32_wz/firmware/iT32_app_WZ.bin",
     "base": BASE,
     "sha256": '7b8aad5e5b997dddbe1d8e50d4d76f2351cedbacb483a1ac6f78f8535d8143ea',
     "out_name": 'iT32_V1.18_WZ_key{key:04X}.bin',
@@ -288,12 +290,14 @@ SPEC = IT30ProSpec(
 )
 
 
+@neutral_output(DEVICE)
 def apply(data: bytes, key: int, options: dict | None = None) -> tuple[bytes, list[dict]]:
     image, log = apply_spec(SPEC, DEVICE, data, key, options=options)
     result, controls = it32_wz_panel.transform(SPEC, DEVICE, image, options)
     return result, log + controls
 
 
+@reviewed_layout(DEVICE, apply)
 def verify(patched: bytes, key: int, options: dict | None = None) -> list[tuple[bool, str]]:
     image, checks = it32_wz_panel.restore(SPEC, DEVICE, patched, options)
     if not all(ok for ok, _ in checks):

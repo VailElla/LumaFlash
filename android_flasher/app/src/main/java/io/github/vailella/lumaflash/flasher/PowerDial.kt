@@ -35,7 +35,7 @@ internal class PowerDial(
         }
 
     init {
-        contentDescription = "OK · 选择功率"
+        localizedDescription = "OK · 选择功率"
         isFocusable = true
         setOnClickListener { onPress() }
     }

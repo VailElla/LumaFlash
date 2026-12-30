@@ -1543,8 +1543,8 @@ class FlashStudioActivity : StudioActivity() {
         appendLog("解析外部固件: $fname")
         worker.execute {
             try {
-                val bytes = contentResolver.openInputStream(uri)?.use { it.readBytes() } ?: throw IllegalStateException("无法读取文件")
-                val info = FirmwareProbe.inspect(bytes, fname)
+                val stream = contentResolver.openInputStream(uri) ?: throw IllegalStateException("无法读取文件")
+                val info = loadFlashFile(fname, stream)
                 runOnUiThread {
                     currentFirmware = info
                     cbManualConfirm.isChecked = false
@@ -1617,39 +1617,11 @@ class FlashStudioActivity : StudioActivity() {
         }
     }
 
-    private data class SafetyCheck(val canFlash: Boolean, val needManual: Boolean, val text: String, val colorHex: String)
-
     private fun evaluateSafety(): SafetyCheck {
-        val fw = currentFirmware
-        val dry = swDryRun.isChecked
         val dev = currentDevice
-        if (fw == null) return SafetyCheck(false, false, "尚未载入待刷固件", CyberUi.SUBTEXT)
-        if (!fw.valid) return SafetyCheck(false, false, "固件校验失败：${fw.errors.joinToString("；")}", CyberUi.RED)
-        if (dry) return SafetyCheck(true, false, "模拟演练 · 不写入设备", CyberUi.CYAN)
-        if (dev == null) return SafetyCheck(false, false, "等待接入 ${fw.protocol} USB-C OTG 设备", CyberUi.AMBER)
-        if (dev.usbDevice != null && !usbManager.hasPermission(dev.usbDevice)) {
-            return SafetyCheck(false, false, "请点击「重新扫描」授予 USB OTG 访问权限", CyberUi.AMBER)
-        }
-        if (dev.protocol != fw.protocol) return SafetyCheck(false, false, "跨代协议冲突（严禁刷写）：硬件 ${dev.protocol} ≠ 固件 ${fw.protocol}", CyberUi.RED)
-        if (dev.protocol == "G1" && fw.expectedPid != null && dev.pid != fw.expectedPid) {
-            return SafetyCheck(false, false, "G1 芯片架构不匹配，请重新选择固件。", CyberUi.RED)
-        }
-        if (dev.protocol == "G3") {
-            if (dev.g3V2) {
-                if (dev.g3DeviceId.isNotEmpty() && FirmwareProbe.g3DeviceIdMatchesFirmware(dev.g3DeviceId, fw)) {
-                    return SafetyCheck(true, false, "✓ 设备已匹配 '${dev.g3DeviceId}' 精确匹配", CyberUi.GREEN)
-                }
-                return SafetyCheck(false, false, "型号冲突拦截：硬件 '${dev.g3DeviceId}' ≠ 固件 '${fw.g3ContainerName.ifEmpty { fw.filename }}'", CyberUi.RED)
-            } else if (fw.g3IsV2Container) {
-                return SafetyCheck(false, false, "降级拦截：固件为 G3 V2.0 容器，硬件表现为 Legacy", CyberUi.RED)
-            }
-        }
-        val ok = cbManualConfirm.isChecked
-        return SafetyCheck(
-            ok, true,
-            if (ok) "✓ 已人工确认型号与卡口一致，可以开始刷入" else "${dev.protocol} 不上报机身型号，请核对后勾选下方确认框",
-            if (ok) CyberUi.GREEN else CyberUi.AMBER
-        )
+        val dry = swDryRun.isChecked
+        val permitted = dry || dev?.usbDevice == null || usbManager.hasPermission(dev.usbDevice)
+        return reviewFlashFile(currentFirmware, dev, dry, permitted, cbManualConfirm.isChecked)
     }
 
     private fun refreshAllUi() {
@@ -1692,6 +1664,8 @@ class FlashStudioActivity : StudioActivity() {
         val safety = evaluateSafety()
         tvSafetyBanner.text = safety.text
         tvSafetyBanner.setTextColor(uiColor(safety.colorHex))
+        cbManualConfirm.text = if (fw?.v100Single == true) "我已准备恢复文件，确认写入 V100 单触点固件"
+            else "我已人工核对机身型号与卡口完全一致"
         cbManualConfirm.visibility = if (safety.needManual) View.VISIBLE else View.GONE
 
         val busy = busyFlag.get()

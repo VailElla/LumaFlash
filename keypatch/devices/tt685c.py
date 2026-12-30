@@ -25,7 +25,7 @@ SPEC = {
     "kind": 'flash',
     "model": 'TT685C',
     "firmware_version": 'V9.1.2',
-    "filename": 'TT685C_V3.4.fri',
+    "filename": 'TT685C_app.fri',
     "fri_size": 0x414D5,
     "fri_sha256": '6da886c6fe899771b8f71ea44620a633fe2ed2542be7106cd98c5aa9e987c65b',
     "fri_model": 'TT685C',

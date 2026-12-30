@@ -2,12 +2,13 @@
 """Godox X1R-C (G3)（Canon）V26 —— 私有密钥（CC2500 16 位硬件同步字）补丁模块。
 
 基于共用引擎 ``keypatch/families/trigger_cm0_m4.py``（profile='cm0_x1r'）：
-* 原版文件：``devices/x1rc/firmware/X1R-C_V26.bin``（24,024 B，sha256 ``caceafa3695ecb6c…``，基址 ``0x08003000``）。
+* 原版文件：``devices/x1rc/firmware/X1R-C_app.bin``（24,024 B，sha256 ``caceafa3695ecb6c…``，基址 ``0x08003000``）。
 * 开关机制：按住 CH 键同时开机切换私有密钥开关（全屏段码闪 1 秒 = 已开启 KEY；直接正常显示 = 已关闭回原版）。
 * 兼容性：官方 CH 与 ID 100% 保持原版功能。
 """
 from __future__ import annotations
 
+import display_version as dv
 import os
 import sys
 
@@ -23,7 +24,7 @@ SPEC = _fam.TriggerSpec(
     name='Godox X1R-C (G3)',
     model='X1R-C',
     firmware_version='V9.1.2',
-    image='devices/x1rc/firmware/X1R-C_V26.bin',
+    image='devices/x1rc/firmware/X1R-C_app.bin',
     base=0x08003000,
     sha256='caceafa3695ecb6ca02743c80350d5d852974fde5c0556ef4985a9f89bc95559',
     image_size=24024,
@@ -72,8 +73,8 @@ SPEC = _fam.TriggerSpec(
     x1r_pwr1_orig=_fam.SourceRegion(200, 'e4d795bc1d793c937f34c4ad575df51f5c72f5bae49096b40b58e3ab132cc73b'),
     x1r_pwr1_mode='canon',
     ver_patches=(
-        (0x08005DAE, '0220', '0920', '版本号显示十位 2 -> 9（U 91）'),
-        (0x08005DB6, '0620', '0120', '版本号显示个位 6 -> 1（U 91）'),
+        (0x08005DAE, '0220', bytes((dv.TENS, 0x20)).hex(), f"版本 {dv.SEGMENT} 第 1 位"),
+        (0x08005DB6, '0620', bytes((dv.ONES, 0x20)).hex(), f"版本 {dv.SEGMENT} 第 2 位"),
     ),
     extra_patches=(
         (0x080076D8, '8255', '0270', '修复 X1R-C 5 字节数组 strb r2,[r0,r6] -> strb r2,[r0,#0] 避免 16 组越界写'),

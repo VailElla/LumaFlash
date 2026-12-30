@@ -2,7 +2,7 @@
 """Godox XPro-P V1.2 —— 独立 C.Fn KEY（OFF/ON/AR 抗重放）+ Ver 9.1.2 + 1/1024..1.1/1 补丁模块。
 
 基于共用引擎 ``keypatch/families/trigger_cm0_m4.py``（profile='cm0_cfn'）：
-* 原版文件：``devices/xprop/firmware/XproP_V1.2.bin``（49,028 B，sha256 ``771f2fa6ee2ee073…``，基址 ``0x08003000``）。
+* 原版文件：``devices/xprop/firmware/XproP_app.bin``（49,028 B，sha256 ``771f2fa6ee2ee073…``，基址 ``0x08003000``）。
 * 独立 KEY 开关：C.Fn 第 2 页末尾新增 KEY 项（OFF / ON / AR 抗重放），原版 LIGHT 100% 保留。
 * 全功率解锁：1/1024(0x64) .. 1/512(0x5A) .. 1/1(0x00) .. 1.1/1(0xFE)（单组与 ALL 均绝不跳过 1/1）。
 """
@@ -25,7 +25,7 @@ SPEC = _fam.TriggerSpec(
     name='Godox XPro-P',
     model='XPro-P',
     firmware_version='V9.1.2',
-    image='devices/xprop/firmware/XproP_V1.2.bin',
+    image='devices/xprop/firmware/XproP_app.bin',
     base=0x08003000,
     sha256='771f2fa6ee2ee073caf34f4b192deee2992bb6f3420800f82ee41ebd62dd0922',
     image_size=49028,

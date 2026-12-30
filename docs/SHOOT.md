@@ -50,6 +50,8 @@ iT32 WZ 的数字快门在 ONE 和 ALL 都发送新一轮准备和释放。ONE �
 
 ## 相机只有中心触点时
 
+[V100 单触点版](V100-SINGLE.md)的 Center pin 菜单项固定为手动，五款共用一个文件。V100 品牌版复用相同的手动引闪基础。没有数字拍摄事务时，普通 M 可直接响应中心针，开启 Center pin 可明确选择手动路径。
+
 让主控处于单拍和普通同步，本机及各组只选 M 或关闭，再开启单触点。有效快门使用当前手动值。设置变化、未回电、按住不放和被拒绝的输入不应产生新的主闪。恢复数字热靴前先关掉单触点，再完成一次新的拍摄准备。部分面板会自动切回单拍，其他面板需要先退出群拍。试闪键、同步线和单触点分别验收。
 
 | 机型 | 菜单入口 |
@@ -185,6 +187,8 @@ python keypatch/selftest.py --strict --test-options
 python keypatch/verify_sync.py -v
 python keypatch/verify_trigger_sync.py -v
 python keypatch/verify_local_shutter.py -v
+python keypatch/verify_head_direct.py --build
+python keypatch/verify_head_direct.py -v
 python keypatch/verify_receive_choice.py -v
 python keypatch/verify_zoom.py -v
 python keypatch/verify_manual_receive.py -v

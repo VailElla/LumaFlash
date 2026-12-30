@@ -1,6 +1,6 @@
 # 04 – 子系统行为分析（AD200 Pro V1.60 固件）
 
-> 依据：`firmware/AD200pro_V1.60.bin`（Cortex‑M0，基址 **0x08003000**）静态反汇编。
+> 依据：`firmware/AD200pro_app.bin`（Cortex‑M0，基址 **0x08003000**）静态反汇编。
 > 每条结论给出证据地址；无法唯一确定处标 **[推测]**。寄存器语义按 STM32F0 风格。
 > 符号名见 `analysis/symbols.json`，引脚见 `docs/05-pinmap.md`。
 

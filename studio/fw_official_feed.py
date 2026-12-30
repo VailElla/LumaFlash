@@ -37,6 +37,10 @@ def _label(row, panel, version, default):
     import guide
 
     label = "标准版 · LumaSync" if panel else "标准版"
+    if row.get("singleContact"):
+        label = "V100 单触点"
+    if unified_version(version):
+        version = release_contract.normalized(version)
     label += " · " + version + (" · 默认配置 D789" if default else " · 自定义 KEY")
     if row["id"] == "x3pron":
         label += guide._n_label(True)
@@ -90,6 +94,8 @@ def prepare(body):
         # Keep this immutable snapshot through selection, personalization and rehearsal.
         snapshot = updates.active
         entry = snapshot.catalog.targets.get(row["id"])
+        if row.get("singleContact"):
+            entry = snapshot.catalog.single
         version, offline = snapshot.catalog.version, True
     else:
         client = online.OnlineFirmware(guide.cache_dir())
@@ -101,7 +107,10 @@ def prepare(body):
     if entry and ("linked" in entry or "lumasync" in entry):
         raise ValueError("请使用统一发布的标准固件库。")
     panel = False
-    if (not entry or entry.get("patch") or entry["input_sha256"] != guide.devices.load(row["id"]).DEVICE["sha256"]
+    if row.get("singleContact"):
+        if not entry:
+            raise ValueError("当前库还没有 V100 单触点。可直接导入已有单触点文件。")
+    elif (not entry or entry.get("patch") or entry["input_sha256"] != guide.devices.load(row["id"]).DEVICE["sha256"]
             or entry["input_version"] != row["version"]
             or any(entry[k] != row[k] for k in ("mount", "board", "generation"))):
         raise ValueError("完整固件与当前硬件版本不符。")
@@ -110,6 +119,8 @@ def prepare(body):
     else:
         digest = entry["sha256"]
         fw = client.load(catalog["source"], row["id"], digest, panel=panel, pairing_key=key, official=True)
+    if row.get("singleContact") and not fw.v100_single:
+        raise ValueError("完整固件缺少 V100 单触点校验信息。")
     if fw.g3_is_v2_container != row["container"] or not fw.flash_segments(row["generation"]):
         raise ValueError("固件与设备升级方式不匹配。")
     receipt = guide._receipt(row, fw.sha256)

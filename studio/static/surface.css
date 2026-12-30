@@ -274,3 +274,8 @@ button.hw-key .ico {width:17px;height:17px}
 .small-ui .topline .status-tools {gap:5px}
 .small-ui .appearance select {max-width:11em}
 .tiny-ui .topline .status-tools {flex:1 1 100%;justify-content:flex-start}
+
+[data-language] {min-width:40px; padding-inline:6px; white-space:nowrap}
+:lang(en) .segment {flex-wrap:wrap}
+html:lang(en) .segment button {white-space:normal}
+html:lang(en) :is(button, .action, label, summary, .rail nav a) {overflow-wrap:anywhere}

@@ -28,6 +28,7 @@
     0x080402DE..0x080405B5   : 728 B 释放 M91 洞（M91 与 TTL101[10..100] 364 项逐字节一致，恒常复用）
 """
 
+import display_version as dv
 import hashlib
 import os
 import struct
@@ -44,12 +45,12 @@ import antireplay  # noqa: E402
 import common  # noqa: E402
 import ext_8192  # noqa: E402
 import native_ttl_rx as nttl_rx  # noqa: E402
-from families import manual_cm4, mode_studio, proii_direct, proii_fonts, proii_multi, proii_rx, ttl_labels  # noqa: E402
+from families import manual_cm4, mode_studio, proii_direct, proii_fonts, proii_multi, proii_rx, ttl_labels, ui_motion  # noqa: E402
 
 BASE = 0x0800C000
 ORIGINAL_SIZE = 387248
 
-IMAGE_NAME = "AD200ProII_V1.05.bin"
+IMAGE_NAME = "AD200ProII_app.bin"
 IMAGE_SHA256 = "30783860ede87b4bd30678cf820a8f2f6e0d8bc505344d42de1d3561c69f400b"
 
 # CC2500 同步字函数及外部辅助桩（真实 Flash 基址 0x0800C000）
@@ -2196,14 +2197,14 @@ def _build_all_patches(key: int, opts: dict) -> tuple[list[tuple[int, bytes, str
         struct.pack("<I", 0x0001CF30),
         "scatterload zeroinit 长度 0x1CE80 -> 0x1CF30（启动清零独立 KEY、抗重放与 Native TTL 状态槽）",
     ))
-    # 固件版本号 V9.1.2（设备信息中英文 + 主菜单第 15 项版本行）
+    fmt, revision = dv.menu_format()
     patches.extend([
-        (0x0803ACC8, bytes.fromhex("022000294ff001034ff00902"), "设备信息版本号参数 1.05 -> 9.1.2"),
-        (0x0803ADCC, b"Version: V%d.%d.%d\x00\x00", "设备信息 EN 版本格式 V%d.%d.%d"),
-        (0x0803AE14, "版本: V%d.%d.%d".encode("utf-8") + b"\x00\x00\x00", "设备信息 CN 版本格式 V%d.%d.%d"),
-        (0x080383E0, bytes.fromhex("0220009001230922"), "主菜单版本号参数 1.05 -> 9.1.2"),
-        (0x080384F8, b"V%d.%d.%d\x00\x00\x00", "主菜单版本格式 V%d.%d.%d"),
+        (0x0803ADCC, dv.cstring(20, "Ver:"), "设备信息 EN"),
+        (0x0803AE14, dv.cstring(20, "版本:"), "设备信息 CN"),
+        (0x080384F8, fmt, f"菜单版本 {dv.TEXT}"),
     ])
+    if revision:
+        patches.append((0x080383E0, ORIG_SITES[0x080383E0][:4] + _t_movw(2, revision), "菜单三位修订号"))
 
     # 2. 上代码洞：0x08067F3C..0x080682C7（908 B 纯 0xFF）
     #    存放：独立 16 项 KEY 三态菜单、OD11 基础/UI 脏检查、独立 Home KEY/AR/ATK 徽标、LED 闪光模式
@@ -3811,6 +3812,7 @@ def _build_all_patches(key: int, opts: dict) -> tuple[list[tuple[int, bytes, str
     _, prior, note = resolved[index]
     resolved[index] = (site, _t_b_w(site, link["poll0"], link=True) + prior[4:], note)
     resolved.extend(radio)
+    resolved.extend((va, new, note) for va, _, new, note in ui_motion.regions(DEVICE["id"]))
     return resolved, meta
 
 
@@ -3934,6 +3936,7 @@ def apply(data: bytes, key: int, full: bool = True, options: dict | None = None)
     patches, _ = _build_all_patches(key, opts)
     if hashlib.sha256(data).hexdigest() != IMAGE_SHA256:
         raise ValueError("AD200 Pro II image mismatch")
+    ui_motion.check(DEVICE["id"], data, BASE, patched=False)
     patches.extend(proii_fonts.ad200(data))
     patches.extend(mode_studio.pack(mode_studio.AD200, data))
     _check(data, patches)
@@ -4702,7 +4705,7 @@ def _query_antireplay_e2e(patched: bytes, key: int, power: int = 0x64) -> dict:
     }
 
 
-def _query_version_912(patched: bytes) -> dict:
+def _query_version(patched: bytes) -> dict:
     """在 Unicorn 里执行设备信息（EN/CN）与主菜单第 15 项版本号格式化，确认输出 V9.1.2。"""
     from unicorn import UC_HOOK_CODE
     from unicorn.arm_const import (
@@ -4722,7 +4725,7 @@ def _query_version_912(patched: bytes) -> dict:
             a0 = _uc.reg_read(UC_ARM_REG_R2)
             a1 = _uc.reg_read(UC_ARM_REG_R3)
             a2 = struct.unpack_from("<I", _uc.mem_read(_uc.reg_read(UC_ARM_REG_SP), 4))[0]
-            got.append(fmt % (a0, a1, a2))
+            got.append(fmt % (a0, a1, a2)[:fmt.count("%d")])
             _uc.reg_write(UC_ARM_REG_PC, _uc.reg_read(UC_ARM_REG_LR))
 
         uc.hook_add(UC_HOOK_CODE, h_fmt, begin=FN_LV_LABEL_FMT, end=FN_LV_LABEL_FMT)
@@ -5260,9 +5263,9 @@ def verify(patched: bytes, key: int, full: bool = True, options: dict | None = N
         )
     check(mk_val_ok, "主菜单第 16 项中英文三态显示与单击循环: titles=%r clicks=%r" % (mk["titles"], mk["clicks"]))
 
-    v9 = _query_version_912(patched)
-    check(v9 == {"dev_en": "Version: V9.1.2", "dev_cn": "版本: V9.1.2", "menu": "V9.1.2"},
-          "固件版本号 V9.1.2 格式化验证: %r" % (v9,))
+    labels = _query_version(patched)
+    check(labels == {"dev_en": "Ver:" + dv.TEXT, "dev_cn": "版本:" + dv.TEXT, "menu": dv.TEXT},
+          f"机内版本格式化 {labels}")
 
     # 1C. 3 层抗重放 Unicorn 全链路真机校验
     if anti_replay:

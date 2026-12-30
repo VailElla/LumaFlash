@@ -24,6 +24,7 @@
 """
 from __future__ import annotations
 
+import display_version as dv
 import os
 import struct
 import sys
@@ -43,11 +44,11 @@ DEVICE = {
     "kind": "flash",
     "model": "P2400",
     "firmware_version": "V9.1.2",
-    "image": "devices/p2400/firmware/P2400_GODOX_V2.7.bin",
+    "image": "devices/p2400/firmware/P2400_V2.7.bin",
     "base": 0x08003000,
     "sha256": "fab545092583fc6bcd3ac5f5cb7436c9baf94b5a84d4654073477d89d387f4b3",
-    "out_name": "P2400_GODOX_V2.7_key{key:04X}.bin",
-    "container_name": "P2400_GODOX_V2.7_key{key:04X}_container.bin",
+    "out_name": "P2400_V2.7_key{key:04X}.bin",
+    "container_name": "P2400_V2.7_key{key:04X}_container.bin",
     "notes": "C.Fn 菜单扩容至 21 项（第 3 页第 5 行新增独立 KEY 3 态开关，RAM 0x20001A58：OFF / ON / AR 抗重放），原版 Inter（造型灯回电灭灯）100% 保留；"
              "ON -> 私有 SYNC=KEY^ID，AR(抗重放) -> 12B SPECK-64/128 滚动码+白化+频偏+封堵盲闪，OFF -> 原版 50024/(ID+1)；"
              "版本号升级显示为 V9.1.2；完整支持 16 组（A..F, 0..9, ALL=0x50）；"
@@ -255,32 +256,36 @@ def _build_always_on_patches(orig: bytes, *, anti_replay: bool = True) -> tuple[
     assert len(rk) <= 28
     add_p(_DRAW_KEY, rk, "常驻 2x KEY 点阵字符入口")
 
-    # 2. 版本号品牌化 V2.7 -> V9.1.2（原位重构 0x08015464..0x080154C0, 92 B）
-    # 旋转屏 x 递减向右：'9'(28..34) '.'(25..26) '1'(17..23) '.'(14..15) '2'(6..12)
+    # The rotated header counts down in x. Move both language captions
+    # clear of the twelve 8px cells, while preserving the title at x=220.
+    add_p(0x0800E66C, cm0_flash.t_movs_imm(6, 104), "版本标题 x=104")
     av = cm0_flash.Asm(0x08015464)
     av.emit(cm0_flash.t_push(0xF0, lr=True)); av.emit(cm0_flash.t_sub_sp(0x14))
     av.ldr_pc(0, 0x080154C4)  # 0x20000110
     av.emit(cm0_flash.t_ldrb_imm(0, 0, 0)); av.emit(cm0_flash.t_cmp_imm(0, 0)); av.branch("beq", "vdone")
     av.ldr_pc(7, 0x080154C8)  # 0x08016C90 digit src_x table (stride 4)
     av.adr_pc(4, "vtbl")
+    av.emit(cm0_flash.t_movs_imm(6, 8 * len(dv.TEXT)))
     av.label("vlp")
-    av.emit(cm0_flash.t_ldrb_imm(5, 4, 0)); av.emit(cm0_flash.t_cmp_imm(5, 0)); av.branch("beq", "vdone")
-    av.emit(cm0_flash.t_ldrb_imm(0, 4, 1)); av.emit(cm0_flash.t_str_sp(0, 0)); av.emit(cm0_flash.t_adds_imm8(4, 2))
-    av.emit(cm0_flash.t_cmp_imm(5, 0xFF)); av.branch("beq", "vdot")
+    av.emit(cm0_flash.t_ldrb_imm(5, 4))
+    av.emit(cm0_flash.t_str_sp(6, 0))
+    av.emit(cm0_flash.t_adds_imm8(4, 1))
+    av.emit(cm0_flash.t_cmp_imm(5, 0xFF))
+    av.branch("beq", "vdot")
     av.emit(cm0_flash.t_ldrh_reg(1, 7, 5)); av.emit(cm0_flash.t_movs_imm(2, 0x3D))
-    av.emit(cm0_flash.t_movs_imm(0, 13)); av.emit(cm0_flash.t_movs_imm(6, 7)); av.emit(cm0_flash.t_movs_imm(5, 10))
+    av.emit(cm0_flash.t_movs_imm(0, 13)); av.emit(cm0_flash.t_movs_imm(3, 7)); av.emit(cm0_flash.t_movs_imm(5, 10))
     av.branch("b", "vblit")
     av.label("vdot")
     av.emit(cm0_flash.t_movs_imm(1, 0x11)); av.emit(cm0_flash.t_movs_imm(2, 0x2D))
-    av.emit(cm0_flash.t_movs_imm(0, 21)); av.emit(cm0_flash.t_movs_imm(6, 2)); av.emit(cm0_flash.t_movs_imm(5, 2))
+    av.emit(cm0_flash.t_movs_imm(0, 21)); av.emit(cm0_flash.t_movs_imm(3, 2)); av.emit(cm0_flash.t_movs_imm(5, 2))
     av.label("vblit")
-    av.emit(cm0_flash.t_str_sp(0, 4)); av.emit(cm0_flash.t_str_sp(6, 8)); av.emit(cm0_flash.t_str_sp(5, 12))
-    av.emit(cm0_flash.t_movs_imm(3, 5)); av.emit(cm0_flash.t_movs_imm(0, 4)); av.bl(_BLIT); av.branch("b", "vlp")
+    av.emit(cm0_flash.t_str_sp(0, 4)); av.emit(cm0_flash.t_str_sp(3, 8)); av.emit(cm0_flash.t_str_sp(5, 12))
+    av.emit(cm0_flash.t_movs_imm(3, 5)); av.emit(cm0_flash.t_movs_imm(0, 4)); av.bl(_BLIT); av.emit(cm0_flash.t_subs_imm8(6, 8)); av.branch("bne", "vlp")
     av.label("vdone")
     av.emit(cm0_flash.t_add_sp(0x14)); av.emit(cm0_flash.t_pop(0xF0, pc=True))
     av.align4()
     av.label("vtbl")
-    av.emit(bytes([0x24, 28, 0xFF, 25, 0x04, 17, 0xFF, 14, 0x08, 6, 0x00, 0x00]))
+    av.emit(bytes(255 if c == "." else 4 * int(c) for c in dv.TEXT))
     rv = av.finish()
     assert len(rv) <= 92, f"ver912 {len(rv)} > 92"
     add_p(0x08015464, rv, "版本号品牌化：V2.7 -> V9.1.2（完整 5 字形无重叠）")
@@ -1263,17 +1268,15 @@ def _verify_options(patched: bytes, orig_data: bytes | None, options: dict) -> l
 
     # 0a. 验证常驻 V9.1.2 版本号渲染 (0x08015464)
     _, b_ver = _trace_tft_calls(patched, 0x08015464, ram_init={0x20000110: b"\x01"}, skip_ver=False)
-    # 5 字形: '9'(src_x=0xFA, dst_x=28), '.'(0x11, 25), '1'(0x138, 17), '.'(0x11, 14), '2'(0x131, 6)
     got_ver = [(b[1], b[4], b[5], b[6], b[7]) for b in b_ver]
-    want_ver = [
-        (0xFA, 28, 13, 7, 10),
-        (0x11, 25, 21, 2, 2),
-        (0x138, 17, 13, 7, 10),
-        (0x11, 14, 21, 2, 2),
-        (0x131, 6, 13, 7, 10),
-    ]
-    ok_ver = (got_ver == want_ver)
-    results.append((ok_ver, f"Unicorn 版本号 V9.1.2 渲染：5 字形精确坐标={got_ver}"))
+    want_ver = []
+    for c, x in zip(dv.TEXT, range(len(dv.TEXT) * 8, 0, -8)):
+        if c == ".":
+            want_ver.append((0x11, x, 21, 2, 2))
+        else:
+            src = struct.unpack_from("<H", patched, 0x08016C90 - cm0_flash.BASE + int(c) * 4)[0]
+            want_ver.append((src, x, 13, 7, 10))
+    results.append((got_ver == want_ver, f"Unicorn 版本号 {dv.TEXT} 各字形坐标={got_ver}"))
 
     # 0b. 验证常驻 C.Fn 21 项导航、原版 Inter 不改标、第 3 页 KEY 渲染、原生 OFF/ON、灰点/橙箭/滚动条、ADC 0x20001840 零污染
     stubs_cfn = {0x08010C90: lambda u: None, 0x08011AB8: lambda u: None}

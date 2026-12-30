@@ -123,6 +123,8 @@ def shoot_modes(did: str) -> tuple[str,...]:
 
 # Verified conversion paths, separate from the Studio exposure model.
 # XPro stores individual samples but its button converts a whole set.
+HEAD_DIRECT = DUAL
+HEAD_HELP = "机顶本灯随「TTL 发射」切换。选增强协议后，单灯和无线主控中参与闪光的本灯均可使用精准线性 TTL。选原版协议恢复原有测光。"
 TCM_HEAD = V100 | V480 | IT30 | X5
 TCM_GROUP = V100 | IT30 | X3_PRO | X3 | XPRO_II | X2T
 TCM_BANK = XPRO | X1T | DOT | COMPACT | AVR | {"v860iin_g3"}
@@ -137,6 +139,24 @@ TCM_PATH = {
     **dict.fromkeys(DOT | AVR | {"v860iin_g3"}, "C.Fn 在 LINK 后选 TCM，顺时针转一格"),
 }
 FEC_ECHO = X5
+
+
+def head_scale(did, mount, high):
+    """Final camera-to-LUT units. Do not apply the radio B9 bias here."""
+    if did not in HEAD_DIRECT:
+        raise ValueError("No digital shoe and local head")
+    units = (ttl.SPEEDLITE if did in TCM_HEAD else ttl.COMPACT)[mount].units
+    if did in COMPACT or did in ("ad360iic", "ad360iin"):
+        steps = units
+    else:
+        steps = 10
+    if units == steps == 8:
+        stops = 12
+    elif not high and (did in AVR or did in COMPACT and units == 10):
+        stops = 11
+    else:
+        stops = 10
+    return ttl.HeadScale(units, steps, stops)
 
 
 # Current scene storage. A slot count never implies a TTL group count.
@@ -462,13 +482,13 @@ def ttl_controls(did: str) -> dict[str, tuple[str, ...]]:
 
 def continuous_help(did: str) -> str:
     if did in X3_PRO:
-        entry = "从设置开启常亮灯，在列表横滑调光，点按进入详情。"
+        entry = "在「增减灯组」勾选 L1–L6，回到主屏横滑调光，点亮度进入详情。L5、L6 需要六路接收端。"
     elif did in BUTTON_MODULE:
         path = "MENU → KEY 后" if did in XPRO_II else "C.Fn → 布光与发射设置后"
         entry = f"{path}转到 LUMASYNC。按 SET 编辑，拨轮选 ON、SLOT 和 BIND → YES，再按 SET 退出。"
     else:
         return ""
-    return ("LumaSync 独立常亮灯 L1–L4。" + entry +
+    return (("LumaSync 独立常亮灯。" if did in X3_PRO else "LumaSync 独立常亮灯 L1–L4。") + entry +
             "请在两端绑定同一槽位。亮度 0% 关灯，升至正值开灯，可调 CCT 或 RGB。")
 
 
@@ -478,6 +498,8 @@ def standard_help(did: str) -> str:
     for role, deps in ttl_controls(did).items():
         name, initial = ("TTL 发射", "原版") if role == "tx" else ("TTL 接收", "增强")
         parts.append(name + ("已编入" if deps else "内置") + "，初始" + initial + "协议。")
+    if did in HEAD_DIRECT:
+        parts.append(HEAD_HELP)
     return "".join(parts) + continuous_help(did)
 
 
@@ -507,6 +529,8 @@ def ttl_help(did: str, declared: set[str]) -> tuple[str, str]:
                 tx = "生成时开启「TTL 发射」后，可在机内切换。开启增强触摸屏入口时从设置进入；简洁界面从 STEP 页点按 TTL。"
             if did == "x3pros":
                 tx += "ID=99 兼容构建也默认编入切换功能，初次使用原版协议。"
+        if did in HEAD_DIRECT:
+            tx += HEAD_HELP
         tx += "首次与复位为「原版协议」。" + MIXED
     if "rx" in controls:
         if did in {"xr", "xrs"}:
@@ -817,7 +841,8 @@ def capabilities(did: str, options: dict | None = None, *, lighting=()) -> dict:
         "shared_budget_ws": MANUAL_OUTPUTS.get(did, {}).get("shared_budget_ws"),
         "transmitter": did in TX, "receiver": did in RX | MANUAL, "relay": did in RELAY,
         "ttl_tx": did in TX, "ttl_rx": did in RX, "ttl_menu": menus,
-        "linear_tx": tx, "linear_rx": rx, "controls": features, "unverified": unverified,
+        "linear_tx": tx, "linear_rx": rx, "linear_head": tx and did in HEAD_DIRECT,
+        "controls": features, "unverified": unverified,
         "shoot_modes": list(shoot_modes(did)), "tcm": tcm, "tcm_path": TCM_PATH.get(did), "fec_echo": "E6" if echo else None,
         "center_input": CENTER_INPUT.get(did) if center else None,
         "shoot": SHOOT.get(did), "panel": PANEL.get(did, "dot_matrix_flash") if did in ALL else None,

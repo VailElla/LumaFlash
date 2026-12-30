@@ -48,8 +48,9 @@ def offline_cases(rows):
 def prepare_public(work, previous):
     """Fetch only the signed, public APKs and require a genuine same-signer upgrade."""
     from check_packaged_updates import DESKTOP_VERSION, published_asset
-    from flasher import app_payload, app_release
+    from flasher import app_payload, app_release, release_contract
 
+    previous = release_contract.published_version(previous)
     assert app_release.version_key(previous) < app_release.version_key(DESKTOP_VERSION)
     certificates = []
     codes = []

@@ -1,6 +1,7 @@
 package io.github.vailella.lumaflash.flasher
 
 import android.content.Context
+import android.content.DialogInterface
 import android.content.res.ColorStateList
 import android.content.res.Configuration
 import android.graphics.drawable.ColorDrawable
@@ -85,6 +86,22 @@ internal object StudioColors {
 private val dialogs = WeakHashMap<AlertDialog, Boolean>()
 
 internal class StudioDialog(context: Context, private val customPanel: Boolean = false) : AlertDialog.Builder(context) {
+    private fun localized(value: CharSequence?) = value?.toString()?.let(Language::text)
+    private fun localized(values: Array<out CharSequence>?) = values?.map { Language.text(it.toString()) }?.toTypedArray()
+
+    override fun setTitle(title: CharSequence?) = super.setTitle(localized(title))
+    override fun setMessage(message: CharSequence?) = super.setMessage(localized(message))
+    override fun setPositiveButton(text: CharSequence?, listener: DialogInterface.OnClickListener?) =
+        super.setPositiveButton(localized(text), listener)
+    override fun setNegativeButton(text: CharSequence?, listener: DialogInterface.OnClickListener?) =
+        super.setNegativeButton(localized(text), listener)
+    override fun setNeutralButton(text: CharSequence?, listener: DialogInterface.OnClickListener?) =
+        super.setNeutralButton(localized(text), listener)
+    override fun setItems(items: Array<out CharSequence>?, listener: DialogInterface.OnClickListener?) =
+        super.setItems(localized(items), listener)
+    override fun setSingleChoiceItems(items: Array<out CharSequence>?, checked: Int, listener: DialogInterface.OnClickListener?) =
+        super.setSingleChoiceItems(localized(items), checked, listener)
+
     override fun create(): AlertDialog = super.create().also {
         dialogs[it] = customPanel
         if (!customPanel) it.applyPanel()

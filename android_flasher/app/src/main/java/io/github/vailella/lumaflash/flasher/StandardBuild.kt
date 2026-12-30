@@ -12,7 +12,7 @@ internal fun standardBuild(id: String): StandardBuild? = when (id) {
     "ad360iic", "ad360iin", "it32", "it32r", "tt685c", "tt685f", "tt685n",
     "tt685o", "tt685s", "v100c", "v100f", "v100n", "v100o", "v100s",
     "v860iic", "v860iif", "v860iin", "v860iin_g3", "v860iio", "v860iis" ->
-        StandardBuild("TTL 发射内置，初始原版协议。TTL 接收内置，初始增强协议。", false)
+        StandardBuild("TTL 发射内置，初始原版协议。TTL 接收内置，初始增强协议。机顶本灯随「TTL 发射」切换。选增强协议后，单灯和无线主控中参与闪光的本灯均可使用精准线性 TTL。选原版协议恢复原有测光。", false)
     "ad600bm_g3", "ad600bmii", "ad600m", "p2400" ->
         StandardBuild("", false)
     "it30proc", "it30prof", "it30prol", "it30pron", "it30proo", "it30pros", "v1c",
@@ -20,10 +20,10 @@ internal fun standardBuild(id: String): StandardBuild? = when (id) {
     "v1o", "v1p", "v1proc", "v1prof", "v1pron", "v1proo", "v1pros",
     "v1s", "v480c", "v480f", "v480n", "v480o", "v480s", "v860iiic",
     "v860iiif", "v860iiin", "v860iiio", "v860iiis" ->
-        StandardBuild("TTL 发射已编入，初始原版协议。TTL 接收内置，初始增强协议。", false)
+        StandardBuild("TTL 发射已编入，初始原版协议。TTL 接收内置，初始增强协议。机顶本灯随「TTL 发射」切换。选增强协议后，单灯和无线主控中参与闪光的本灯均可使用精准线性 TTL。选原版协议恢复原有测光。", false)
     "it32_wz", "tt350c", "tt350f", "tt350n", "tt350o", "tt350p", "tt350s",
     "v350c", "v350f", "v350n", "v350o", "v350s" ->
-        StandardBuild("TTL 发射已编入，初始原版协议。TTL 接收已编入，初始增强协议。", false)
+        StandardBuild("TTL 发射已编入，初始原版协议。TTL 接收已编入，初始增强协议。机顶本灯随「TTL 发射」切换。选增强协议后，单灯和无线主控中参与闪光的本灯均可使用精准线性 TTL。选原版协议恢复原有测光。", false)
     "x1tc", "x1tf", "x1tn", "x1to", "x1ts" ->
         StandardBuild("TTL 发射内置，初始原版协议。", false)
     "x2tc", "x2tc_v1", "x2tc_z01", "x2tf", "x2tn", "x2tn_z01", "x2to",
@@ -33,7 +33,7 @@ internal fun standardBuild(id: String): StandardBuild? = when (id) {
     "xprof", "xpron", "xproo", "xprop", "xpros" ->
         StandardBuild("TTL 发射已编入，初始原版协议。", false)
     "x3pro", "x3prof", "x3pron", "x3proo", "x3pros" ->
-        StandardBuild("TTL 发射已编入，初始原版协议。LumaSync 独立常亮灯 L1–L4。从设置开启常亮灯，在列表横滑调光，点按进入详情。请在两端绑定同一槽位。亮度 0% 关灯，升至正值开灯，可调 CCT 或 RGB。", true)
+        StandardBuild("TTL 发射已编入，初始原版协议。LumaSync 独立常亮灯。在「增减灯组」勾选 L1–L6，回到主屏横滑调光，点亮度进入详情。L5、L6 需要六路接收端。请在两端绑定同一槽位。亮度 0% 关灯，升至正值开灯，可调 CCT 或 RGB。", true)
     "xpro2c", "xpro2f", "xpro2l", "xpro2n", "xpro2o", "xpro2s" ->
         StandardBuild("TTL 发射已编入，初始原版协议。LumaSync 独立常亮灯 L1–L4。MENU → KEY 后转到 LUMASYNC。按 SET 编辑，拨轮选 ON、SLOT 和 BIND → YES，再按 SET 退出。请在两端绑定同一槽位。亮度 0% 关灯，升至正值开灯，可调 CCT 或 RGB。", true)
     else -> null

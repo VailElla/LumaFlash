@@ -6,7 +6,7 @@ import os, struct, collections
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))  # devices/ad100pro
 IMG_BASE, IMG_SIZE = 0x08003000, 50248
 IMG_END = IMG_BASE + IMG_SIZE
-d = open(os.path.join(ROOT, 'firmware', 'AD100pro_V1.2.bin'), 'rb').read()
+d = open(os.path.join(ROOT, 'firmware', 'AD100pro_app.bin'), 'rb').read()
 vals = [struct.unpack_from('<I', d, i)[0] for i in range(0, len(d) - 3, 4)]
 outside = collections.Counter()
 inside060c = collections.Counter()

@@ -152,7 +152,7 @@ class Board:
 class Panel(unittest.TestCase):
     def test_sources(self):
         src = Path(__file__).resolve().parents[1] / "devices/x2tc/controls"
-        text = "".join((src / f).read_text(encoding="utf-8") for f in ("panel.c", "scenes.h", "../../shared/trigger_preferences.h", "../../shared/manual_power.h",
+        text = "".join((src / f).read_text(encoding="utf-8") for f in ("panel.c", "scenes.h", "../../shared/scene_capture.h", "../../shared/trigger_preferences.h", "../../shared/manual_power.h",
             "../../shared/lamp_sequence.h", "../../shared/button_lights.h",
             "../../shared/button_continuous_state.h", "../../shared/button_continuous.h",
             "../../shared/tcm.h", "../../shared/scene_fields.h"))
@@ -329,6 +329,25 @@ class Panel(unittest.TestCase):
                 q.run(ENTRIES["panel_factory"], q.layout[4])
                 self.assertEqual(q.get(q.ext + 1), 0)
                 self.assertEqual(q.get(q.layout[4] + 170), 0)
+
+    def test_inactive_power_cannot_block_save(self):
+        for did in _KEYS:
+            with self.subTest(device=did):
+                q = Board(did)
+                q.flash()
+                # LOW was switched off while A was TTL and B was OFF.
+                # The normal display guard also retires the invalid C row.
+                q.write(q.mode + 10, [0, 2, 1])
+                q.write(q.power + 10, [130, 254, 255])
+                q.run(ENTRIES["panel_main"])
+                self.assertEqual(q.data(q.mode + 10, 3), bytes([0, 2, 2]))
+                q.run(ENTRIES["panel_apply"], q.key + 1)
+                self.assertEqual(q.get(q.ext + 6), 1)
+                self.assertEqual(q.data(q.power + 10, 3), bytes([130, 254, 255]))
+                q.run(ENTRIES["panel_apply"], q.key + 2)
+                self.assertEqual(q.get(q.ext + 6), 1)
+                self.assertEqual(q.data(q.mode + 10, 3), bytes([0, 2, 2]))
+                self.assertEqual(q.data(q.power + 10, 3), bytes([80] * 3))
 
     def test_scene_isolation_and_interruption(self):
         for did in _KEYS:

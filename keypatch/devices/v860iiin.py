@@ -26,7 +26,7 @@ SPEC = {
     "model": "V860III-N",
     "mount": "Nikon",
     "firmware_version": "V9.1.2",
-    "fw_filename": "V860IIIN_V1.1.bin",
+    "fw_filename": "V860IIIN_app.bin",
     "image_size": 78584,
     "sha256": "8237c55dc83153085c1d7090caf840ec744372807d52245a2362f88522974586",
     "sync_fn": 0x08010F84,

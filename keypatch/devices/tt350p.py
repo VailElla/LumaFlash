@@ -27,6 +27,7 @@
 """
 from __future__ import annotations
 
+import display_version as dv
 import os
 import struct
 import sys
@@ -48,7 +49,7 @@ DEVICE = {
     "kind": "flash",
     "model": "TT350P",
     "firmware_version": "V9.1.2",
-    "image": "devices/tt350p/firmware/TT350P_V1.2.bin",
+    "image": "devices/tt350p/firmware/TT350P_app.bin",
     "base": 0x08003000,
     "sha256": "6bbab90f9808fd0cfb18b650c888459af46c94c25b0242eb9c5d871c84965658",
     "out_name": "TT350P_V9.1_key{key:04X}.bin",
@@ -1222,8 +1223,8 @@ def _build_options_patches(orig_data: bytes, opts: dict) -> list[tuple[int, byte
 
     patches.extend([
         # 版本号 U1.2 -> U9.1
-        (0x080094DC, bytes.fromhex("0120"), bytes.fromhex("0920"), "版本号显示 U1.2 -> U9.1 (主版本 '1' -> '9')"),
-        (0x080094E4, bytes.fromhex("0220"), bytes.fromhex("0120"), "版本号显示 U1.2 -> U9.1 (次版本 '2' -> '1')"),
+        (0x080094DC, bytes.fromhex("0120"), bytes((dv.TENS, 0x20)), f"版本 {dv.SEGMENT} 第 1 位"),
+        (0x080094E4, bytes.fromhex("0220"), bytes((dv.ONES, 0x20)), f"版本 {dv.SEGMENT} 第 2 位"),
 
         # C.Fn 4 项 -> 7 项 (新增 4=Ey KEY, 5=OP 光控屏蔽；原版 bL 背光 100% 保留)
         (0x0800E3FF, bytes.fromhex("03"), bytes.fromhex("01"), "C.Fn 项 5 (OP) 上限表 3 -> 1 (OF/On)"),
@@ -1454,8 +1455,8 @@ def _verify_options(patched: bytes, orig_data: bytes | None, opts: dict) -> list
         (_DIGIT_DRAW_ADDR, 0x13, 0x13),
         (_SEG_SET_ADDR, 0, 0x15),
         (_SEG_SET_ADDR, 0, 0x11),
-        (_DIGIT_DRAW_ADDR, 9, 0x11),
-        (_DIGIT_DRAW_ADDR, 1, 0x0F),
+        (_DIGIT_DRAW_ADDR, dv.TENS, 0x11),
+        (_DIGIT_DRAW_ADDR, dv.ONES, 0x0F),
     ])
     results.append((
         seg_ver == golden_u91,

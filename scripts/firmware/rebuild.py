@@ -76,6 +76,8 @@ SHARED_HEADERS = {
     "it32/controls/echo_rx.h": ("it32/controls", "it32_wz/controls"),
     "shared/x3_updates.h": ("x3s/controls", "x3pros/controls"),
     "shared/x3_round.h": ("x3s/controls", "x3pros/controls"),
+    "shared/scene_capture.h": ("x3s/controls", "x3pros/scenes", "x2tc/controls",
+                               "xpro2c/controls", "it30pros/gr_scroll"),
     "shared/trigger_preferences.h": ("x2tc/controls", "xpro2c/controls"),
     "shared/lamp_sequence.h": ("x2tc/controls", "xpro2c/controls", "it30pros/gr_scroll",
                                "v100s/gr_controls", "v480s/controls", "tt685c/controls", "shared/m0_dial",
@@ -124,7 +126,7 @@ def checked(command, *, cwd: Path) -> str:
     )
     if result.returncode:
         raise RuntimeError(
-            f"{' '.join(map(str, command))} exited {result.returncode}\n{result.stdout[-2400:]}"
+            f"Build step {Path(command[0]).name} exited {result.returncode}"
         )
     return result.stdout
 
@@ -229,7 +231,7 @@ def rebuild(root: Path, inputs: Path, jobs: int) -> dict:
     with ThreadPoolExecutor(max_workers=jobs) as pool:
         generated = dict(pool.map(compile_one, sorted(recipes)))
     device = root / "devices/it32"
-    stock = inputs / "devices/it32/firmware/iT32_V1.18.bin"
+    stock = inputs / "devices/it32/firmware/iT32_app.bin"
     legacy = inputs / "baselines/it32-legacy.bin"
     with TemporaryDirectory(prefix="lf-layers-") as temp:
         out = {name: Path(temp) / (name + ".bin") for name in HISTORICAL}

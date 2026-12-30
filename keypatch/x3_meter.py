@@ -72,6 +72,29 @@ def sony(a, *, pro):
         pro_fec(a)
 
 
+def nikon_sync(a, load_byte=None):
+    """Use the current BA sync fields only. The trailing status is unrelated.
+
+    The compact decoder has a separate high-speed entry and then tests
+    the common sync code. Pro supplies a decoded pair and must respect
+    an explicit return to ordinary sync even with a stale request bit.
+    """
+    if load_byte is not None:
+        load_byte(a, 3, 11, 2)
+        a.cmp_imm(3, 0)
+        a.bne("ba_is_hss")
+        return
+    a.movs(6, 0)
+    a.ldrb(0, 5, 1)
+    a.cmp_imm(0, 0x1A)
+    a.bne("nik_hss_done")
+    a.ldrb(0, 5, 2)
+    a.cmp_imm(0, 1)
+    a.bne("nik_hss_done")
+    a.movs(6, 1)
+    a.label("nik_hss_done")
+
+
 def nikon(a, load_byte=None):
     """E12 = raw + 2*(144 - ISO - signed camera FEC - signed group FEC)."""
     pro = load_byte is None

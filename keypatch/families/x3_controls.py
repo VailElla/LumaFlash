@@ -404,7 +404,7 @@ def _regions(spec, image, installed):
 def _edit(spec, key, image, log=None):
     installed = log is None
     data = bytearray(image)
-    from . import mode_x3
+    from . import boot_screen, mode_x3
     from itertools import chain
     for va, before, after, name in chain(_regions(spec, image, installed),
                                          mode_x3.ordinary(spec, image, key, installed)):
@@ -417,7 +417,7 @@ def _edit(spec, key, image, log=None):
         if not installed:
             log.append({"addr": va, "offset": start, "before": before.hex(),
                         "after": after.hex(), "desc": name})
-    return bytes(data)
+    return boot_screen.transform(spec.device_id, spec.base, bytes(data), log)
 
 
 def apply(spec, key, image, log):

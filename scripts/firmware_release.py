@@ -47,6 +47,7 @@ def tool_path():
         "GODOX_DATA_DIR",
         "OPENFLASH_DATA_DIR",
         "LUMAFLASH_BASELINES",
+        "LUMAFLASH_INPUT_REGISTRY",
     ):
         os.environ.pop(var, None)
     os.environ["PYTHONDONTWRITEBYTECODE"] = "1"
@@ -134,7 +135,7 @@ def release(args):
                 raise FileExistsError(version)
             page = render_catalog([manifest, *other], output, staged=stage)
             update_page(output, page, stage=stage)
-    print(f"Verified local release: {destination}\nCatalog: {output / 'index.html'}")
+    print(f"Verified local release {destination.name} and catalog")
 
 
 @contextmanager
@@ -183,6 +184,7 @@ def main():
             cmd.add_argument(
                 "--denylist",
                 type=Path,
+                default=os.environ.get("LOCAL_DENYLIST_FILE"),
                 help="Also check verified release files against local text rules",
             )
         if name == "build":
@@ -248,7 +250,7 @@ def main():
         with catalog_lock(args.output):
             versions = archive.history(args.output)
             update_page(args.output, render_catalog(versions, args.output))
-        print(args.output / "index.html")
+        print("Generated index.html")
 
 
 def audit_release(folder: Path, manifest: dict, terms: tuple[str, ...]):
@@ -280,4 +282,4 @@ if __name__ == "__main__":
         subprocess.CalledProcessError,
         zipfile.BadZipFile,
     ) as exc:
-        sys.exit(f"Failed: {exc}")
+        sys.exit(f"Operation failed ({type(exc).__name__})")

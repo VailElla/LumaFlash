@@ -25,7 +25,16 @@ class Ownership(unittest.TestCase):
         self.assertIn("families.dial_usb", set(reuse.imports("families.board", tree)))
         self.assertEqual(list(reuse.check_calls({"x3_brand_ttl": tree})),
                          ["x3_brand_ttl must call x3_meter.saturate",
-                          "x3_brand_ttl must call x3_meter.telemetry"])
+                          "x3_brand_ttl must call x3_meter.telemetry",
+                          "x3_brand_ttl must call x3_meter.nikon_sync"])
+
+    def test_both_nikon_emitters_require_shared_sync(self):
+        for name in ("x3_brand_ttl", "x3pro_native_ttl"):
+            with self.subTest(name=name):
+                source = (ROOT / "keypatch" / (name + ".py")).read_text()
+                tree = ast.parse(source.replace("meter.nikon_sync(", "private_sync("))
+                self.assertEqual(list(reuse.check_calls({name: tree})),
+                                 [f"{name} must call x3_meter.nikon_sync"])
 
     def test_real_consumer_cannot_keep_only_the_import(self):
         name = "families.hss_speedlite"

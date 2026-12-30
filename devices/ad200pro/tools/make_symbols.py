@@ -35,7 +35,7 @@ IRQ = ['WWDG','PVD','RTC','FLASH','RCC','EXTI0_1','EXTI2_3','EXTI4_15','TSC',
        'TIM2','TIM3','TIM6','TIM7','TIM14','TIM15','TIM16','TIM17','I2C1','I2C2',
        'SPI1','SPI2','USART1','USART2','USART3','CEC','USB']
 
-data = open(os.path.join(ROOT, 'firmware', 'AD200pro_V1.60.bin'), 'rb').read()
+data = open(os.path.join(ROOT, 'firmware', 'AD200pro_app.bin'), 'rb').read()
 vec = struct.unpack_from('<48I', data, 0)
 vecs = []
 for i, v in enumerate(vec):

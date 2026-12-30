@@ -1,5 +1,7 @@
 package io.github.shengmojiaogexing.openflashtrigger
 
+import io.github.vailella.lumaflash.V100Image
+
 import java.io.ByteArrayInputStream
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
@@ -52,7 +54,8 @@ object FirmwareProbe {
         val zipMember: String = "",
         val rawBytes: ByteArray = ByteArray(0),
         val payload: ByteArray = ByteArray(0),
-        val g2Targets: List<DfuTarget> = emptyList()
+        val g2Targets: List<DfuTarget> = emptyList(),
+        val v100Single: Boolean = false
     )
 
     private val FRI_ROTATIONS = intArrayOf(2, 3, 4, 5)
@@ -264,10 +267,8 @@ object FirmwareProbe {
         return cleaned.ifEmpty { stem }
     }
 
-    fun extractFromZip(raw: ByteArray, zipName: String): Triple<ByteArray, String, String> {
-        var bestName = ""
-        var bestMember = ""
-        var bestBytes: ByteArray? = null
+    fun extractFromZip(raw: ByteArray, zipName: String, expectedSha: String = ""): Triple<ByteArray, String, String> {
+        var selected: Triple<ByteArray, String, String>? = null
         ZipInputStream(ByteArrayInputStream(raw)).use { zis ->
             while (true) {
                 val entry = zis.nextEntry ?: break
@@ -276,19 +277,20 @@ object FirmwareProbe {
                     val leaf = name.substringAfterLast('/').substringAfterLast('\\')
                     val low = leaf.lowercase(Locale.US)
                     if (!leaf.startsWith("._") && (low.endsWith(".fri") || low.endsWith(".dfu") || low.endsWith(".bin"))) {
+                        require(selected == null) { "压缩包中有多个固件。请先解压，再按型号、卡口和版本选择单个固件。" }
                         val bytes = zis.readBytes()
-                        if (bestBytes == null || bytes.size > bestBytes!!.size) {
-                            bestBytes = bytes
-                            bestName = leaf
-                            bestMember = name
+                        if (expectedSha.isNotEmpty()) {
+                            if (sha256Hex(bytes).equals(expectedSha, ignoreCase = true)) return Triple(bytes, leaf, name)
+                        } else {
+                            selected = Triple(bytes, leaf, name)
                         }
                     }
                 }
                 zis.closeEntry()
             }
         }
-        val found = bestBytes ?: throw IllegalArgumentException("压缩包 $zipName 中未找到 .fri / .dfu / .bin 固件文件")
-        return Triple(found, bestName, bestMember)
+        if (expectedSha.isNotEmpty()) throw IllegalArgumentException("压缩包中没有与所选设备匹配的原版固件。")
+        return selected ?: throw IllegalArgumentException("压缩包 $zipName 中未找到 .fri / .dfu / .bin 固件文件")
     }
 
     private fun isDfuSeHeader(raw: ByteArray): Boolean =
@@ -534,6 +536,14 @@ object FirmwareProbe {
         val sha = sha256Hex(raw)
         val md5 = md5Hex(raw)
 
+        val single = V100Image.detected(raw)
+        if (single && !V100Image.valid(raw)) {
+            return FirmwareInfo(
+                protocol = "G3", formatId = "G3_RAW_BIN", filename = fname,
+                fileSize = raw.size, payloadSize = 0, sha256 = sha, md5 = md5, valid = false,
+                errors = listOf(V100Image.DAMAGED), modelHint = V100Image.TITLE, rawBytes = raw
+            )
+        }
         if (endsWithG3Magic(raw)) {
             val nameLen = ((raw[raw.size - 10].toInt() and 0xFF) or ((raw[raw.size - 9].toInt() and 0xFF) shl 8))
             val footerLen = nameLen + 26
@@ -582,7 +592,8 @@ object FirmwareProbe {
             protocol = "G3", formatId = "G3_RAW_BIN", filename = fname,
             fileSize = raw.size, payloadSize = raw.size, sha256 = sha, md5 = md5,
             valid = errors.isEmpty(), warnings = warnings, errors = errors,
-            modelHint = guessModelFromFilename(fname),
+            modelHint = if (single) V100Image.TITLE else guessModelFromFilename(fname),
+            v100Single = single,
             expectedVid = 0x0483, expectedPid = 0x572B,
             targetMcu = "STM32 / AT32 (G3 HID)",
             baseAddr = if (vecOk && reset != null) (reset and 0xFFFFFC00L) else null,

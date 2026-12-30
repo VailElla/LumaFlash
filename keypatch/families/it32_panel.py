@@ -369,6 +369,12 @@ def _parts(d, payload, reading=False, program=False, pulses=True):
     redirects, lights = it32_lights.parts(d, payload, reading, program, labels, pulses)
     free = {}
     changes = _controls(d, redirects) + lights
+    # Old labels left behind after redirecting the panel. Keep X5 intact.
+    only, name = {"it32": (0x8ABBD, 0x8ABE3), "it32r": (0x99CBC, 0x99CC7)}[d]
+    changes.extend((
+        (BASE + only, b"Stock only\0", b"Std only\0\0\0", "protocol option"),
+        (BASE + name, b"Godox\0", b"Std\0\0\0", "protocol label"),
+    ))
     for img in IMAGES[d]:
         start = img.start - BASE
         desc = struct.unpack_from("<3I", payload, F + img.descriptor - BASE)

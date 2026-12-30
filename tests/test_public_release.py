@@ -216,6 +216,15 @@ class LocalPatchTests(unittest.TestCase):
         self.make_zip()
         return linked
 
+    def test_historical_panel_labels_bind_exact_mount_and_version(self):
+        for name, source in patch.X3_PRO_SOURCES.items():
+            self.assertTrue(patch._matches_source(source, source.filename))
+            old = f"X3pro_{source.mount}_{source.version.lower()}_app.bin"
+            self.assertTrue(patch._matches_source(source, old))
+            for wrong in (old.upper(), old.replace("_v", "_v0"), old.replace("_app", "_other"),
+                          old.replace(f"_{source.mount}_", "_Z_")):
+                self.assertFalse(patch._matches_source(source, wrong), name)
+
     def test_repacked_s_input_cannot_be_relabelled_as_another_mount(self):
         self.panel_fixture()
         for name, source in patch.X3_PRO_SOURCES.items():

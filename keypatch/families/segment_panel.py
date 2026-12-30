@@ -17,7 +17,7 @@ from dfuse import unpack_dfu
 
 from families import cm0_dfuse as thumb
 from families import segment_panel_code as asm
-from families import mode_segment, segment_dial, segment_space, segment_tcm, shoot_compact
+from families import head_segment, mode_segment, segment_dial, segment_space, segment_tcm, shoot_compact
 from families.panel_image import BASE, LIMIT, resize
 
 RAM = 0x20000F80
@@ -177,7 +177,7 @@ class Panel:
 
     @property
     def extra(self):
-        radio = mode_segment.size(self.did) + segment_tcm.size(self.did)
+        radio = mode_segment.size(self.did) + segment_tcm.size(self.did) + head_segment.size(self.did)
         if self.did.endswith("c"):
             return radio
         return radio + segment_dial.size(self.did) + 2 * segment_space.FREE + (
@@ -467,16 +467,32 @@ class Panel:
                     "desc": "C.Fn 主控和接收偏好、扩展功率、单档 OD",
                 }
             )
-        return self.emit(
-            data,
-            body + code.ljust(SIZE - TRAILER, b"\xff") + saved.ljust(TRAILER, b"\xff"),
-        )
+        image = body + code.ljust(SIZE - TRAILER, b"\xff") + saved.ljust(TRAILER, b"\xff")
+        if value & 1:
+            if self.did.endswith(("c", "f")) and len(saved) > TRAILER - 16:
+                raise ValueError("Segment settings overlap the head wrapper")
+            self.head(image, report)
+        return self.emit(data, image)
+
+    def head(self, image, report=None, *, undo=False):
+        def edit(addr, old, new):
+            if undo:
+                old, new = new, old
+            pos = addr - BASE
+            if image[pos:pos + len(old)] != old:
+                raise ValueError(f"{self.did}: unexpected head bytes at {addr:#x}")
+            image[pos:pos + len(old)] = new
+            if report is not None:
+                report.append(dict(addr=addr, offset=pos, before=old.hex(" "), after=new.hex(" "),
+                                   desc="Head Direct EV"))
+
+        role = 0x2000014D if self.p else self.controls.cfn_idx_addr + 1
+        head_segment.place(self.did, image, BASE + len(image) - SIZE, RAM, role, edit)
 
     def restore(self, data):
         if len(data) != self.out_size:
             raise ValueError("Unexpected output length")
         payload = self.payload(data)
-        body = bytearray(payload[:-SIZE])
         undo = payload[-TRAILER:]
         value = undo[4]
         led = undo[:4] == LED_TAG and self.did in segment_dial.BOARDS
@@ -484,6 +500,10 @@ class Panel:
             raise ValueError("Damaged segment settings header")
         if led:
             value |= segment_dial.PROGRAM
+        image = bytearray(payload)
+        if value & 1:
+            self.head(image, undo=True)
+        body = image[:-SIZE]
         ops = self.sites(value)
         mode_segment.place(self, body, BASE + len(body), ops,
                            body[ops["inc_wrap"]-BASE], value, undo=True)

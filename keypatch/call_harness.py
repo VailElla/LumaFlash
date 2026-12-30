@@ -26,21 +26,21 @@ SENTINEL = 0xFFFFFFF0  # 函数返回哨兵（奇数 -> Thumb）
 # 每个设备的 harness 参数
 DEVICES = {
     "ad100": dict(
-        image=os.path.join(ROOT, "devices", "ad100pro", "firmware", "AD100pro_V1.2.bin"),
+        image=os.path.join(ROOT, "devices", "ad100pro", "firmware", "AD100pro_app.bin"),
         base=0x08003000, entry=0x0800B758, div=0x080030F0,
         write_reg=0x0800CD32, strobe=0x0800CDF4, delay=0x0800CAB8,
         sp=0x20000C00, ram=(0x20000000, 0x4000), arch="m0",
         patch=lambda d: _patch_ad100(d),
     ),
     "ad200": dict(
-        image=os.path.join(ROOT, "devices", "ad200pro", "firmware", "AD200pro_V1.60.bin"),
+        image=os.path.join(ROOT, "devices", "ad200pro", "firmware", "AD200pro_app.bin"),
         base=0x08003000, entry=0x0800B9AC, div=0x080030F0,
         write_reg=0x0800CAA2, strobe=0x0800CB64, delay=0x0800C828,
         sp=0x20000880, ram=(0x20000000, 0x2000), arch="m0",
         patch=lambda d: _patch_ad200(d),
     ),
     "x3c": dict(
-        image=os.path.join(ROOT, "devices", "x3c", "firmware", "X3_C_v1.38_app.bin"),
+        image=os.path.join(ROOT, "devices", "x3c", "firmware", "X3_C_app.bin"),
         base=0x08004800, entry=0x08014864, div=None,
         write_reg=0x08023540, strobe=0x08023520, delay=0x080232B6,
         sp=0x20047000, ram=(0x20000000, 0x48000), arch="m4",
@@ -48,7 +48,7 @@ DEVICES = {
     ),
     # Godox V1C V2.0：ID==0 -> KEY，ID!=0 -> 50024/(ID+1)（语义与 AD100 id0 版一致）
     "v1c": dict(
-        image=os.path.join(ROOT, "devices", "v1c", "firmware", "V1C_V2.0.bin"),
+        image=os.path.join(ROOT, "devices", "v1c", "firmware", "V1C_app.bin"),
         base=0x08003000, entry=0x080121BC, div=0x080030F0,
         write_reg=0x080156CE, strobe=0x08015790, delay=0x08015440,
         sp=0x20001400, ram=(0x20000000, 0x4000), arch="m0",
@@ -56,7 +56,7 @@ DEVICES = {
     ),
     # Godox V1S V1.8：C.Fn LIGHT 开关（RAM 0x2000105C==2 -> KEY）
     "v1s": dict(
-        image=os.path.join(ROOT, "devices", "v1s", "firmware", "V1S_V1.8.bin"),
+        image=os.path.join(ROOT, "devices", "v1s", "firmware", "V1S_app.bin"),
         base=0x08003000, entry=0x080112DC, div=0x080030F0,
         write_reg=0x0801365A, strobe=0x0801371C, delay=0x080133CC,
         sp=0x20001400, ram=(0x20000000, 0x4000), arch="m0",
@@ -64,7 +64,7 @@ DEVICES = {
     ),
     # Godox V860III-S V1.1：C.Fn LIGHT 开关（RAM 0x20001060==2 -> KEY）
     "v860iiis": dict(
-        image=os.path.join(ROOT, "devices", "v860iiis", "firmware", "V860IIIS_V1.1.bin"),
+        image=os.path.join(ROOT, "devices", "v860iiis", "firmware", "V860IIIS_app.bin"),
         base=0x08003000, entry=0x080115B8, div=0x080030F0,
         write_reg=0x08013926, strobe=0x080139E8, delay=0x08013698,
         sp=0x20001400, ram=(0x20000000, 0x4000), arch="m0",
@@ -72,7 +72,7 @@ DEVICES = {
     ),
     # Godox V860III-C V1.3：C.Fn LIGHT 开关（RAM 0x20001092==2 -> KEY）
     "v860iiic": dict(
-        image=os.path.join(ROOT, "devices", "v860iiic", "firmware", "V860IIIC_V1.3.bin"),
+        image=os.path.join(ROOT, "devices", "v860iiic", "firmware", "V860IIIC_app.bin"),
         base=0x08003000, entry=0x080122E8, div=0x080030F0,
         write_reg=0x080157EE, strobe=0x080158B0, delay=0x08015560,
         sp=0x20001400, ram=(0x20000000, 0x4000), arch="m0",

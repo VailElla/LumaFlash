@@ -2,7 +2,7 @@
 """Godox XProII-O V1.48 —— 独立 C.Fn KEY（OFF/ON/AR 抗重放）+ V9.1.2 + 1/1024..1.1/1 补丁模块。
 
 基于共用引擎 ``keypatch/families/trigger_cm0_m4.py``（profile='cm0_cfn'）：
-* 原版文件：``devices/xpro2o/firmware/XProIIO_V1.48.bin``（75,040 B，sha256 ``ca420d386c0e5297…``，基址 ``0x08003000``）。
+* 原版文件：``devices/xpro2o/firmware/XProIIO_app.bin``（75,040 B，sha256 ``ca420d386c0e5297…``，基址 ``0x08003000``）。
 * 独立 KEY 开关：C.Fn 第 2 页末尾新增 KEY 项（OFF / ON / AR 抗重放），原版 LIGHT 100% 保留。
 * 全功率解锁：1/1024(0x64) .. 1/512(0x5A) .. 1/1(0x00) .. 1.1/1(0xFE)（单组与 ALL 均绝不跳过 1/1）。
 """
@@ -23,7 +23,7 @@ SPEC = _fam.TriggerSpec(
     name='Godox XProII-O',
     model='XProII-O',
     firmware_version='V9.1.2',
-    image='devices/xpro2o/firmware/XProIIO_V1.48.bin',
+    image='devices/xpro2o/firmware/XProIIO_app.bin',
     base=0x08003000,
     sha256='ca420d386c0e52972f2da0e858f5fbefa12b7adb673a0601c27acfe124efde7a',
     image_size=75040,

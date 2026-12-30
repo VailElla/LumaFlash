@@ -172,10 +172,10 @@
         return loadSource(() => api(endpoint + "download",request));
       };
       prompt.append(note((spec.base_kind === "baseline" ? "所需外部基线" : "所需设备底包") + " · " +
-        spec.base_name + " · " + spec.base_size + " 字节","warn"),el("code","",spec.base_sha256),
+        spec.base_size + " 字节，选择后将在本机核对文件内容。","warn"),
         button("选择匹配的文件",() => pick(".bin,.fri,.dfu",upload),"","folder"));
     }
-    group.append(hint(station.catalog.version + (station.catalog.offline ? " · 离线缓存" : " · 在线清单")),
+    group.append(hint(Luma.displayVersion(station.catalog.version) + (station.catalog.offline ? " · 离线缓存" : " · 在线清单")),
       query,targets,fingerprint,download,prompt);
     refresh();
     return group;
@@ -325,7 +325,7 @@
     const body = M.directRequest(model, identity, {...station,key:key(),secret:workshop.secret()},
       workshop.settings(model.id),autoUsb());
     return {path:"direct-flash", body, name:workshop.labelFor(model), protocol:model.identity?.generation,
-      digest:model.original_sha256, model};
+      model};
   }
 
   const monitor = new M.JobMonitor(async id => (await api(endpoint + "status/" + encodeURIComponent(id))).job,
@@ -364,8 +364,9 @@
       note("请先备份原版固件。写入时保持供电，不要拔线。","warn"),
       el("div","compact-line",hint("实际设备"),el("b","",device.g3_device_id || device.description),
         hint([device.protocol,device.vid,device.pid].join(" · "))),
-      el("div","compact-line",hint(payload.model ? "目标与底包 SHA-256" : "文件与 SHA-256"),
-        el("b","",payload.name),el("code","",payload.digest))
+      el("div","compact-line",hint(payload.model ? "目标与硬件版本" : "文件与 SHA-256"),
+        el("b","",payload.name),el("code","",payload.model ?
+          [payload.model.id,payload.model.identity?.input_version,payload.protocol].filter(Boolean).join(" · ") : payload.digest))
     ];
     if (payload.model?.danger_warning) lines.push(note(payload.model.danger_warning,"alert"));
     if (payload.model && payload.body.mode !== "stock") {

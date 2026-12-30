@@ -46,7 +46,7 @@ DEVICE = {
     "kind": "flash",
     "model": 'V480 O',
     "firmware_version": 'V9.1.2',
-    "image": "devices/v480o/firmware/V480O_V1.03.bin",
+    "image": "devices/v480o/firmware/V480O_app.bin",
     "base": BASE,
     "sha256": '8363b98b347953716bbdaf331ec6873111012082139eee78f443708222ce358d',
     "out_name": "V480O_V1.03_key{key:04X}.bin",

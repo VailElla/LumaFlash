@@ -16,10 +16,10 @@
     working = ["checking", "downloading", "verifying"].includes(data.state);
     ready = data.state === "ready";
     const size = (data.size / 1048576).toFixed(2) + " MB";
-    text("libraryToggle", ready ? "固件更新已就绪" : "离线固件库 · " + data.current);
-    text("libraryTitle", data.images + " 份完整固件 · " + data.current + (ready ? " → " + data.version : ""));
+    text("libraryToggle", ready ? "固件更新已就绪" : "离线固件库 · " + Luma.displayVersion(data.current));
+    text("libraryTitle", data.images + " 份完整固件 · " + Luma.displayVersion(data.current) + (ready ? " → " + Luma.displayVersion(data.version) : ""));
     text("fullTitle", "使用离线固件");
-    text("autoTip", "固件库 " + data.current + " · 无需联网或提供底包。自定义配对值只在本机处理。");
+    text("autoTip", "固件库 " + Luma.displayVersion(data.current) + " · 无需联网或提供底包。自定义配对值只在本机处理。");
     text("libraryMessage", ({
       checking: "正在检查新版固件库…",
       downloading: "正在下载增量包 · " + size,

@@ -163,8 +163,15 @@ class Editing(unittest.TestCase):
             put(dim + 1, cct)
             tap(3)
             self.assertEqual(get(tools + 2), 1)
+            if it and slot == 0:
+                # The native page can clamp the dormant neighbour at its
+                # next update. Confirm with that cached value still set.
+                put(mode + 1, 2)
+                put(power + 1, 254)
             tap(3)
             self.assertEqual(get(tools + 3), 1, (did, slot, 'save'))
+            if it and slot == 0:
+                put(power + 1, 20)
             put(power, 10)
             put(dim, 50)
             put(dim + 1, 42)
@@ -174,6 +181,9 @@ class Editing(unittest.TestCase):
             self.assertEqual((get(dim), get(dim + 1)), (50, 42))
             tap(3)
             self.assertEqual(get(power), 40 + slot)
+            if it and slot == 0:
+                self.assertEqual((get(mode + 1), get(power + 1)),
+                                 (2, 100 if get(hw.max_level) == 101 else 70))
             self.assertEqual((get(dim), get(dim + 1)), (pct, cct))
             tap(2)
             tap(3)

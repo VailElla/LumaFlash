@@ -23,6 +23,8 @@ _KEYPATCH_DIR = os.path.dirname(_HERE)
 if _KEYPATCH_DIR not in sys.path:
     sys.path.insert(0, _KEYPATCH_DIR)
 
+from identity_review import reviewed_layout, neutral_output  # noqa: E402
+
 import antireplay
 import common
 from families import it32_panel, it32r_radio, lighting
@@ -45,7 +47,7 @@ DEVICE = {
     "model": "iT32R",
     "firmware_version": "V9.1.2",
     "contributor": "T.hiery",
-    "image": "devices/it32r/firmware/iT32R_V1.02.bin",
+    "image": "devices/it32r/firmware/iT32R_app.bin",
     "base": BASE,
     "sha256": "f5588eb1e835592c3bb5a7fbd596b5dacbb1b2859b55942c1d4aca3a2cdc0213",
     "out_name": "iT32R_V1.02_key{key:04X}.bin",
@@ -132,6 +134,7 @@ SPEC = IT30ProSpec(
 )
 
 
+@neutral_output(DEVICE)
 def apply(data: bytes, key: int, options: dict | None = None) -> tuple[bytes, list[dict]]:
     """在 T.hiery 开发的 iT32R V1.02 Test5 基线上叠加私有密钥与 7 份 X5 子固件同步字。"""
     patched, log = apply_spec(SPEC, DEVICE, data, key, options=options)
@@ -142,6 +145,7 @@ def apply(data: bytes, key: int, options: dict | None = None) -> tuple[bytes, li
     return patched, log + controls + radio
 
 
+@reviewed_layout(DEVICE, apply)
 def verify(patched: bytes, key: int, options: dict | None = None) -> list[tuple[bool, str]]:
     """静态校验 + Unicorn Cortex-M4/M0 全路径验证（含 7 份 X5 子固件）。"""
     try:

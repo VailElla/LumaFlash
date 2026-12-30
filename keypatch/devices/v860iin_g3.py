@@ -3,7 +3,7 @@
 
 硬件与固件信息
 --------------
-* 原版文件：``devices/v860iin_g3/firmware/V860N2_V2.0.bin``（80,736 B，STM32F0 Cortex-M0，
+* 原版文件：``devices/v860iin_g3/firmware/V860N2_app.bin``（80,736 B，STM32F0 Cortex-M0，
   基址 ``0x08003000``，sha256 ``a77016486670a3c4...``）。
 * 输出在原应用末尾追加独立菜单和收发控制，未进入参数页。适用于 G3 V2.0。
 
@@ -28,6 +28,7 @@
 """
 from __future__ import annotations
 
+import display_version as dv
 import os
 import struct
 import sys
@@ -46,7 +47,7 @@ DEVICE = {
     "kind": "flash",
     "model": "V860II-N (G3)",
     "firmware_version": "V9.1.2",
-    "image": "devices/v860iin_g3/firmware/V860N2_V2.0.bin",
+    "image": "devices/v860iin_g3/firmware/V860N2_app.bin",
     "base": 0x08003000,
     "out_size": 80736 + g3_panel.SIZE,
     "sha256": "a77016486670a3c49361c131dae2826c17406404445de2f3e0d009da9ea6ede7",
@@ -158,20 +159,20 @@ def _build_ver_patch(limits: bytes) -> bytes:
     a = cm0_flash.Asm(_VER)
     a.emit(cm0_flash.t_push(0x30))  # 保存 r4/r5，保持调用栈对齐
     a.adr_pc(4, "version")
-    a.emit(cm0_flash.t_movs_imm(5, 6))
+    a.emit(cm0_flash.t_movs_imm(5, 7 * len(dv.TEXT)))
     a.label("loop")
-    a.emit(cm0_flash.t_ldrb_imm(1, 4))
-    a.emit(cm0_flash.t_ldrb_imm(2, 4, 1))
+    a.emit(cm0_flash.t_mov(1, 5))
+    a.emit(cm0_flash.t_ldrb_imm(2, 4))
     a.emit(cm0_flash.t_movs_imm(0, 11))
     a.bl(_DRAW_CHAR_FN)
-    a.emit(cm0_flash.t_adds_imm8(4, 2))
-    a.emit(cm0_flash.t_subs_imm8(5, 1))
+    a.emit(cm0_flash.t_adds_imm8(4, 1))
+    a.emit(cm0_flash.t_subs_imm8(5, 7))
     a.branch("bne", "loop")
     a.emit(cm0_flash.t_pop(0x30))
     a.branch("b", _VER + len(_ORIG_VER_60))
     a.align4()
     a.label("version")
-    a.emit(bytes.fromhex("261f 1e09 1740 1401 0d40 0a02"))  # V9.1.2
+    a.emit(dv.glyphs())
     if a.here() > _PRIVATE_MAX:
         raise ValueError("C.Fn 顶栏超出预留空间")
     a.emit(bytes(_PRIVATE_MAX - a.here()))

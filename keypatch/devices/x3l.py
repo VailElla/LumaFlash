@@ -19,6 +19,8 @@ _KEYPATCH_DIR = os.path.dirname(_HERE)
 if _KEYPATCH_DIR not in sys.path:
     sys.path.insert(0, _KEYPATCH_DIR)
 
+from identity_review import reviewed_layout, neutral_output  # noqa: E402
+
 from families import x3_family, x3_shutter  # noqa: E402
 
 RAM_DIST = x3_family.RAM_DIST
@@ -32,7 +34,7 @@ SPEC = x3_family.X3Spec(
     name="Godox X3-L (X3 L trigger)",
     model="X3-L",
     firmware_version="V9.1.2",
-    image="devices/x3l/firmware/X3_L_v1.12_app.bin",
+    image="devices/x3l/firmware/X3_L_app.bin",
     sha256="c8b248f5ff5495c8c522908ebcea4d57fef8ac473e2b9989fdf41bde86ddfc2a",
     out_name="X3_L_v1.12_app_key{key:04X}.bin",
     container_name="X3L_v1.12_app_key{key:04X}_container.bin",
@@ -210,9 +212,11 @@ SPEC = x3_family.X3Spec(
 DEVICE = x3_family.make_device_dict(SPEC)
 
 
+@neutral_output(DEVICE)
 def apply(data: bytes, key: int, options: dict | None = None) -> tuple[bytes, list[dict]]:
     return x3_shutter.apply(SPEC, data, key, options=options)
 
 
+@reviewed_layout(DEVICE, apply)
 def verify(patched: bytes, key: int, options: dict | None = None) -> list[tuple[bool, str]]:
     return x3_shutter.verify(SPEC, patched, key, options=options)

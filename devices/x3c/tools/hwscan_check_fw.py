@@ -47,6 +47,6 @@ if __name__ == '__main__':
     _repo = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)),
                                          '..', '..', '..'))
     check(os.path.join(_repo, 'devices', 'ad200pro', 'firmware',
-                       'AD200pro_V1.60.bin'), label='AD200pro')
+                       'AD200pro_app.bin'), label='AD200pro')
     check(os.path.join(_repo, 'devices', 'ad100pro', 'firmware',
-                       'AD100pro_V1.2.bin'), label='AD100pro')
+                       'AD100pro_app.bin'), label='AD100pro')

@@ -498,7 +498,7 @@ class TestFirmwareProbeAndSafety(unittest.TestCase):
         for filename, expected in (
             ("V100S_V1.06.bin", "V100S"),
             ("V860IIIS_V1.1_keyD789.bin", "V860IIIS"),
-            ("X3pro_S_v1.11_app.bin", "X3pro_S"),
+            ("X3pro_S_app.bin", "X3pro_S"),
             ("X2T-S_Z01_V1.4_keyD789.bin", "X2T-S_Z01"),
         ):
             with self.subTest(filename=filename):
@@ -1433,9 +1433,9 @@ class TestAutoMatchAndUnifiedConfig(unittest.TestCase):
         from flasher.auto_match import match_connected_device
 
         catalog = [
-            {"id": "it30proc", "model": "iT30 Pro C", "name": "Godox iT30 Pro C", "firmware": {"path": "devices/it30proc/firmware/iT30ProC_V1.02.bin"}},
-            {"id": "x3pro", "model": "X3 Pro C", "name": "Godox X3 Pro C", "firmware": {"path": "devices/x3pro/firmware/X3pro_C_v1.11_app.bin"}},
-            {"id": "ad100", "model": "AD100 Pro", "name": "Godox AD100 Pro", "firmware": {"path": "devices/ad100pro/firmware/AD100pro_V1.2.bin"}},
+            {"id": "it30proc", "model": "iT30 Pro C", "name": "Godox iT30 Pro C", "firmware": {"path": "devices/it30proc/firmware/iT30ProC_app.bin"}},
+            {"id": "x3pro", "model": "X3 Pro C", "name": "Godox X3 Pro C", "firmware": {"path": "devices/x3pro/firmware/X3pro_C_sample.bin"}},
+            {"id": "ad100", "model": "AD100 Pro", "name": "Godox AD100 Pro", "firmware": {"path": "devices/ad100pro/firmware/AD100pro_app.bin"}},
             {"id": "ad200_v1", "model": "AD200", "name": "Godox AD200", "firmware": {"path": "devices/ad200/firmware/AD200_V2.5.dfu"}},
         ]
 
@@ -1502,10 +1502,10 @@ class TestAntiBrickSafetyInterlocks(unittest.TestCase):
         must_reject = [
             ("XR", "XRS_V1.04.bin"),
             ("XRS", "XR_V1.04.bin"),
-            ("X3Pro", "X3pro_S_v1.11_app.bin"),
-            ("X3Pro", "X3pro_C_v1.22_app.bin"),
+            ("X3Pro", "X3pro_S_app.bin"),
+            ("X3Pro", "X3pro_C_app.bin"),
             ("X3", "X3_S_v1.25_app.bin"),
-            ("X3", "X3pro_S_v1.11_app.bin"),
+            ("X3", "X3pro_S_app.bin"),
             ("AD200", "AD200ProII_V1.05.bin"),
             ("AD200", "AD200pro_V1.60.bin"),
             ("V1", "V100C_V1.11.bin"),
@@ -1532,7 +1532,7 @@ class TestAntiBrickSafetyInterlocks(unittest.TestCase):
             ("V480S", "V480S_V1.03.bin"),
             ("iT32", "iT32_V1.18.bin"),
             ("iT32", "iT32_V1.18_王者荣耀.bin"),
-            ("X3ProS", "X3pro_S_v1.11_app.bin"),
+            ("X3ProS", "X3pro_S_app.bin"),
             ("X2TC_Z02", "X2TC_Z02_V1.01.bin"),
             ("X2TC", "X2TC_Z02_V1.01.bin"),
             ("XR", "XR_V1.04.bin"),
@@ -1549,12 +1549,12 @@ class TestAntiBrickSafetyInterlocks(unittest.TestCase):
         from flasher.auto_match import match_connected_device
 
         catalog = [
-            {"id": "x3pro", "model": "X3 Pro-C", "name": "Godox X3 Pro-C", "container_builtin": False, "firmware": {"path": "devices/x3pro/firmware/X3pro_C_v1.22_app.bin"}},
-            {"id": "x3pros", "model": "X3 Pro S", "name": "Godox X3 Pro S", "container_builtin": False, "firmware": {"path": "devices/x3pros/firmware/X3pro_S_v1.11_app.bin"}},
-            {"id": "it32", "model": "iT32", "name": "Godox iT32", "container_builtin": True, "firmware": {"path": "devices/it32/firmware/iT32_V1.18.bin"}},
+            {"id": "x3pro", "model": "X3 Pro-C", "name": "Godox X3 Pro-C", "container_builtin": False, "firmware": {"path": "devices/x3pro/firmware/X3pro_C_app.bin"}},
+            {"id": "x3pros", "model": "X3 Pro S", "name": "Godox X3 Pro S", "container_builtin": False, "firmware": {"path": "devices/x3pros/firmware/X3pro_S_app.bin"}},
+            {"id": "it32", "model": "iT32", "name": "Godox iT32", "container_builtin": True, "firmware": {"path": "devices/it32/firmware/iT32_app.bin"}},
             {"id": "it32_wz", "model": "iT32 王者荣耀版", "name": "Godox iT32 王者荣耀版", "container_builtin": True, "firmware": {"path": "devices/it32/firmware/iT32_V1.18_WZ.bin"}},
-            {"id": "v480s", "model": "V480 S", "name": "Godox V480 S", "container_builtin": True, "firmware": {"path": "devices/v480s/firmware/V480S_V1.03.bin"}},
-            {"id": "it30pros", "model": "iT30Pro S", "name": "Godox iT30Pro S", "container_builtin": True, "firmware": {"path": "devices/it30pros/firmware/iT30ProS_V1.07.bin"}},
+            {"id": "v480s", "model": "V480 S", "name": "Godox V480 S", "container_builtin": True, "firmware": {"path": "devices/v480s/firmware/V480S_app.bin"}},
+            {"id": "it30pros", "model": "iT30Pro S", "name": "Godox iT30Pro S", "container_builtin": True, "firmware": {"path": "devices/it30pros/firmware/iT30ProS_app.bin"}},
         ]
 
         # 1) 未知新型号 V2.0 设备插入，尽管队列里只有 1 台 x3pro，也绝不允许跌落成 queue_exact！
@@ -1611,7 +1611,7 @@ class TestAntiBrickSafetyInterlocks(unittest.TestCase):
                 "model": "V860III-S",
                 "name": "Godox V860III-S",
                 "container_builtin": False,
-                "firmware": {"path": "devices/v860iiis/firmware/V860IIIS_V1.1.bin"},
+                "firmware": {"path": "devices/v860iiis/firmware/V860IIIS_app.bin"},
             },
         ]
         for legacy_prod in ("st", "STM32 Custom HID", "USB 输入设备", "HID"):
@@ -1679,7 +1679,7 @@ class TestAntiBrickSafetyInterlocks(unittest.TestCase):
 
         raw_payload = b"\x00\x00\x02\x20\x01\x01\x00\x08" + b"\xAB" * 2040
         v2_container = pack_g3_v2_container(raw_payload, "iT30ProC_V1.02.bin")
-        fw_raw = inspect_firmware(raw_payload, filename="X3pro_S_v1.11_app.bin")
+        fw_raw = inspect_firmware(raw_payload, filename="X3pro_S_app.bin")
         fw_v2 = inspect_firmware(v2_container, filename="iT30ProC_V1.02.bin")
 
         # 场景 A：上层以为是 G3 Legacy (v2_mode=False)，实际连着 G3 V2.0 (V480S) -> 必须在擦除前中止！

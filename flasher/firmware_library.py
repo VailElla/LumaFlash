@@ -10,7 +10,7 @@ import re
 import sys
 import zipfile
 
-from . import app_release, local_patch, online, pairing
+from . import app_release, local_patch, online, pairing, v100_catalog
 from .firmware_probe import inspect_firmware
 
 ENGINE = 1
@@ -35,7 +35,16 @@ LABELS = {
 }
 
 
+def source_reference(name):
+    """Preserve exact legacy name comparisons without exporting a local filename."""
+    if re.fullmatch(r"ref-[a-f0-9]{64}", name):
+        return name
+    return "ref-" + sha(name.encode("utf-8"))
+
+
 def current_labels(row):
+    if row["id"] not in local_patch.X3_PRO_SOURCES and isinstance(row.get("source"), str):
+        row = dict(row, source=source_reference(row["source"]))
     labels = LABELS.get(row["id"])
     if labels and (row.get("board"), row.get("model")) == (labels[0], labels[2]):
         return dict(row, board=labels[1], model=labels[3])
@@ -133,6 +142,7 @@ class Catalog:
     targets: dict
     images: dict
     raw: bytes
+    single: dict | None = None
 
     @classmethod
     def parse(cls, data, version, digest, base=None):
@@ -187,17 +197,24 @@ class Catalog:
         if (len({r["sha256"] for r in images.values()}) != len(images) or
                 sum(r["size"] for r in images.values()) > MAX_EXPANDED):
             raise ValueError("离线固件库镜像重复或超出大小限制。")
-        return cls(version, digest, targets, images, data)
+        return cls(version, digest, targets, images, data, doc.get(v100_catalog.FIELD))
 
 
 class Library:
     """An immutable catalog with bytes resolved only by the catalog's verified hashes."""
 
     def select(self, target, panel=False, key=pairing.DEFAULT):
+        if target == v100_catalog.image.TARGET:
+            row = self.catalog.single
+            if panel or not row:
+                raise ValueError("当前库没有 V100 单触点。可直接导入已有单触点文件。")
+            return v100_catalog.materialize(row, self.image(row["reference"]), key)
         image = self.catalog.images[target, panel]
         return inspect_image(image, self.image(image["sha256"]), key)
 
     def verify_all(self, *, personalize=False):
+        if self.catalog.single:
+            self.select(v100_catalog.image.TARGET, key="2867" if personalize else pairing.DEFAULT)
         for image in self.catalog.images.values():
             data = self.image(image["sha256"])
             if personalize:
@@ -215,6 +232,10 @@ class Embedded(Library):
         self.catalog = Catalog.parse(member(self.archive, "manifest.json", MAX_CATALOG),
                                      spec["version"], spec["manifest"])
         self.by_digest = {image["sha256"]: image for image in self.catalog.images.values()}
+        if row := self.catalog.single:
+            actual = member(self.archive, row["path"], row["size"])
+            if self.select(row["id"]).raw_bytes != actual:
+                raise ValueError("V100 单触点完整文件与增量重建结果不符。")
 
     def image(self, digest):
         image = self.by_digest[digest]

@@ -1,8 +1,8 @@
 import sys,struct
 from capstone import *
 md=Cs(CS_ARCH_ARM,CS_MODE_THUMB)
-for path in ['devices/ad100pro/firmware/AD100pro_V1.2.bin',
- 'devices/ad200pro/firmware/AD200pro_V1.60.bin']:
+for path in ['devices/ad100pro/firmware/AD100pro_app.bin',
+ 'devices/ad200pro/firmware/AD200pro_app.bin']:
     b=open(path,'rb').read()
     print('==== %s size 0x%x'%(path,len(b)))
     w=[struct.unpack_from('<I',b,4*i)[0] for i in range(20)]

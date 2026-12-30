@@ -2,12 +2,13 @@
 """Godox X1R-S (G3)（Sony）V05 —— 私有密钥（CC2500 16 位硬件同步字）补丁模块。
 
 基于共用引擎 ``keypatch/families/trigger_cm0_m4.py``（profile='cm0_x1r'）：
-* 原版文件：``devices/x1rs/firmware/X1R-S_V05.bin``（23,884 B，sha256 ``fd9a48f69b6df59f…``，基址 ``0x08003000``）。
+* 原版文件：``devices/x1rs/firmware/X1R-S_app.bin``（23,884 B，sha256 ``fd9a48f69b6df59f…``，基址 ``0x08003000``）。
 * 开关机制：按住 CH 键同时开机切换私有密钥开关（全屏段码闪 1 秒 = 已开启 KEY；直接正常显示 = 已关闭回原版）。
 * 兼容性：官方 CH 与 ID 100% 保持原版功能。
 """
 from __future__ import annotations
 
+import display_version as dv
 import os
 import sys
 
@@ -23,7 +24,7 @@ SPEC = _fam.TriggerSpec(
     name='Godox X1R-S (G3)',
     model='X1R-S',
     firmware_version='V9.1.2',
-    image='devices/x1rs/firmware/X1R-S_V05.bin',
+    image='devices/x1rs/firmware/X1R-S_app.bin',
     base=0x08003000,
     sha256='fd9a48f69b6df59f99df97c803e767b6101a57ebb2856394e54d1c677bf913f3',
     image_size=23884,
@@ -54,7 +55,7 @@ SPEC = _fam.TriggerSpec(
     tog_cave=0x08003080,
     tog_cave_orig_hex='00000000e73000080000000000000000e730000800000000e7300008e7300008e7300008e7300008e7300008e7300008e7300008e730000800000000e7300008',
     x1r_ver_entry=0x08005F44,
-    x1r_ver_end=0x08005F56,
+    x1r_ver_end=0x08005F8A,  # stop after the shared second draw7 call
     x1r_draw14_fn=0x08005DFC,
     x1r_draw7_fn=0x08005E84,
     x1r_gr_addr=0x2000011B,
@@ -76,8 +77,8 @@ SPEC = _fam.TriggerSpec(
     x1r_pwr2_mode='sony',
     x1r_sony_flag_addr=0x20000126,
     ver_patches=(
-        (0x08005F4C, '0846', '0920', '版本号显示十位 0 -> 9（U 91）'),
-        (0x08005F54, '0520', '0120', '版本号显示个位 5 -> 1（U 91）'),
+        (0x08005F4C, '0846', bytes((dv.TENS, 0x20)).hex(), f"版本 {dv.SEGMENT} 第 1 位"),
+        (0x08005F54, '0520', bytes((dv.ONES, 0x20)).hex(), f"版本 {dv.SEGMENT} 第 2 位"),
     ),
     rx_ar_cc_init_fn=0x0800819C,
     rx_ar_cc_init_orig=_fam.SourceRegion(432, 'f445f6bb03ddff327fdcfbdf6b99f6ffd79d6b0bcaedddc211db3bc472067468', bytes.fromhex('38b56aa0')),

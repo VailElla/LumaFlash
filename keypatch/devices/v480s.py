@@ -22,6 +22,8 @@ _KEYPATCH_DIR = os.path.dirname(_HERE)
 if _KEYPATCH_DIR not in sys.path:
     sys.path.insert(0, _KEYPATCH_DIR)
 
+from identity_review import reviewed_layout, neutral_output  # noqa: E402
+
 from families import lighting  # noqa: E402
 from families.cm4_v100 import (  # noqa: E402
     BASE,
@@ -68,7 +70,7 @@ DEVICE = {
     "kind": "flash",
     "model": 'V480 S',
     "firmware_version": 'V9.1.2',
-    "image": "devices/v480s/firmware/V480S_V1.03.bin",
+    "image": "devices/v480s/firmware/V480S_app.bin",
     "base": BASE,
     "sha256": '5697f2778c237750ba16f6c5020090ceda26f31c859f133f900abdc52ce727ae',
     "out_name": "V480S_V1.03_key{key:04X}.bin",
@@ -403,6 +405,7 @@ SPEC = FamilySpec(
 )
 
 
+@neutral_output(DEVICE)
 def apply(data: bytes, key: int, options: dict | None = None) -> tuple[bytes, list[dict]]:
     """对原版 V480 S V1.03 固件打私有密钥与 Sony MI 原版协议增强补丁（原位等长）。"""
     norm_opts = common.normalize_options(DEVICE, options)
@@ -425,6 +428,7 @@ def apply(data: bytes, key: int, options: dict | None = None) -> tuple[bytes, li
     return patched, log
 
 
+@reviewed_layout(DEVICE, apply, runtime=verify_v480s_sony_oem)
 def verify(patched: bytes, key: int, options: dict | None = None) -> list[tuple[bool, str]]:
     """静态校验 + Unicorn Cortex-M4 (主控) & Cortex-M0 (热靴) 双核调用级验证。"""
     norm_opts = common.normalize_options(DEVICE, options)

@@ -12,6 +12,19 @@ typedef int (*BusyCheck)(void);
 @property(nonatomic) BusyCheck busy;
 @end
 
+static NSDictionary *catalog;
+static BOOL english;
+
+static NSString *T(NSString *text) {
+    return english ? (catalog[text] ?: text) : text;
+}
+
+const char *systemLanguage(void) {
+    static NSString *language;
+    language = NSLocale.preferredLanguages.firstObject ?: @"";
+    return language.UTF8String;
+}
+
 @implementation StudioWindow
 - (void)present {
     [NSApp unhide:nil];
@@ -20,25 +33,29 @@ typedef int (*BusyCheck)(void);
     [NSApp activateIgnoringOtherApps:YES];
 }
 
-- (void)applicationDidFinishLaunching:(NSNotification *)note {
+- (void)installMenus {
     NSMenu *bar = [NSMenu new];
     NSMenu *app = [[NSMenu alloc] initWithTitle:@"LumaFlash"];
     [bar addItemWithTitle:@"" action:nil keyEquivalent:@""].submenu = app;
-    [app addItemWithTitle:@"隐藏 LumaFlash" action:@selector(hide:) keyEquivalent:@"h"];
-    [app addItemWithTitle:@"退出 LumaFlash" action:@selector(terminate:) keyEquivalent:@"q"];
-    NSMenu *edit = [[NSMenu alloc] initWithTitle:@"编辑"];
-    [bar addItemWithTitle:@"编辑" action:nil keyEquivalent:@""].submenu = edit;
-    [edit addItemWithTitle:@"撤销" action:@selector(undo:) keyEquivalent:@"z"];
-    [edit addItemWithTitle:@"剪切" action:@selector(cut:) keyEquivalent:@"x"];
-    [edit addItemWithTitle:@"拷贝" action:@selector(copy:) keyEquivalent:@"c"];
-    [edit addItemWithTitle:@"粘贴" action:@selector(paste:) keyEquivalent:@"v"];
-    [edit addItemWithTitle:@"全选" action:@selector(selectAll:) keyEquivalent:@"a"];
-    NSMenu *window = [[NSMenu alloc] initWithTitle:@"窗口"];
-    [bar addItemWithTitle:@"窗口" action:nil keyEquivalent:@""].submenu = window;
-    [window addItemWithTitle:@"最小化" action:@selector(performMiniaturize:) keyEquivalent:@"m"];
-    [window addItemWithTitle:@"关闭" action:@selector(performClose:) keyEquivalent:@"w"];
+    [app addItemWithTitle:T(@"隐藏 LumaFlash") action:@selector(hide:) keyEquivalent:@"h"];
+    [app addItemWithTitle:T(@"退出 LumaFlash") action:@selector(terminate:) keyEquivalent:@"q"];
+    NSMenu *edit = [[NSMenu alloc] initWithTitle:T(@"编辑")];
+    [bar addItemWithTitle:T(@"编辑") action:nil keyEquivalent:@""].submenu = edit;
+    [edit addItemWithTitle:T(@"撤销") action:@selector(undo:) keyEquivalent:@"z"];
+    [edit addItemWithTitle:T(@"剪切") action:@selector(cut:) keyEquivalent:@"x"];
+    [edit addItemWithTitle:T(@"拷贝") action:@selector(copy:) keyEquivalent:@"c"];
+    [edit addItemWithTitle:T(@"粘贴") action:@selector(paste:) keyEquivalent:@"v"];
+    [edit addItemWithTitle:T(@"全选") action:@selector(selectAll:) keyEquivalent:@"a"];
+    NSMenu *window = [[NSMenu alloc] initWithTitle:T(@"窗口")];
+    [bar addItemWithTitle:T(@"窗口") action:nil keyEquivalent:@""].submenu = window;
+    [window addItemWithTitle:T(@"最小化") action:@selector(performMiniaturize:) keyEquivalent:@"m"];
+    [window addItemWithTitle:T(@"关闭") action:@selector(performClose:) keyEquivalent:@"w"];
     NSApp.mainMenu = bar;
 
+}
+
+- (void)applicationDidFinishLaunching:(NSNotification *)note {
+    [self installMenus];
     NSRect screen = NSScreen.mainScreen.visibleFrame;
     NSRect rect = NSMakeRect(0, 0, MIN(1280, screen.size.width - 36), MIN(860, screen.size.height - 64));
     self.window = [[NSWindow alloc] initWithContentRect:rect styleMask:
@@ -67,7 +84,8 @@ typedef int (*BusyCheck)(void);
     if (!self.busy()) return YES;
     [self present];
     NSAlert *alert = [NSAlert new];
-    alert.messageText = @"任务还在进行，请等待完成后再退出。";
+    alert.messageText = T(@"任务还在进行，请等待完成后再退出。");
+    [alert addButtonWithTitle:T(@"确认")];
     [alert runModal];
     return NO;
 }
@@ -81,6 +99,7 @@ typedef int (*BusyCheck)(void);
 - (void)webView:(WKWebView *)view runOpenPanelWithParameters:(WKOpenPanelParameters *)params
     initiatedByFrame:(WKFrameInfo *)frame completionHandler:(void (^)(NSArray<NSURL *> *))done {
     NSOpenPanel *panel = [NSOpenPanel openPanel];
+    panel.prompt = T(@"打开");
     panel.allowsMultipleSelection = params.allowsMultipleSelection;
     [panel beginSheetModalForWindow:self.window completionHandler:^(NSModalResponse code) {
         done(code == NSModalResponseOK ? panel.URLs : nil);
@@ -103,6 +122,7 @@ typedef int (*BusyCheck)(void);
 - (void)download:(WKDownload *)download decideDestinationUsingResponse:(NSURLResponse *)response
     suggestedFilename:(NSString *)filename completionHandler:(void (^)(NSURL *))done {
     NSSavePanel *panel = [NSSavePanel savePanel];
+    panel.prompt = T(@"保存");
     panel.nameFieldStringValue = filename.lastPathComponent;
     [panel beginSheetModalForWindow:self.window completionHandler:^(NSModalResponse code) {
         done(code == NSModalResponseOK ? panel.URL : nil);
@@ -115,23 +135,33 @@ typedef int (*BusyCheck)(void);
 
 - (void)retry:(NSString *)reason {
     NSAlert *alert = [NSAlert new];
-    alert.messageText = @"LumaFlash 页面暂时不可用";
+    alert.messageText = T(@"LumaFlash 页面暂时不可用");
     alert.informativeText = reason;
-    [alert addButtonWithTitle:@"重新载入"];
-    [alert addButtonWithTitle:@"取消"];
+    [alert addButtonWithTitle:T(@"重新载入")];
+    [alert addButtonWithTitle:T(@"取消")];
     if ([alert runModal] == NSAlertFirstButtonReturn)
         [self.view loadRequest:[NSURLRequest requestWithURL:self.home]];
 }
 - (void)webViewWebContentProcessDidTerminate:(WKWebView *)view {
-    [self retry:@"页面进程已退出。重新载入会返回首页。"];
+    [self retry:T(@"页面进程已退出。重新载入会返回首页。")];
 }
 - (void)webView:(WKWebView *)view didFailProvisionalNavigation:(WKNavigation *)nav withError:(NSError *)error {
     if (error.code != NSURLErrorCancelled) [self retry:error.localizedDescription];
 }
 @end
 
-void runStudio(const char *url, BusyCheck busy) {
+void changeLanguage(int useEnglish) {
+    dispatch_async(dispatch_get_main_queue(), ^{
+        english = useEnglish;
+        [(StudioWindow *)NSApp.delegate installMenus];
+    });
+}
+
+void runStudio(const char *url, BusyCheck busy, const char *messages, int useEnglish) {
     @autoreleasepool {
+        NSData *data = [NSData dataWithContentsOfFile:[NSString stringWithUTF8String:messages]];
+        if (data) catalog = [NSJSONSerialization JSONObjectWithData:data options:0 error:nil];
+        english = useEnglish;
         NSApplication *app = NSApplication.sharedApplication;
         [app setActivationPolicy:NSApplicationActivationPolicyRegular];
         __attribute__((objc_precise_lifetime)) StudioWindow *controller = [StudioWindow new];

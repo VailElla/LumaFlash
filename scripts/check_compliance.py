@@ -7,6 +7,7 @@ import argparse
 import ast
 import base64
 import binascii
+import json
 import os
 import re
 import subprocess
@@ -78,6 +79,7 @@ LOCAL_FILES = {
     ".env",
     "local.properties",
     "credentials.json",
+    "official_sources.json",
     ".netrc",
 }
 LOCAL_DIRS = {
@@ -90,6 +92,7 @@ LOCAL_DIRS = {
     "baselines",
     "inputs",
     "firmware-archive",
+    "input-registry",
     "__pycache__",
     "node_modules",
 }
@@ -194,13 +197,40 @@ def check_python(data: bytes, terms: tuple[str, ...]) -> None:
                     check_bytes(decoded, terms)
 
 
-def check_blob(name: str, data: bytes, terms: tuple[str, ...]) -> None:
+def check_registry(name, data):
+    """Input transports and enrollment files are never application resources."""
+    path = PurePosixPath(name.lower())
+    if path.name == "official_sources.json" or "input-registry" in path.parts:
+        raise ValueError("local input registry")
+    # Renaming a registry to an unrelated extension must not bypass inspection.
+    if path.suffix != ".json" and not data[:256].lstrip().startswith((b"{", b"[")):
+        return
+
+    def inspect(row):
+        if ({"expected_filename", "urls"} <= row.keys()
+                or {"path", "sha256"} <= row.keys() and "/firmware/" in str(row["path"])
+                or {"shared", "baselines", "pages"} <= row.keys()
+                or any(key.lower().endswith((".bin", ".dfu", ".fri"))
+                       and isinstance(value, str) and value.lower().endswith((".bin", ".dfu", ".fri"))
+                       for key, value in row.items())):
+            raise ValueError("local input mapping")
+        return row
+    try:
+        json.loads(data, object_hook=inspect)
+    except (UnicodeError, json.JSONDecodeError):
+        if path.suffix == ".json":
+            raise
+
+
+def check_blob(name: str, data: bytes, terms: tuple[str, ...], *, historical_registry=False) -> None:
     if (
         len(data) > MAX_BYTES
         or b"\0" in data
         or data.startswith((b"MZ", b"PK\x03\x04", b"%PDF", b"\x7fELF"))
     ):
         raise ValueError("binary, archive or oversized file")
+    if not historical_registry:
+        check_registry(name, data)
     source = data.decode("utf-8-sig")
     if source.startswith("version https://git-lfs.github.com/spec/"):
         raise ValueError("external asset pointer")
@@ -231,6 +261,12 @@ def entries(commit: str | None):
         yield name.decode(), oid
 
 
+# The public main branch already contained three versions of this one file.
+# Apply its original text audit only inside that immutable ancestry. A new
+# commit reintroducing the exact same blob must still fail the current policy.
+PUBLIC_BASE = "56c0018e1f9184430cb3438f5f008a38ddb9341d"
+
+
 def audit(ref: str | None, terms: tuple[str, ...], history: bool, labels=()) -> None:
     if history and not ref:
         raise ValueError("Specify --ref for a history check")
@@ -243,6 +279,9 @@ def audit(ref: str | None, terms: tuple[str, ...], history: bool, labels=()) -> 
         revisions = git("rev-list", oid).decode().splitlines() if history else [oid]
     else:
         revisions = [None]
+    legacy = set()
+    if history and PUBLIC_BASE in revisions:
+        legacy = set(git("rev-list", PUBLIC_BASE).decode().splitlines()) - {oid}
     seen = set()
     count = 0
     with subprocess.Popen(
@@ -260,8 +299,10 @@ def audit(ref: str | None, terms: tuple[str, ...], history: bool, labels=()) -> 
                 for name, blob in files:
                     check_text(name, terms)
                     try:
-                        safe_path(name)
-                        key = (blob, name.endswith(".py"))
+                        historical = revision in legacy and name == "studio/official_sources.json"
+                        if not historical:
+                            safe_path(name)
+                        key = (blob, name.endswith(".py"), name.lower().endswith(".json"), historical)
                         if key in seen:
                             continue
                         seen.add(key)
@@ -277,7 +318,7 @@ def audit(ref: str | None, terms: tuple[str, ...], history: bool, labels=()) -> 
                         data = cat.stdout.read(int(header[2]))
                         if len(data) != int(header[2]) or cat.stdout.read(1) != b"\n":
                             raise ValueError("truncated Git object")
-                        check_blob(name, data, terms)
+                        check_blob(name, data, terms, historical_registry=historical)
                     except (ValueError, SyntaxError) as exc:
                         raise ValueError(f"{revision or 'INDEX'}: {name}: {exc}") from exc
                 count += len(files)

@@ -38,7 +38,8 @@ internal class OnlineFirmware private constructor(
                      val panel: PanelVariant? = null, val linked: Entry? = null,
                      val pairingPlan: JSONObject? = null, val family: String = "", val board: String = "",
                      val container: Boolean? = null, val inputDigest: String = "",
-                     val archiveMember: String? = null, val sourcePairing: String = Pairing.PUBLIC) {
+                     val archiveMember: String? = null, val sourcePairing: String = Pairing.PUBLIC,
+                     val single: V100Edition? = null, val reference: Entry? = null) {
         override fun toString() = "${target.label()} · ${target.id}\n$filename"
 
         fun compatibleWith(device: GodoxUsbDeviceInfo): Boolean {
@@ -94,6 +95,7 @@ internal class OnlineFirmware private constructor(
         val change = readCatalog(release.asset(PATCH_RELEASE_MANIFEST)) { doc ->
             require(doc.opt("version") == version && doc.opt("distribution") == PATCH_DISTRIBUTION &&
                 doc.opt("pairing") == "D789" && doc.opt("commit") == original.opt("commit") &&
+                doc.optJSONObject(V100Edition.FIELD)?.toString() == original.optJSONObject(V100Edition.FIELD)?.toString() &&
                 manifestHardware(original, "linked") == manifestHardware(doc, "lumasync"))
         }
         return change.copy(offline = change.offline || catalog.offline)
@@ -137,7 +139,7 @@ internal class OnlineFirmware private constructor(
             && version.matches(Regex("[A-Za-z0-9][A-Za-z0-9_.-]{0,55}"))
             && ".." !in version && !version.endsWith('.')) { "发布清单格式错误" }
         val ids = mutableSetOf<String>()
-        return List(rows.length()) { i ->
+        val entries = List(rows.length()) { i ->
             val row = rows.getJSONObject(i)
             val name = row.getString("filename")
             val digest = row.getString("sha256")
@@ -189,16 +191,34 @@ internal class OnlineFirmware private constructor(
                 row.optString("family"), row.optString("board"), row.opt("container") as? Boolean, inputDigest,
                 sourcePairing = profile, archiveMember = fullArchive?.let { archiveEntry(row) })
         }
+        val single = V100Edition.parse(root) ?: return entries
+        val ref = entries.single { it.target.id == V100Edition.REFERENCE }
+        val member = if (patches) null else single.path
+        return entries + Entry(single.target, single.patch.resultName, single.patch.resultSize,
+            single.patch.resultDigest, ref.url, true, patch = ref.patch, pairingPlan = single.plan,
+            family = "V100", container = false, archiveMember = member, single = single, reference = ref)
     }
 
     fun complete(request: LocalInputRequired, base: ByteArray): FirmwareProbe.FirmwareInfo {
         val (bytes, info) = request.assemble(base)
-        save(File(cache, request.spec.resultDigest + ".fw"), bytes)
+        save(File(cache, info.sha256 + ".fw"), bytes)
         return info
     }
 
     fun load(entry: Entry, base: ByteArray? = null, panel: Boolean = false,
              pairingKey: String = Pairing.PUBLIC): FirmwareProbe.FirmwareInfo {
+        if (entry.single != null) {
+            require(!panel)
+            if (entry.patch != null) {
+                require(pairingKey == Pairing.PUBLIC)
+                val reference = try {
+                    loadSelected(requireNotNull(entry.reference), base, null)
+                } catch (request: LocalInputRequired) {
+                    throw LocalInputRequired(request.spec, entry.target, request.changes, single = entry.single)
+                }
+                return entry.single.apply(reference.rawBytes, pairingKey)
+            }
+        }
         if (!panel || entry.linked != null) {
             val selected = if (panel) requireNotNull(entry.linked) else entry
             require(selected.pairingPlan == null || selected.pairingPlan.opt("source") == selected.digest) {
@@ -244,6 +264,7 @@ internal class OnlineFirmware private constructor(
         val bytes = cached ?: if (entry.bundled) extract(entry) else receive(entry.url, entry.size)
         require(bytes.size == entry.size && FirmwareProbe.sha256Hex(bytes) == entry.digest) { "固件长度或 SHA-256 不符" }
         val fw = FirmwareProbe.inspect(bytes, entry.filename)
+        if (entry.single != null) require(fw.v100Single)
         require(fw.valid && fw.protocol == entry.target.generation &&
             (entry.container == null || entry.container == fw.g3IsV2Container)) {
             "固件格式或协议错误：${fw.errors.joinToString()}"

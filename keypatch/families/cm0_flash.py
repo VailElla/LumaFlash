@@ -23,6 +23,7 @@ P2400、TT350P 等）：
 """
 from __future__ import annotations
 
+import display_version as dv
 import hashlib
 import os
 import struct
@@ -306,6 +307,37 @@ _COND_CODES = {
     "bmi": 0x4, "bpl": 0x5, "bhi": 0x8, "bls": 0x9, "bge": 0xA, "blt": 0xB,
     "bgt": 0xC, "ble": 0xD,
 }
+
+
+def version_header(site: int, draw: int, minor: int):
+    """Reproduce the original six calls as the preimage, then use a loop.
+
+    AD400/1200 240px panels share the same native digit and point renderer.
+    Save both scratch registers around the loop. No C string or RAM copy.
+    """
+    old = bytearray()
+    for x, glyph in zip((160, 170, 178, 190, 198, 202), (31, 40, 53, 1, 63, minor)):
+        args = t_movs_imm(1, x), t_movs_imm(2, glyph)
+        old += b"".join(args if not old else reversed(args)) + t_movs_imm(0, 0)
+        old += t_bl(site + len(old), draw)
+    a = Asm(site)
+    a.emit(t_push(0x30))
+    a.adr_pc(4, "table")
+    a.emit(t_movs_imm(5, len(dv.TEXT)))
+    a.label("next")
+    a.emit(t_ldrb_imm(1, 4) + t_ldrb_imm(2, 4, 1) + t_movs_imm(0, 0))
+    a.bl(draw)
+    a.emit(t_adds_imm8(4, 2) + t_subs_imm8(5, 1))
+    a.branch("bne", "next")
+    a.emit(t_pop(0x30))
+    a.branch("b", site + len(old))
+    a.align4()
+    a.label("table")
+    a.emit(dv.table(222, 8, 4, 0x3F))
+    code = a.finish().ljust(len(old), b"\0")
+    if len(code) != len(old):
+        raise ValueError("Version header outside C.Fn")
+    return site, bytes(old), code, f"C.Fn {dv.TEXT}"
 
 
 class Asm:

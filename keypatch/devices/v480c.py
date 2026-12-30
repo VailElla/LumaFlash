@@ -46,7 +46,7 @@ DEVICE = {
     "kind": "flash",
     "model": 'V480 C',
     "firmware_version": 'V9.1.2',
-    "image": "devices/v480c/firmware/V480C_V1.03.bin",
+    "image": "devices/v480c/firmware/V480C_app.bin",
     "base": BASE,
     "sha256": 'eb699a6e9b91036d2f28fcf7d45581d9f404d4a2025b274384f5ecb55eb47618',
     "out_name": "V480C_V1.03_key{key:04X}.bin",

@@ -1,6 +1,6 @@
 # AD200 Pro 固件 静态分析进展（Lead）
 
-固件：`firmware/AD200pro_V1.60.bin`，46380 字节，SHA256 `fc0f77f1…78bd0`。
+固件：`firmware/AD200pro_app.bin`，46380 字节，SHA256 `fc0f77f1…78bd0`。
 
 ## 1. 已确认的关键事实
 

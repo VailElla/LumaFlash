@@ -24,6 +24,55 @@ class VersionTests(unittest.TestCase):
     def check(self, current, **kwargs):
         return ci.check_record(self.old, current, archive.json_bytes(current), **kwargs)
 
+    def test_output_names_and_standalone_summaries(self):
+        source = Path("P2400_fixture_V2.7.bin")
+        self.assertEqual(pub.build.output_stem(source, "p2400", "2026.12.30"),
+                         "P2400_V2.7_LumaFlash_p2400_2026.12.30")
+        self.assertTrue(pub.build.output_stem(source, "p2400", "2026.12.30", historical=True)
+                        .startswith(source.stem + "_"))
+        self.assertFalse(set(pub.full.INFO_FIELDS) & {"source", "base", "input_sha256"})
+
+    def test_distribution_names_keep_protocol_model_boundaries(self):
+        from flasher.firmware_probe import g3_device_id_matches_text
+        for key, model, filename in (("it30pros", "iT30ProS", "iT30ProS_V1.07.bin"),
+                                     ("it32_wz", "iT32", "iT32_V1.18_WZ.bin"),
+                                     ("x2tc", "X2TC", "X2TC_Z02_V1.01.bin")):
+            name = pub.build.output_stem(Path(filename), key, "2026.12.30") + ".bin"
+            self.assertTrue(g3_device_id_matches_text(model, name))
+            self.assertFalse(g3_device_id_matches_text(model + "X", name))
+
+        for key, source, marker in (("it32_wz", "iT32_V1.18_WZ.bin", "_WZ"),
+                                    ("ad200a", "AD200pro_V1.60_VerA.bin", "_VerA")):
+            stem = pub.build.output_stem(Path(source), key, "2026.12.30")
+            self.assertTrue(stem.split("_LumaFlash_")[0].endswith(marker))
+
+    def test_approved_device_identifiers_are_exact_and_positional(self):
+        check = pub.full.compat.exposure.check_image
+        data = bytes(0xF751F) + b"V100S      \x14\x1e"
+        check("v100s", data)
+        for changed in (data[:-1], data + b"Godox", b" " + data, data.lower(), bytes(len(data))):
+            with self.assertRaises(ValueError):
+                check("v100s", changed)
+        for text in (b"Godox", "Godox".encode("utf-16le")):
+            with self.assertRaises(ValueError):
+                check("v100_single", text)
+
+    def test_source_labels_do_not_include_historical_name_digests(self):
+        compat = pub.full.compat
+        self.assertFalse(set(compat.TARGET_FIELDS) & {"components", "base", "variants"})
+        self.assertEqual(set(compat.SOURCE_REFS) | set(compat.patch.X3_PRO_SOURCES),
+                         set(pub.build.registry()))
+        for key, alias in compat.SOURCE_REFS.items():
+            self.assertEqual("device-" + key, compat.public_source(key, alias))
+            with self.assertRaises(ValueError):
+                compat.public_source(key, "other.bin")
+        with self.assertRaises(ValueError):
+            compat.public_source("demo", "Demo input.bin")
+        self.assertEqual(compat.base_hint("demo", Path("Demo input.bin")), "demo.bin")
+        for key, spec in compat.patch.X3_PRO_SOURCES.items():
+            self.assertEqual(spec.filename, compat.public_source(key, spec.filename))
+            self.assertEqual(spec.filename, compat.base_hint(key, Path(spec.filename)))
+
     def test_pairing_migration_requires_all_variants(self):
         previous = dict(self.old, pairing=pub.pairing.PREVIOUS,
                         targets={"a": {"sha256": "old", "linked": "paired"}})
@@ -73,8 +122,10 @@ class VersionTests(unittest.TestCase):
         self.assertEqual(ci.source_day(1798409660), date(2026, 12, 28))
         self.assertEqual(ci.bump("26.12.28"), "26.12.28.1")
         self.assertEqual(ci.bump("26.12.28.9"), "26.12.28.10")
-        self.assertEqual(ci.bump("26.12.28.2", date(2027, 1, 3)), "2027.1.3")
-        tomorrow = dict(self.new, version="2026.12.29")
+        self.assertEqual(ci.bump("26.12.28.2", date(2027, 1, 3)), "27.1.3")
+        self.assertEqual(ci.bump("2026.12.30.1"), "26.12.30.2")
+        self.assertEqual(ci.bump("2026.12.30.1", date(2026, 12, 31)), "26.12.31")
+        tomorrow = dict(self.new, version="26.12.29")
         self.assertEqual(self.check(tomorrow, source_date=date(2026, 12, 29)), "publish")
         with self.assertRaises(ValueError):
             self.check(tomorrow, source_date=date(2026, 12, 28))
@@ -82,8 +133,9 @@ class VersionTests(unittest.TestCase):
         self.assertEqual(self.check(tomorrow, source_date=date(2026, 12, 30)), "publish")
         with tempfile.TemporaryDirectory() as tmp:
             proposal = Path(tmp) / "proposal"
-            ci.proposal(self.old, self.new, "a" * 40, proposal, date(2026, 12, 29))
-            self.assertEqual(json.loads((proposal / "release.json").read_bytes()), tomorrow)
+            candidate = dict(tomorrow, targets={"a": dict(tomorrow["targets"]["a"], sha256="rebuilt")})
+            ci.proposal(self.old, self.new, "a" * 40, proposal, date(2026, 12, 29), candidate=candidate)
+            self.assertEqual(json.loads((proposal / "release.json").read_bytes()), candidate)
         for invalid in ("26.2.29", "26.13.1", "26.1.01", "26.1.1.0", "26.1.1.01", "26.1.1-beta"):
             with self.subTest(invalid=invalid), self.assertRaises(ValueError):
                 pub.version_key(invalid)
@@ -141,21 +193,21 @@ class PublicationTests(unittest.TestCase):
             self.assertIn(hint, text)
 
     def test_one_page_links_every_platform_and_category(self):
-        title, notes = pub.release_page("release-2027.1.3", self.doc["commit"])
-        self.assertIn("2027.1.3", title)
-        for text in ("Windows-x64.exe", "macOS-arm64.dmg", "Android.apk", "LumaFlash-2027.1.3.zip",
-                     "LumaFlash-Firmware-2027.1.3.zip", "LumaFlash-release.json",
+        title, notes = pub.release_page("release-27.1.3", self.doc["commit"])
+        self.assertIn("27.1.3", title)
+        for text in ("Windows-x64.exe", "macOS-arm64.dmg", "Android.apk", "LumaFlash-27.1.3.zip",
+                     "LumaFlash-Firmware-27.1.3.zip", "LumaFlash-release.json",
                      "SHA256SUMS", "D789", "X3 Pro N", *pub.full.contract.FULL_CATEGORIES):
             self.assertIn(text, notes)
         self.assertNotIn("/releases/tag/", notes)
         self.assertIn("X3 Pro N 会改写热靴固件", notes)
         self.assertIn("切勿写入 ZIP、清单或 .lfp", notes)
-        for tag in ("apps-2027.1.3", "fw-27.1.3", "v27.1.3", "release-27.1.3"):
+        for tag in ("apps-27.1.3", "fw-27.1.3", "v27.1.3", "release-2027.1.3"):
             with self.assertRaises(ValueError):
                 pub.release_page(tag, self.doc["commit"])
 
     def replay(self, existing, *, corrupt=False, extra=False, advanced=False, stale=None):
-        tag, source = "release-2027.1.3", self.doc["commit"]
+        tag, source = "release-27.1.3", self.doc["commit"]
         (self.tree / "missing").write_bytes(b"extra")
         present = {"manifest.json"} if existing == "draft" else set(pub.hashes(self.tree))
         actions = []
@@ -200,6 +252,28 @@ class PublicationTests(unittest.TestCase):
             pub.release(tag, self.tree, commit=source)
         return actions
 
+    def test_compatibility_page_mirrors_only_the_verified_feed(self):
+        from flasher import app_release
+        version = "26.12.31"
+        signed = {t: app_release.Asset(version, t, 1, "f" * 64)
+                  for t in ("Windows-x64", "macOS-arm64", "Android", "Studio")}
+        names = [app_release.MANIFEST, *(a.name for a in signed.values())]
+        for name in names:
+            (self.tree / name).write_bytes(name.encode())
+        uploaded = {}
+
+        def upload(tag, folder, commit, data, title, notes, *, latest=True):
+            self.assertEqual(commit, self.doc["commit"])
+            uploaded[tag] = (latest, pub.hashes(folder))
+
+        with mock.patch.object(pub, "run", side_effect=[self.doc["commit"], "[]", "", ""]), \
+                mock.patch.object(app_release, "verify", return_value=signed) as verify, \
+                mock.patch.object(pub, "_upload", side_effect=upload):
+            pub.release("release-" + version, self.tree, commit=self.doc["commit"], compat_apps=True)
+        verify.assert_called_once_with(app_release.MANIFEST.encode(), version)
+        self.assertEqual(uploaded["release-" + version], (True, pub.hashes(self.tree)))
+        self.assertEqual(uploaded["apps-" + version], (False, {k: pub.hashes(self.tree)[k] for k in names}))
+
     def test_new_draft_resume_and_public_idempotence(self):
         self.assertEqual(self.replay(None), ["list", "create", "download", "edit"])
         self.assertEqual(self.replay("draft"), ["list", "view", "download", "upload", "download", "edit"])
@@ -210,7 +284,7 @@ class PublicationTests(unittest.TestCase):
                            ("advanced", "Main advanced")):
             with self.subTest(key=key), self.assertRaisesRegex(ValueError, error):
                 self.replay("draft", **{key: True})
-        for tag in ("release-2027.1.4", "apps-2027.1.3", "fw-27.1.3", "v27.1.3.1"):
+        for tag in ("release-2027.1.4", "apps-27.1.3", "fw-27.1.3", "v27.1.3.1"):
             with self.subTest(tag=tag), self.assertRaisesRegex(ValueError, "rollback"):
                 self.replay("draft", stale=tag)
 

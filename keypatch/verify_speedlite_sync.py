@@ -162,6 +162,7 @@ class Digital(sc.Shoe):
         center=False,
         variant=0,
         multi=None,
+        head_ttl=False,
     ):
         d, k = self.d, self.ch
         a = self.begin
@@ -183,6 +184,10 @@ class Digital(sc.Shoe):
             )
             self.set(self.power + first + i, 30 if t != "OFF" else 255)
             self.set(self.active + first + i, int(t != "OFF"))
+        if head_ttl:
+            self.set(self.mode, high * 16)
+            self.set(self.mode + 1, 0)
+            self.set(self.active, 1)
         if multi:
             owner, n, hz, power = multi
             self.set(self.mode, 2)

@@ -135,7 +135,7 @@ class HotshoePatchSpec:
     raw_base_ram: int = 0
     epilog_va: int = 0
     hook_orig_hex: str = ""
-    mode0_restore_op: str = ""   # ptr_add_imm_and_r1 / ldrb_add_imm / ldrb_sub_imm / ptr_add_imm_and_r5_sp
+    mode0_restore_op: str = ""   # ptr_add_imm_and_r1 / ldrb_add_imm / ignore_aux / ptr_add_imm_and_r5_sp
     mode0_restore_delta: int = 0
     mode0_restore_r1_imm: int = 0
     retry_kind: str = "reg_r7"   # reg_r7 / sp_0x0c
@@ -285,8 +285,7 @@ _NIKON_X3PRON_HS_SPEC = HotshoePatchSpec(
     raw_base_ram=0x20000028,
     epilog_va=0x08004CF8,
     hook_orig_hex="3a480078",
-    mode0_restore_op="ldrb_sub_imm",
-    mode0_restore_delta=54,
+    mode0_restore_op="ignore_aux",
     mode0_restore_r1_imm=0,
     retry_kind="sp_0x0c",
     epilog_releases_cs=False,
@@ -1466,17 +1465,8 @@ def build_main_native_ttl_injection(nspec: X3ProNativeTtlSpec) -> tuple[bytes, d
 
     elif nspec.brand_key == "nikon":
         # Nikon 21B: [1]=sync, [2]=is_hss_raw, [3]=iso, [4]=cam_fec, [5..9]=grp0..4, [10..14]=fec0..4,
-        #            [15..17]=rawA/B/C, [18]=cam_flags, [19]=eshutter_fp_flag (0x20000028)
-        # 实证 0x08004C22: eshutter_fp_flag == 1 时强制清零 is_hss！
-        a.movs(6, 0)
-        a.ldrb(0, 5, 19)             # eshutter_fp_flag
-        a.cmp_imm(0, 1)
-        a.beq("nik_hss_done")
-        a.ldrb(0, 5, 2)              # is_hss_raw
-        a.cmp_imm(0, 1)
-        a.bne("nik_hss_done")
-        a.movs(6, 1)
-        a.label("nik_hss_done")
+        #            [15..17]=rawA/B/C, [18]=cam_flags, [19]=辅助状态
+        meter.nikon_sync(a)
         # r7 = (cam_fec != 0) 仅作 0xE0 bit3 遥测标志（公式本身已显式包含 cam_fec）
         a.movs(7, 0)
         a.ldrb(0, 5, 4)
@@ -1890,23 +1880,24 @@ def build_hs_dual_cave_94b_injection(hs: HotshoePatchSpec) -> tuple[bytes, bytes
     fix.append(("beq", len(buf), "tx"))
     emit(b"\x00\x00")
 
-    # mode == 0：精确恢复 hook_va 处原版 4B 语义并返回
-    emit(struct.pack("<H", 0x4608))  # mov r0, r1
+    # B6 resumes at different points. One layout first tests an auxiliary
+    # byte which can suppress a fresh sync request. Bypass just that test,
+    # leaving the following sync read and the auxiliary state itself intact.
     op = hs.mode0_restore_op
-    if op == "ptr_add_imm_and_r1":
-        emit(struct.pack("<H", 0x3000 | hs.mode0_restore_delta))
-        emit(struct.pack("<H", 0x2100 | hs.mode0_restore_r1_imm))
-    elif op == "ldrb_add_imm":
-        emit(struct.pack("<H", 0x3000 | hs.mode0_restore_delta))
-        emit(struct.pack("<H", 0x7800))
-    elif op == "ldrb_sub_imm":
-        emit(struct.pack("<H", 0x3800 | hs.mode0_restore_delta))
-        emit(struct.pack("<H", 0x7800))
-    elif op == "ptr_add_imm_and_r5_sp":
-        emit(struct.pack("<H", 0x3000 | hs.mode0_restore_delta))
-        emit(struct.pack("<H", 0x466D))  # mov r5, sp
+    if op == "ignore_aux":
+        # movs r0,#0 and pad to keep the BA serializer at the same address.
+        emit(struct.pack("<3H", 0x2000, 0xBF00, 0xBF00))
     else:
-        raise ValueError("未知 mode0_restore_op: %s" % op)
+        emit(struct.pack("<H", 0x4608))  # mov r0, r1
+        emit(struct.pack("<H", 0x3000 | hs.mode0_restore_delta))
+        if op == "ptr_add_imm_and_r1":
+            emit(struct.pack("<H", 0x2100 | hs.mode0_restore_r1_imm))
+        elif op == "ldrb_add_imm":
+            emit(struct.pack("<H", 0x7800))
+        elif op == "ptr_add_imm_and_r5_sp":
+            emit(struct.pack("<H", 0x466D))  # mov r5, sp
+        else:
+            raise ValueError("未知 mode0_restore_op: %s" % op)
     emit(struct.pack("<H", 0x4770))  # bx lr
 
     # mode == 1：流式发送 [0xBA] + raw_fields[0..N-1] + [sum8] + 0xFF 读 ACK
@@ -2459,8 +2450,8 @@ def verify_native_ttl_suite(spec, patched: bytes, orig: bytes,
             m0_rest_ok &= (r_m0["r0"] == hs.mode_ram + hs.mode0_restore_delta and r_m0["r1"] == hs.mode0_restore_r1_imm)
         elif hs.mode0_restore_op == "ldrb_add_imm":
             m0_rest_ok &= (r_m0["r0"] == r_m0["exp"][1])
-        elif hs.mode0_restore_op == "ldrb_sub_imm":
-            m0_rest_ok &= (r_m0["r0"] == r_m0["exp"][18])
+        elif hs.mode0_restore_op == "ignore_aux":
+            m0_rest_ok &= r_m0["r0"] == 0
         elif hs.mode0_restore_op == "ptr_add_imm_and_r5_sp":
             m0_rest_ok &= (r_m0["r0"] == hs.mode_ram + hs.mode0_restore_delta and r_m0["r5"] == 0x20001800)
 
@@ -2490,7 +2481,7 @@ def verify_native_ttl_suite(spec, patched: bytes, orig: bytes,
             exp_a_e5_ref = 0x80
         elif nspec.brand_key == "nikon":
             ref_ram = {
-                0x20000028: 0,                                            # eshutter_fp_flag = 0
+                0x20000028: 0,                                            # aux = 0
                 0x2000007B: 0,
                 0x2000007C: 0, 0x2000007D: 1, 0x2000007E: 0, 0x2000007F: 0, 0x20000080: 6,
                 0x2000008C: 0, 0x2000008D: 0, 0x2000008E: 0, 0x2000008F: 0xFA, 0x20000090: 0,  # D=+1.0EV (-6)
@@ -2828,7 +2819,7 @@ def verify_native_ttl_suite(spec, patched: bytes, orig: bytes,
             uc.mem_write(nspec.prearm_flag_ram, b"\x28")
             uc.mem_write(nspec.rx_hss_ram, b"\x00")
             rf_props.clear(); prearm_cnt[0] = 0
-            # [sync=0x1A, is_hss=1, iso=0x6C(>0x60!), cam_fec=0, grp0..4, fec0..4(C=-18/+3EV), rawA=0xFA, rawB=0, rawC=0xA0, cam_flags=0, eshutter=0]
+            # [sync=0x1A, is_hss=1, iso=0x6C(>0x60!), cam_fec=0, grp0..4, fec0..4(C=-18/+3EV), rawA=0xFA, rawB=0, rawC=0xA0, cam_flags=0, aux=0]
             ba_nik_iso = _mk_ba([0x1A, 1, 0x6C, 0, 0, 6, 0, 6, 6, 0, 0, 0xEE, 0, 0, 0xFA, 0, 0xA0, 0, 0])
             _feed_spi_frame(ba_nik_iso)
             iso_a = [v for g, k, v in rf_props if g == 0x0A and k == 0xE5]
@@ -2850,10 +2841,10 @@ def verify_native_ttl_suite(spec, patched: bytes, orig: bytes,
                 "Nikon 高ISO(>0x60)不归零(ISO=0x6C->A=0x%02X,C=0x%02X) + HSS无8-bit回绕(rawA=0xA0->0x%02X) + prearm实证"
                 % (iso_a[0] if iso_a else -1, iso_c[0] if iso_c else -1, wr_a[0] if wr_a else -1),
             ))
-            # eshutter_fp_flag (0x20000028) == 1 强制关闭 HSS + cam_fec 生效
+            # 普通同步明确取消高速请求，保留相机补偿
             _setup_groups([(1, 0xC0), (0, 0x00), (0, 0x00), (0, 0x00), (0, 0x00)])
             rf_props.clear(); prearm_cnt[0] = 0
-            # is_hss_raw=1 但 eshutter_fp=1 -> 退回 Normal! iso=0x1E, cam_fec=-6(+1EV), rawA=0x36 -> E12=294, diff=12 -> eff=0x88
+            # sync=0x0A, stale HSS=1 -> Normal. iso=0x1E, cam_fec=-6(+1EV), rawA=0x36 -> E12=294, diff=12 -> eff=0x88
             ba_nik_es = _mk_ba([0x0A, 1, 0x1E, 0xFA, 0, 6, 6, 6, 6, 0, 0, 0, 0, 0, 0x36, 0, 0, 0, 1])
             _feed_spi_frame(ba_nik_es)
             es_e5 = [v for g, k, v in rf_props if g == 0x0A and k == 0xE5]
@@ -2861,7 +2852,7 @@ def verify_native_ttl_suite(spec, patched: bytes, orig: bytes,
             es_e1 = [v for g, k, v in rf_props if g == 0x50 and k == 0xE1]
             out.append((
                 es_e5 == [0x88] and es_e0 == [0x38] and es_e1 == [0x3D] and prearm_cnt[0] == 0,
-                "Nikon eshutter_fp(0x20000028)=1 清零HSS + cam_fec=+1EV 实证: eff=0x%02X hdr=0x%02X b4=0x%02X prearm=%d"
+                "Nikon 普通同步取消 HSS + cam_fec=+1EV 实证: eff=0x%02X hdr=0x%02X b4=0x%02X prearm=%d"
                 % (es_e5[0] if es_e5 else -1, es_e0[0] if es_e0 else -1, es_e1[0] if es_e1 else -1, prearm_cnt[0]),
             ))
 

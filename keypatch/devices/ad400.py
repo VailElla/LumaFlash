@@ -35,6 +35,7 @@
 """
 from __future__ import annotations
 
+import display_version as dv
 import os
 import struct
 import sys
@@ -58,7 +59,7 @@ DEVICE = {
     "kind": "flash",
     "model": "AD400 Pro",
     "firmware_version": "V9.1.2",
-    "image": "devices/ad400/firmware/AD400pro_V1.50.bin",
+    "image": "devices/ad400/firmware/AD400pro_app.bin",
     "base": 0x08003000,
     "sha256": "7eea75d17dea9d0ab8345ea4410148305ffb755b241132e3c5facd936a429dcb",
     "out_name": "AD400pro_V1.50_key{key:04X}.bin",
@@ -1007,18 +1008,6 @@ def _build_core_cfn_ver_grp16_patches(*, anti_replay: bool = True) -> tuple[tupl
     # 7. Dead A,V,E of SLAVE->RX @ 0x08004300 (36 B): b 0x08004324 + ver_tail_912 ("1.2" @ x=0xCA,0xD2,0xD6)
     a_ave = cm0_flash.Asm(0x08004300)
     a_ave.branch("b", 0x08004324)
-    a_ave.label("ver_tail_912")
-    a_ave.emit(cm0_flash.t_push(0, lr=True))
-    a_ave.bl(0x080059C0)                           # draws '1' (r0=0, r1=0xCA, r2=1)
-    a_ave.emit(cm0_flash.t_movs_imm(2, 0x3F))      # '.'
-    a_ave.emit(cm0_flash.t_movs_imm(1, 0xD2))
-    a_ave.emit(cm0_flash.t_movs_imm(0, 0))
-    a_ave.bl(0x080059C0)
-    a_ave.emit(cm0_flash.t_movs_imm(2, 2))         # '2'
-    a_ave.emit(cm0_flash.t_movs_imm(1, 0xD6))
-    a_ave.emit(cm0_flash.t_movs_imm(0, 0))
-    a_ave.bl(0x080059C0)
-    a_ave.emit(cm0_flash.t_pop(0, pc=True))
     while len(a_ave.code) < 36:
         a_ave.emit(cm0_flash.t_nop())
     ave_blob = a_ave.finish()
@@ -1131,9 +1120,7 @@ def _build_core_cfn_ver_grp16_patches(*, anti_replay: bool = True) -> tuple[tupl
         (0x08003068, (b"\xe7\x30\x00\x08" * 5)[: len(v26_blob)], v26_blob, "Flash 字 0xBC 载入 KEY 洞 vec[26..30]"),
         (0x08003080, b"\xe7\x30\x00\x08" * 3, v32_blob, "C.Fn INC 项 13 上限=1 洞 vec[32..34]"),
         (0x080030A8, b"\xe7\x30\x00\x08" * 6, v42_blob, "C.Fn DEC 项 13 上限=1 与共享表指针洞 vec[42..47]"),
-        (0x080041D2, bytes.fromhex("0122"), bytes.fromhex("0922"), "版本号品牌化：Ver1.5 -> Ver9.1.2（主版本 9）"),
-        (0x080041E6, bytes.fromhex("0522"), bytes.fromhex("0122"), "版本号品牌化：Ver1.5 -> Ver9.1.2（次版本 1）"),
-        (0x080041EC, bytes.fromhex("01f0e8fb"), cm0_flash.t_bl(0x080041EC, a_ave.labels["ver_tail_912"]), "版本号品牌化：续绘 .2（完整 Ver9.1.2）"),
+        cm0_flash.version_header(0x080041B4, 0x080059C0, 5),
         (0x080042EC, bytes.fromhex("1c22"), bytes.fromhex("1b22"), "发射/接收改标：C.Fn SLAVE -> RX（首字母 R）"),
         (0x080042F4, bytes.fromhex("282106231522"), bytes.fromhex("2a2106232122"), "发射/接收改标：C.Fn SLAVE -> RX（次字母 X @ x=0x2A）"),
         (0x08004300, _SLAVE_AVE_ORIG_36, ave_blob, "发射/接收改标：清除 AVE 零残影 + 复用为 Ver9.1.2 尾绘洞"),

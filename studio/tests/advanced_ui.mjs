@@ -226,7 +226,7 @@ export async function advancedChecks({evalJs, check, waitFor, cdp, opts}) {
   for (const [width, visible, hidden] of [[320, ".compact-feedback", ".feedback-link"],
       [1440, ".feedback-link", ".compact-feedback"]]) {
     await viewport(width);
-    check(width + "px 高级工具的反馈入口直达新 Issue",await evalJs(`(() => {
+    check(width + "px 高级工具的反馈入口直达 Issues 列表",await evalJs(`(() => {
       const link = document.querySelector(${JSON.stringify(visible)});
       let picked = null;
       link.addEventListener("click", event => {
@@ -235,7 +235,7 @@ export async function advancedChecks({evalJs, check, waitFor, cdp, opts}) {
       }, {once:true});
       link.click();
       return link.offsetWidth > 0 && !document.querySelector(${JSON.stringify(hidden)}).offsetWidth &&
-        picked === "https://github.com/VailElla/LumaFlash/issues/new" &&
+        picked === "https://github.com/VailElla/LumaFlash/issues" &&
         link.target === "_blank" && link.relList.contains("noopener") && link.relList.contains("noreferrer") &&
         !document.querySelector("dialog[open]") && document.documentElement.scrollWidth <= innerWidth;
     })()`));
@@ -254,10 +254,32 @@ export async function advancedChecks({evalJs, check, waitFor, cdp, opts}) {
   }
   await click('[data-stage=export]');
   check("输出清单与所选数量一致", await evalJs("Bench.$('plan').querySelectorAll('details').length === Bench.selected().length"));
+  if (!demo && !opts.only && !opts.all) {
+    // The mock generation endpoint does not require private inputs. Exercise
+    // the missing-input path first, then model the matching local files.
+    await evalJs(`(() => {
+      window.originalInputs = Bench.selected().map(d => [d, d.firmware]);
+      for (const [d] of window.originalInputs)
+        d.firmware = {...d.firmware, matches:false, fetchable:false};
+    })()`);
+    await click("#generate");
+    await waitFor("缺底包时不提交生成请求", `!Bench.$("fault").hidden &&
+      Bench.$("fault").textContent.includes("请先导入匹配底包") &&
+      !window.requests.some(r=>r.path==="/api/generate")`);
+    await evalJs(`(() => {
+      for (const [d] of window.originalInputs) d.firmware = {...d.firmware, matches:true};
+    })()`);
+  }
   await click("#generate");
   await evalJs("new Promise(r=>setTimeout(r,200))");
   if (await evalJs("Bench.$('sheet').open")) await click("#sheetActions .danger");
   await waitFor("生成结果可查看","!Bench.state.busy && !!Bench.$('output').children.length");
+  if (!demo && !opts.only && !opts.all) {
+    await evalJs(`(() => {
+      for (const [d, original] of window.originalInputs) d.firmware = original;
+      delete window.originalInputs;
+    })()`);
+  }
   if (demo) {
     check("演示不伪造可下载固件",await evalJs(`Bench.$('output').innerText.includes('未生成固件') &&
       !Bench.$('output').querySelector('a') && !window.requests.length`));
@@ -297,7 +319,8 @@ export async function advancedChecks({evalJs, check, waitFor, cdp, opts}) {
   await evalJs('byText("在线清单").click();byText("读取清单").click()');
   await waitFor("读取在线清单",`document.querySelector('[aria-label="选择在线固件"]')?.options.length===2`);
   await evalJs(`(()=>{const q=document.querySelector('#station input[type=search]');q.value='X2T S Z01';q.oninput();byText('下载并校验').click()})()`);
-  await waitFor("在线筛选后要求匹配底包",`!!byText("选择匹配的文件") && Bench.$("station").textContent.includes("X2T.bin")`);
+  await waitFor("在线筛选后仅提示底包长度",`!!byText("选择匹配的文件") && Bench.$("station").textContent.includes("4 字节")
+    && !Bench.$("station").textContent.includes("X2T.bin")`);
   await evalJs('byText("选择匹配的文件").click();deliverFile([1,2,3])');
   check("错误长度不上传底包",await evalJs("window.requests.filter(r=>r.path.endsWith('/download')).length===1"));
   await evalJs(`byText('选择匹配的文件').click();document.querySelector('#station input[type=search]').oninput();deliverFile([1,2,3,4])`);

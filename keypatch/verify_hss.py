@@ -9,10 +9,12 @@ from __future__ import annotations
 import hashlib
 import struct
 import unittest
+from unittest.mock import patch
 from dataclasses import replace
 from pathlib import Path
 
 import common
+import x3_meter
 import x3_brand_ttl as brand
 import x3c_canon_ttl as canon
 import x3pro_native_ttl as native
@@ -67,7 +69,7 @@ def _args(cpu):
     return tuple(cpu.reg_read(r) for r in (UC_ARM_REG_R0, UC_ARM_REG_R1, UC_ARM_REG_R2))
 
 
-def _ba(device, sync, aux=(0, 0, 0), mixed=True):
+def _ba(device, sync, aux=(0, 0, 0), mixed=True, *, request=None):
     """Execute the exact generated main MCU code down to the SPI epilogue."""
     m = load(device)
     cpu = Uc(UC_ARCH_ARM, UC_MODE_THUMB | UC_MODE_MCLASS)
@@ -87,7 +89,9 @@ def _ba(device, sync, aux=(0, 0, 0), mixed=True):
         if device in ("x3s", "x3pros"):
             data[17], data[19], data[20] = aux
         if device in ("x3n", "x3pron"):
-            data[2] = int(sync == 0x1A)
+            data[2] = int(sync == 0x1A) if request is None else request
+            if device == "x3pron":
+                data[19] = aux[0]
 
     if device in PRO:
         spec = native.get_spec(device)
@@ -145,8 +149,8 @@ def _ba(device, sync, aux=(0, 0, 0), mixed=True):
 
 
 class MainFlash(unittest.TestCase):
-    def check_main(self, device, sync, expect, aux=(0, 0, 0), mixed=True):
-        props, hss, prearm = _ba(device, sync, aux, mixed)
+    def check_main(self, device, sync, expect, aux=(0, 0, 0), mixed=True, *, request=None):
+        props, hss, prearm = _ba(device, sync, aux, mixed, request=request)
         self.assertEqual((hss, prearm), (int(expect), 0))
         self.assertEqual(props[0][:2], (0x50, 0xE0))
         self.assertEqual(props[0][2] & 1, int(expect))
@@ -165,6 +169,23 @@ class MainFlash(unittest.TestCase):
                 for mixed in (True, False):
                     with self.subTest(device=dev, sync=sync, mixed=mixed):
                         self.check_main(dev, sync, sync == 0x1A, mixed=mixed)
+
+    def test_nikon_sync_is_shared_and_status_independent(self):
+        for device in ("x3n", "x3pron"):
+            with patch.object(x3_meter, "nikon_sync", wraps=x3_meter.nikon_sync) as emit:
+                for mixed in (False, True):
+                    for sync in (0x1A, 0x0A, 0x2A):
+                        # Only Pro sends a trailing status byte.
+                        for status in ((0, 1) if device == "x3pron" else (0,)):
+                            with self.subTest(device=device, sync=sync, status=status, mixed=mixed):
+                                self.check_main(device, sync, sync == 0x1A, (status, 0, 0), mixed)
+                self.assertTrue(emit.called, device)
+
+    def test_nikon_pro_requires_both_current_sync_fields(self):
+        for sync, request in ((0x1A, 0), (0x1A, 2), (0x0A, 1), (0x2A, 1)):
+            for status in (0, 1):
+                with self.subTest(sync=sync, request=request, status=status):
+                    self.check_main("x3pron", sync, False, (status, 0, 0), request=request)
 
     def test_mi_auxiliary_bits(self):
         for dev in ("x3s", "x3pros"):

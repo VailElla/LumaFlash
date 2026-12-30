@@ -1,6 +1,6 @@
 # AD100 Pro 固件逆向工程工作区
 
-固件：`firmware/AD100pro_V1.2.bin`（50248 字节，sha256 3a3d3b91…）
+固件：`firmware/AD100pro_app.bin`（50248 字节，sha256 3a3d3b91…）
 加载基址：0x08000000；目标 MCU：STM32F0 系列（Cortex-M0，Thumb-1）。
 
 ## 目录约定（各 agent 只在各自目录写，避免冲突）

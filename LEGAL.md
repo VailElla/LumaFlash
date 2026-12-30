@@ -10,7 +10,7 @@ LumaFlash 以 Godox Firmware Lab 的源码快照 `54b1a7d` 为起点。沿用的
 
 ## 固件构建与发布
 
-`main` 维护项目源码。[构建工具](docs/FIRMWARE.md)校验本地提供的厂商原版固件，再按机型应用修改，生成完整增强镜像。[LICENSE](LICENSE) 末尾所说的不分发原版固件，指的是这些构建输入。
+`main` 维护项目源码。[构建工具](docs/FIRMWARE.md)按机型和所选功能生成完整增强固件。
 
 - [统一发布页](https://github.com/VailElla/LumaFlash/releases/latest)提供完整增强镜像。带[离线固件库](docs/OFFLINE_LIBRARY.md)的应用内置完整增强镜像，并随附对应的项目源码快照。
 - 离线库更新包可包含差分数据或有变更的完整增强镜像。[兼容差分包](docs/PUBLIC_RELEASE.md)只含改动，需在本机与匹配的底包合成，不能直接刷写。

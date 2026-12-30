@@ -81,7 +81,7 @@ Sony 的选择器入口为 `0x08021D58`，HAL UART 发送入口为 `0x0803719C`�
 
 ## OTA
 
-[控制系统下载页](https://www.godox.com/firmware-control-system/)所列 Sony V1.11 包中检查到说明 PDF 和主控 BIN。主控 BIN 的 SHA-256 前缀为 `4b3465cab797`。原版主控文件与模块 OTA 所需的应用包用途不同。
+本机核对的 Sony V1.11 包中包含说明 PDF 和主控 BIN。主控 BIN 的 SHA-256 前缀为 `4b3465cab797`。原版主控文件与模块 OTA 所需的应用包用途不同。
 
 正常模式观察到 FEC0、FFF0 和 OTA Control。一次模式切换后读取到 AppLoader `3.1.1-214`、OTA 协议 `3`、Gecko Bootloader `1.12`、厂商字段 `0000`、应用字段 `1`。OTA Data 只有写属性。在升级模式没有写入控制或数据，退出后复连确认正常服务恢复。
 

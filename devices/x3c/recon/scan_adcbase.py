@@ -1,5 +1,5 @@
 import struct,collections
-b=open(r'devices/x3c/firmware/X3_C_v1.38_app.bin','rb').read(); B=0x08004800
+b=open(r'devices/x3c/firmware/X3_C_app.bin','rb').read(); B=0x08004800
 c=collections.Counter()
 for i in range(0,len(b)-3,4):
     v=struct.unpack_from('<I',b,i)[0]

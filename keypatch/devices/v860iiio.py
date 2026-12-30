@@ -26,7 +26,7 @@ SPEC = {
     "model": "V860III-O",
     "mount": "Olympus / Panasonic",
     "firmware_version": "V9.1.2",
-    "fw_filename": "V860IIIO_V1.1.bin",
+    "fw_filename": "V860IIIO_app.bin",
     "image_size": 76080,
     "sha256": "ee0fc201ef0b22a106ad6ecc86d36abc91743932beaa64a6fa672a9e45afafed",
     "sync_fn": 0x080107D0,

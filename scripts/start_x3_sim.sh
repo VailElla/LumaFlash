@@ -149,10 +149,10 @@ fi
 if [ "$NEED_START" -eq 1 ]; then
   # 模拟机需要 X3-C 原版镜像才能启动（machine.py 的 DEFAULT_IMAGE），先给可读提示，
   # 免得白等 60 秒才看到一条 FileNotFoundError。
-  X3C_FW="$ROOT/devices/x3c/firmware/X3_C_v1.38_app.bin"
+  X3C_FW="$ROOT/devices/x3c/firmware/X3_C_app.bin"
   if [ ! -f "$X3C_FW" ]; then
     err "[错误] 缺少模拟机固件: $X3C_FW"
-    err "       请把官方 X3-C v1.38 原版 app 镜像放到 devices/x3c/firmware/X3_C_v1.38_app.bin"
+    err "       请把官方 X3-C v1.38 原版 app 镜像放到 devices/x3c/firmware/X3_C_app.bin"
     err "       （该目录被 .gitignore 忽略；网页端「拉取官方固件」可自动补齐）。"
     exit 1
   fi

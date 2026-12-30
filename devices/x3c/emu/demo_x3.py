@@ -2,7 +2,7 @@
 
 What it does
 ------------
-1. Loads `devices/x3c/firmware/X3_C_v1.38_app.bin` into a Unicorn Cortex-M4 machine
+1. Loads `devices/x3c/firmware/X3_C_app.bin` into a Unicorn Cortex-M4 machine
    (`devices/x3c/emu/machine.py`) at its real link base 0x08004800.
 2. Applies the minimal "real device" accommodations discovered during RE:
      * option-byte page 0x1FFFC000 is already provisioned (skip one-time provisioning)
@@ -29,7 +29,7 @@ sys.path.insert(0, HERE)
 
 from machine import Machine  # noqa: E402
 
-IMAGE = os.path.join(HERE, "..", "firmware", "X3_C_v1.38_app.bin")
+IMAGE = os.path.join(HERE, "..", "firmware", "X3_C_app.bin")
 OUT = os.path.join(HERE, "lcd_out")
 
 

@@ -1,6 +1,6 @@
 import struct
 from capstone import *
-b=open(r'devices/x3c/firmware/X3_C_v1.38_app.bin','rb').read(); B=0x08004800
+b=open(r'devices/x3c/firmware/X3_C_app.bin','rb').read(); B=0x08004800
 md=Cs(CS_ARCH_ARM,CS_MODE_THUMB)
 print('literals around 0x08035BE0 (file 0x31BE0):')
 for o in range(0x31BD0,0x31C00,16):

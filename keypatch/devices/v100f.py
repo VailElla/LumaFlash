@@ -52,7 +52,7 @@ DEVICE = {
     "model": 'V100 F',
     "firmware_version": 'V9.1.2',
     "contributor": "T.hiery",
-    "image": "devices/v100f/firmware/V100F_V1.03.bin",
+    "image": "devices/v100f/firmware/V100F_app.bin",
     "base": BASE,
     "sha256": 'fe92fbacce29e2ec22784371900f73bbe3e5052c49cc7e66845c276ab5fc7787',
     "out_name": "V100F_V1.03_key{key:04X}.bin",

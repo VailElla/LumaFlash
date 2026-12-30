@@ -13,7 +13,7 @@ BASE = 0x08003000
 HERE = os.path.dirname(os.path.abspath(__file__))
 X3C = os.path.dirname(HERE)                                   # devices/x3c
 REPO = os.path.abspath(os.path.join(HERE, '..', '..', '..'))  # repo root
-BIN = os.path.join(REPO, 'devices', 'ad200pro', 'firmware', 'AD200pro_V1.60.bin')
+BIN = os.path.join(REPO, 'devices', 'ad200pro', 'firmware', 'AD200pro_app.bin')
 OUT = os.path.join(X3C, 'analysis')
 os.makedirs(OUT, exist_ok=True)
 

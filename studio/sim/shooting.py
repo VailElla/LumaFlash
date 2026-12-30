@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import math
 import time
+from dataclasses import replace
 from fractions import Fraction
 
 import exposure
@@ -273,12 +274,16 @@ def targets(node, params, sync):
     if "local_ev" in params:
         if node.device_id not in catalog.DUAL or node.mode != "TTL" or node.x5_sha256:
             raise ValueError("当前没有可测光的本机灯头")
-        targets[exposure.LOCAL] = exposure.Target.metered(
+        local = exposure.Target.metered(
             reading(params["local_ev"]),
             reading(node.local_fec),
             included=params.get("local_fec_included", False),
             source="head",
         )
+        if profile and node.build_caps["linear_head"] and protocol(node) == "linear":
+            scale = catalog.head_scale(node.device_id, profile["mount"], sync == "HSS")
+            local = replace(local, ev=scale.effective(local.ev))
+        targets[exposure.LOCAL] = local
     if node.wireless_mode != "TX" or not profile:
         return targets
     modes = {g: node.groups_state[g]["mode"] for g in node.selected_groups}

@@ -9,7 +9,7 @@
 
 ## 1. 这是什么
 
-本项目把 `firmware/AD200pro_V1.60.bin`（GODOX AD200 Pro 闪光灯固件，Cortex-M0，基址 `0x08003000`）放进 Unicorn 模拟器中运行，并提供两种入口：
+本项目把 `firmware/AD200pro_app.bin`（GODOX AD200 Pro 闪光灯固件，Cortex-M0，基址 `0x08003000`）放进 Unicorn 模拟器中运行，并提供两种入口：
 
 | 入口 | 说明 |
 |---|---|
@@ -60,7 +60,7 @@ cd devices\ad200pro
 
 ```powershell
 cd devices\ad200pro
-..\..\tools\python\python.exe run_sim.py sim.server firmware\AD200pro_V1.60.bin --port 8765
+..\..\tools\python\python.exe run_sim.py sim.server firmware\AD200pro_app.bin --port 8765
 ```
 
 然后浏览器打开：
@@ -108,7 +108,7 @@ Mock 后端的特点：
 
 ```powershell
 cd devices\ad200pro
-..\..\tools\python\python.exe run_sim.py sim.cli firmware\AD200pro_V1.60.bin
+..\..\tools\python\python.exe run_sim.py sim.cli firmware\AD200pro_app.bin
 ```
 
 常用命令（以 SIM-SPEC §5 为准，实际命令名以 `sim/cli.py` 实现为准；若 CLI 尚未提供，Web 调试器不依赖它）：
@@ -372,7 +372,7 @@ cd devices\ad200pro
 mock 完全用假数据（假反汇编/假 trace/假设备状态），只保证“前端交互与 API 契约”一致；真实固件行为、时序、外设副作用及 stall 诊断只有真实后端才有。mock 的启动命令与端口见 §3.2。
 
 **Q13：默认端口 8765 被占用怎么办？**
-用 `--port` 换一个端口启动后端（例如 `..\..\tools\python\python.exe run_sim.py sim.server firmware\AD200pro_V1.60.bin --port 8899`），然后浏览器打开 `http://127.0.0.1:8899` 即可；页面默认同源访问 `/api`，不需要额外配置。若采用“页面在一个端口、API 在另一个端口”的方式，见 §3.4。
+用 `--port` 换一个端口启动后端（例如 `..\..\tools\python\python.exe run_sim.py sim.server firmware\AD200pro_app.bin --port 8899`），然后浏览器打开 `http://127.0.0.1:8899` 即可；页面默认同源访问 `/api`，不需要额外配置。若采用“页面在一个端口、API 在另一个端口”的方式，见 §3.4。
 
 ---
 

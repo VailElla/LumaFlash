@@ -23,7 +23,9 @@ class InstallIsolationTest {
         assertEquals("false", application.getAttribute("android:allowBackup"))
         assertEquals("@string/app_name", application.getAttribute("android:label"))
         val label = elements("res/values/strings.xml", "string").single { it.getAttribute("name") == "app_name" }
-        assertEquals("LumaFlash 刷写器", label.textContent)
+        assertEquals("LumaFlash Flasher", label.textContent)
+        val chinese = elements("res/values-zh/strings.xml", "string").single { it.getAttribute("name") == "app_name" }
+        assertEquals("LumaFlash 刷写器", chinese.textContent)
         assertEquals(listOf("android.permission.WAKE_LOCK", "android.permission.INTERNET",
             "android.permission.REQUEST_INSTALL_PACKAGES"), elements("AndroidManifest.xml", "uses-permission")
             .map { it.getAttribute("android:name") })

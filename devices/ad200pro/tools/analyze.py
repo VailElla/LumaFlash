@@ -12,7 +12,7 @@ from capstone.arm import ARM_REG_PC, ARM_REG_SP, ARM_REG_LR, ARM_OP_MEM, ARM_OP_
 BASE = 0x08003000
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
-BIN = os.path.join(ROOT, 'firmware', 'AD200pro_V1.60.bin')
+BIN = os.path.join(ROOT, 'firmware', 'AD200pro_app.bin')
 OUT = os.path.join(ROOT, 'analysis')
 os.makedirs(OUT, exist_ok=True)
 

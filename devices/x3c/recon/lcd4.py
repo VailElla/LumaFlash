@@ -1,6 +1,6 @@
 import struct
 from capstone import *
-b=open(r'devices/x3c/firmware/X3_C_v1.38_app.bin','rb').read(); B=0x08004800
+b=open(r'devices/x3c/firmware/X3_C_app.bin','rb').read(); B=0x08004800
 md=Cs(CS_ARCH_ARM,CS_MODE_THUMB); md.detail=True
 # find literal words 0x6C000000/0x6C000001 anywhere
 hits=[i for i in range(0,len(b)-3,4) if struct.unpack_from('<I',b,i)[0] in (0x6C000000,0x6C000001)]

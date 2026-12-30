@@ -2,7 +2,7 @@
 """Godox XRS（Sony 接收器）V1.04 —— 私有密钥（CC2500 16 位硬件同步字）补丁模块。
 
 基于共用引擎 ``keypatch/families/trigger_cm0_m4.py``（profile='cm4_xr'）：
-* 原版文件：``devices/xrs/firmware/XRS_V1.04.bin``（54,335 B，sha256 ``e941eec0106db5a3…``，基址 ``0x08005000``）。
+* 原版文件：``devices/xrs/firmware/XRS_app.bin``（54,335 B，sha256 ``e941eec0106db5a3…``，基址 ``0x08005000``）。
 * 使用独立 KEY 菜单和无线模式联动，保留 STBY 自动休眠。
 * 兼容性：官方 CH 与 ID 100% 保持原版功能。
 """
@@ -23,7 +23,7 @@ SPEC = _fam.TriggerSpec(
     name='Godox XRS',
     model='XRS',
     firmware_version='V9.1.2',
-    image='devices/xrs/firmware/XRS_V1.04.bin',
+    image='devices/xrs/firmware/XRS_app.bin',
     base=0x08005000,
     sha256='e941eec0106db5a35865d3809c402310eb37de60dd8d42758be85efea8c53422',
     image_size=54335,
@@ -101,11 +101,6 @@ SPEC = _fam.TriggerSpec(
     xr_pwr2_orig=_fam.SourceRegion(412, 'd6fa869960e40651a0d285a9700f85353b96dd3504ae77cb9e18ebeb69eeccac'),
     xr_pwr2_mode='sony',
     xr_sony_flag_addr=0x2000006C,
-    ver_patches=(
-        (0x08006C50, '0424', '0c24', '版本号次版本 04 -> 12（1.2）'),
-        (0x08006C6A, '0122', '0922', '版本号主版本 1 -> 9'),
-        (0x08006C94, '5625642e2564256400000000', '5625642e25642e2564000000', '版本号格式串 V%d.%d%d -> V%d.%d.%d（V9.1.2）'),
-    ),
     rx_ar_cc_init_fn=0x0800C3E8,
     rx_ar_cc_init_orig=_fam.SourceRegion(456, '863d9f71cde0b5ca708cce95d9e84b9a9d23064d1943435baf96c1b1b504c531', bytes.fromhex('38b56ea0')),
     rx_ar_rf_ch_fn=0x08009808,

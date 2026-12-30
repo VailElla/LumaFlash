@@ -1091,6 +1091,30 @@ def verify_preset_suite(spec, patched: bytes, preset_page_id: int = 15, *, led_m
             and recall(3) and recall(0), "delete isolation")
     require(not state["oob"] and not state["bank2_src"] and not state["unlocked"]
             and bytes(uc.mem_read(0x080F7000, 0x1000)) == iap_canary, "protected storage")
+    if exhaustive:
+        # A remembered level is optional when OFF, as is a valid manual
+        # stop for AUTO. The live rows must not be edited during save.
+        journal = bytes(uc.mem_read(PRESET_SECTOR_A, 0x1000))
+        for name, lamp, zoom, automatic, ok in (
+            ("OFF", 0, 50, 0, True),
+            ("AUTO", 138, 0, 1, True),
+            ("bad manual", 138, 0, 0, False),
+            ("bad level", 129, 50, 0, False),
+        ):
+            uc.mem_write(spec.grp_ram + 4, bytes([lamp]))
+            uc.mem_write(0x20000062, bytes([zoom, automatic]))
+            require(commit(2) == ok, f"capture {name}")
+            require(uc.mem_read(spec.grp_ram + 4, 1)[0] == lamp and
+                    uc.mem_read(0x20000062, 2) == bytes([zoom, automatic]), f"live {name}")
+            if ok:
+                require(recall(2) and uc.mem_read(spec.grp_ram + 4, 1)[0] == (lamp or 10) and
+                        uc.mem_read(0x20000062, 2) == bytes([zoom or 24, automatic]), f"load {name}")
+        require(recall(0), "reset live row before disabled TTL")
+        uc.mem_write(spec.grp_ram + 5 * 6, bytes([1, 23, 30, 0x80, 138, 0]))
+        require(commit(2) and recall(2) and uc.mem_read(spec.grp_ram + 5 * 6, 4) ==
+                bytes([0, 23, 30, 0x80]), "unavailable TTL on disabled row")
+        uc.mem_write(PRESET_SECTOR_A, journal)
+        require(recall(0), "restore P1 after dormant fields")
     results.append((
         not ab_det,
         "Unicorn X3 P1–P4 双区存取、写后校验、掉电回退、九组与设备设置隔离"

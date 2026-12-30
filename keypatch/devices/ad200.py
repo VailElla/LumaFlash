@@ -39,6 +39,7 @@
 """
 from __future__ import annotations
 
+import display_version as dv
 import hashlib
 import os
 import struct
@@ -64,7 +65,7 @@ from families import strobe_segment, studio_lamp  # noqa: E402
 DEVICE = {
     "id": "ad200",
     "name": "Godox AD200 Pro",
-    "image": "devices/ad200pro/firmware/AD200pro_V1.60.bin",
+    "image": "devices/ad200pro/firmware/AD200pro_app.bin",
     "kind": "flash",                     # trigger=引闪器 / flash=闪光灯（studio 用）
     "model": "AD200 Pro",
     "firmware_version": "V9.1.2",
@@ -1323,10 +1324,8 @@ def _extra_patch_list(key: int, full: bool, unlock_512: bool, ui_redesign: bool,
         (NTTL_CAVE_VA, (native_ttl_rx.CM0_DELAY_US_ORIG48 * 2)[:len(nttl_blob)], nttl_blob,
          "多品牌 Native TTL RX 引擎 @0x%08X (%d/96 B, 复用 delay_us 副本洞)" % (NTTL_CAVE_VA, len(nttl_blob))),
         # 固件版本号 U - 1 . 6 -> U - 9 . 1
-        (0x08009334, bytes.fromhex("0120"), bytes.fromhex("0920"),
-         "版本显示主版本号 '1' -> '9'（U - 9 . 1）"),
-        (0x0800933C, bytes.fromhex("0620"), bytes.fromhex("0120"),
-         "版本显示次版本号 '6' -> '1'（U - 9 . 1）"),
+        (0x08009334, bytes.fromhex("0120"), bytes((dv.TENS, 0x20)), f"版本 {dv.SEGMENT} 第 1 位"),
+        (0x0800933C, bytes.fromhex("0620"), bytes((dv.ONES, 0x20)), f"版本 {dv.SEGMENT} 第 2 位"),
     ]
     patches.extend(native_ttl_rx.cm0_dup_redirect_patches(HELPER_DELAY, NTTL_DELAY_CALLERS))
 
@@ -2246,9 +2245,9 @@ def _verify_base(patched: bytes, key: int, full: bool = True,
                                  patch_flash={0x08009346: bytes.fromhex("f8bd")})
         bv_p = bytes(o_vp["uc"].mem_read(LCD_BUF, 16)) if e_vp is None else bytes(16)
         bv_o = bytes(o_vo["uc"].mem_read(LCD_BUF, 16)) if e_vo is None else bytes(16)
-        ver_ok = (e_vp is None and e_vo is None and bv_p != bv_o
+        ver_ok = (e_vp is None and e_vo is None and (bv_p != bv_o or dv.SEGMENT == "1.6")
                   and _seg_is_lit(bv_p, 3, 2) and _seg_is_lit(bv_p, 7, 3)  # '-' 与 '.'
-                  and bv_p[2:5] != bv_o[2:5])
+                  and (patched[0x6334], patched[0x633C]) == (dv.TENS, dv.ONES))
         results.append((ver_ok,
                         "版本显示 VA 段码验证 (U-9.1 vs 原版 U-1.6): '-'=%s, '.'=%s, buf=[%s]"
                         % (_seg_is_lit(bv_p, 3, 2), _seg_is_lit(bv_p, 7, 3), bv_p[:6].hex(" "))))

@@ -268,7 +268,7 @@ class MainActivity : StudioActivity() {
         val projectLinks = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             setPadding(0, CyberUi.dp(10), 0, 0)
-            addView(projectLink("问题反馈 / 提建议", "https://github.com/VailElla/LumaFlash/issues/new"))
+            addView(projectLink("问题反馈 / 提建议", "https://github.com/VailElla/LumaFlash/issues"))
             addView(projectLink("GitHub 项目 · Star", "https://github.com/VailElla/LumaFlash"))
         }
         root.addView(projectLinks)
@@ -291,9 +291,14 @@ class MainActivity : StudioActivity() {
         layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
         setOnClickListener {
             try {
-                startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
+                startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)).apply {
+                    // Resolve the default HTTPS browser, not the GitHub App Link handler.
+                    selector = Intent(Intent.ACTION_VIEW, Uri.parse("https://")).addCategory(Intent.CATEGORY_BROWSABLE)
+                })
             } catch (_: ActivityNotFoundException) {
-                Toast.makeText(this@MainActivity, "没有可打开此链接的应用，请访问 $url", Toast.LENGTH_LONG).show()
+                Toast.makeText(this@MainActivity, "未找到浏览器，请手动访问 $url", Toast.LENGTH_LONG).show()
+            } catch (_: SecurityException) {
+                Toast.makeText(this@MainActivity, "系统不允许打开浏览器，请手动访问 $url", Toast.LENGTH_LONG).show()
             }
         }
     }

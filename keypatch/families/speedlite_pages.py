@@ -6,7 +6,7 @@ import struct
 
 import tcm
 
-from . import m0_dial_code as dial, mode_dot, speedlite_menu
+from . import head_thumb, m0_dial_code as dial, mode_dot, speedlite_menu
 from .speedlite_menu import BASE, word
 
 SETTINGS = 0x0801F000
@@ -46,7 +46,7 @@ def rows(led, pulse=True):
 
 
 def output_size(spec):
-    size = spec["image_size"] + len(dial.CODE) + mode_dot.EXTRA
+    size = spec["image_size"] + len(dial.CODE) + mode_dot.EXTRA + head_thumb.EXTRA
     if spec["id"] not in TICK or size % 4 or BASE + size > SETTINGS:
         raise ValueError("Dial pages do not fit before settings")
     return size
@@ -60,7 +60,7 @@ def pulse_enabled(image, spec):
     return bool(image[spec["image_size"] + dial.OFFSETS["profile"] + 126] & PULSE)
 
 
-def attach(spec, rom, dm, ext, patches, led, low, pulse, key, secure, station):
+def attach(spec, rom, dm, ext, patches, led, low, pulse, key, secure, station, native=True):
     from speedlite_cm0_native_ttl import _dec_ldr_pc
     from .cm0_speedlite import _dec_bl, _t_bl
 
@@ -86,9 +86,11 @@ def attach(spec, rom, dm, ext, patches, led, low, pulse, key, secure, station):
 
     end = BASE + len(rom)
     code, offsets = bytearray(dial.CODE), dial.OFFSETS
-    if (hashlib.sha256(code).hexdigest() != dial.SHA256 or len(rom) + len(code) + mode_dot.EXTRA != output_size(spec)
+    extent = output_size(spec)
+    if (hashlib.sha256(code).hexdigest() != dial.SHA256
+            or len(rom) + len(code) + mode_dot.EXTRA + head_thumb.EXTRA != extent
             or word(rom, BASE) > WORK or WORK + 256 > 0x20001800
-            or any(WORK <= v < WORK + 256 or end < v < end + len(code)
+            or any(WORK <= v < WORK + 256 or end < v < BASE + extent
                    for (v,) in struct.iter_unpack("<I", rom))):
         raise ValueError("Unexpected menu workspace or image boundary")
     did = spec["id"]
@@ -203,4 +205,12 @@ def attach(spec, rom, dm, ext, patches, led, low, pulse, key, secure, station):
     mode_dot.attach(code, rom, end, dial, key=key, secure=secure, station=station,
                     digest=spec["sha256"], mode=ext["key_flag_addr"], fifo=word(rom, send+28),
                     sync=spec["sync_fn"], inc=ext["inc_wrap"], previous=previous_rx)
+    if native:
+        blob, hooks = head_thumb.dial_program(did, end + len(code), flags, ext["nttl_ttl_ram"] - 1,
+                                              spec["cfn_idx_ram"] + 1, rom)
+        for addr, old, new in hooks:
+            patches.append((addr, old, new, "Head Direct EV and local TCM"))
+        code.extend(blob)
+    else:
+        code.extend(b"\xff" * head_thumb.EXTRA)
     return bytes(code)

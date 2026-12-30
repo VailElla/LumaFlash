@@ -40,6 +40,9 @@ def bind(root, spec, pack, digest):
         replace_once(path, old_digest, digest)
     replace_once(root / "studio/static/home.html", f"用随附更新包制作 · {old_version}",
                  f"用随附更新包制作 · {spec['version']}")
+    for label in ("用随附更新包制作", "Build from bundled update"):
+        replace_once(root / "studio/static/messages.json", f"{label} · {old_version}",
+                     f"{label} · {spec['version']}")
     pin.write_bytes(archive.json_bytes(spec))
 
 
@@ -52,7 +55,7 @@ def prepare(snapshot, output):
 def published(output, tag, commit):
     """Replay the tagged source, even after a later commit changes main's release record."""
     version = tag.removeprefix(contract.PREFIX)
-    if tag != contract.PREFIX + contract.normalized(version) or not re.fullmatch("[a-f0-9]{40}", commit):
+    if tag != contract.PREFIX + contract.published_version(version) or not re.fullmatch("[a-f0-9]{40}", commit):
         raise ValueError("Expected a canonical release tag and full commit SHA")
     if package.git("rev-parse", "--verify", f"refs/tags/{tag}^{{commit}}").decode().strip() != commit:
         raise ValueError("Release tag does not resolve to the requested commit")
@@ -62,12 +65,12 @@ def published(output, tag, commit):
 def recover(output, tag, commit, fetch):
     """Validate both staged rehearsals and published downloads against the same source."""
     version = json.loads(package.git("show", commit + ":scripts/firmware/release.json"))["version"]
-    if tag != contract.PREFIX + contract.normalized(version):
+    if tag != contract.PREFIX + contract.published_version(version):
         raise ValueError("Release tag disagrees with the reviewed record")
     url = contract.DOWNLOAD + tag + "/"
     descriptor = json.loads(fetch(url + contract.DESCRIPTOR, 128 * 1024), object_pairs_hook=contract.pairs)
     if (descriptor["schema"] != contract.SCHEMA or descriptor["tag"] != tag
-            or descriptor["version"] != contract.normalized(version) or descriptor["source"] != commit):
+            or descriptor["version"] != contract.published_version(version) or descriptor["source"] != commit):
         raise ValueError("Published descriptor does not match the selected tag and commit")
 
     def get(name, limit):
@@ -126,10 +129,14 @@ def write_build(doc, firmware, patches, output, *, commit=None):
         (folder / pack).write_bytes(patch)
         (folder / f"LumaFlash-Sources-{version}.zip").write_bytes(source)
         tree.rename(output)
-    print(f"Prepared {len(changes)} targets for {version} from {commit} in {output}")
+    print(f"Prepared {len(changes)} targets for {version} from {commit}")
 
 
 if __name__ == "__main__":
+    # Never send a traceback with input or build paths to automated logs.
+    import sys
+    sys.excepthook = lambda kind, value, tb: print(
+        f"Build failed ({kind.__name__})", file=sys.stderr)
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--published", action="store_true", help="Download the already published page for verification")
     parser.add_argument("--tag")

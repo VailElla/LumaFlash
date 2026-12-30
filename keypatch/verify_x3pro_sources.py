@@ -9,6 +9,8 @@ from __future__ import annotations
 
 import hashlib
 import itertools
+import os
+import struct
 import sys
 import unittest
 from pathlib import Path
@@ -48,13 +50,13 @@ class Core:
     def hook(self, address, callback):
         self.u.hook_add(UC_HOOK_CODE, callback, begin=address, end=address)
 
-    def call(self, address, arg=0):
+    def call(self, address, *args):
         u = self.u
         u.reg_write(UC_ARM_REG_SP, self.end + 0x200)
         u.reg_write(UC_ARM_REG_LR, self.end | 1)
         u.reg_write(UC_ARM_REG_CPSR, 0x01000000)
         for i in range(8):
-            u.reg_write(UC_ARM_REG_R0 + i, arg if i == 0 else 0)
+            u.reg_write(UC_ARM_REG_R0 + i, args[i] if i < len(args) else 0)
         u.emu_start(address | 1, self.end, count=200000)
         if (
             u.reg_read(UC_ARM_REG_PC) != self.end
@@ -76,17 +78,21 @@ class Core:
 
 
 class Transmitter:
-    def __init__(self, device, controls=False, stock=False):
+    def __init__(self, device, controls=False, stock=False, *, pair=None):
         mod = load(device)
-        self.spec = sp = ttl.get_spec(device)
+        raw = _original(device) if pair is None else pair[0]
+        source_sha = hashlib.sha256(raw.ljust(mod.SPEC.image_size, b"\xff")).hexdigest()
+        self.spec = sp = ttl.get_spec(device, source_sha=source_sha)
         hs = sp.hs_spec
-        raw = _original(device)
         base = mod.SPEC.base
         off = hs.hs_main_va_base - base
         if hashlib.sha256(raw[off : off + hs.hs_img_size]).hexdigest() != hs.hs_sha256:
             raise AssertionError("Wrong hotshoe image")
         opts = {"group_controls": controls, "native_ttl": True}
-        image = raw if stock else mod.apply(raw, 0x2610, options=opts)[0]
+        if pair is not None:
+            image = pair[1]
+        else:
+            image = raw if stock else mod.apply(raw, 0x2610, options=opts)[0]
         self.main = main = Core(
             (
                 (F, 0x200000),
@@ -161,6 +167,8 @@ class Transmitter:
         address, parser = {"x3pros": (0xB0, 0x5684), "x3pron": (0x2E2, 0x7128)}[
             sp.device_id
         ]
+        if sp.hs_spec == ttl._N_CURRENT_HS_SPEC:
+            parser = 0x6FE0
         s.put(R + address, b"\xd0" + frame)
         s.call(F + parser)
         if s.read(sp.hs_spec.mode_ram, 1) != bytes([proto]):
@@ -195,6 +203,28 @@ class Transmitter:
         s.put(R + 0x92, [0, 0, 0, 0, 0, 4, 0, 128, 0, mi9, 0 if hss else 128, 0, 0, 0])
         s.call(F + 0x4D7C)
         return self.receive()
+
+    def start_nikon(self):
+        """Initialize the shoe command table and stub only clock waits."""
+        s = self.shoe
+        current = self.spec.hs_spec == ttl._N_CURRENT_HS_SPEC
+        table = 0x7490 if current else 0x75D8
+        src, dest, size, copy = struct.unpack("<4I", s.read(F + table - 32, 16))
+        if (src, dest, size, copy) != (F + table, R, 0x23C, F + 0x2160):
+            raise AssertionError("Unexpected shoe reset table")
+        s.call(copy, src, dest, size)
+        self.entry = F + (0x51F4 if current else 0x51DC)
+        for wait in ((0x6690, 0x6650) if current else (0x67AC, 0x676C)):
+            s.hook(F + wait, s.ret)
+
+    def nikon_packet(self, command, *data):
+        s = self.shoe
+        self.tx.clear()
+        s.put(R + 0xF8, 16)  # start of a camera packet
+        for byte in (command, *data):
+            s.put(R + 0xF3, byte)
+            s.call(self.entry)
+        return self.receive() if self.tx else b""
 
     def camera_n(self, raw, hss):
         # Enter at the three-value boundary, before B6/BA generation.
@@ -279,6 +309,35 @@ class Sources(unittest.TestCase):
                 want = dict(unmodified)
                 want[group + 10] += 8 if proto else 10
                 self.assertEqual(dict(q.values(proto)), want)
+
+    def test_nikon_packet_sync_and_cancel(self):
+        self.addCleanup(setattr, sys, "path", sys.path[:])
+        sys.path[:0] = [str(ROOT / "studio"), str(ROOT)]
+        import guide
+
+        sources = [_original("x3pron")]
+        if cache := os.environ.get("LUMAFLASH_CACHE_DIR"):
+            path = Path(cache) / "inputs" / guide._N_CURRENT
+            if path.is_file():
+                sources.append(path.read_bytes())
+        for raw in sources:
+            image = guide._build(guide.target("x3pron"), raw, panel=True, ttl=True).raw_bytes
+            for proto, groups in itertools.product((0, 1), ("TTT--", "MMM--")):
+                q = Transmitter("x3pron", pair=(raw, image))
+                q.start_nikon()
+                q.configure(groups, proto)
+                for tag, interleave in ((0x12, False), (0x11, True), (0x12, True), (0x11, False)):
+                    with self.subTest(size=len(raw), proto=proto, groups=groups, tag=tag, d9=interleave):
+                        q.nikon_packet(0xB1, 0, 0, tag, *bytes(6), 0xB2 + tag)
+                        self.assertEqual(q.shoe.read(R + 0xB3, 1), bytes([tag]))
+                        if interleave:
+                            self.assertEqual(q.nikon_packet(0xD9, 0)[0], 0xB8)
+                            self.assertIn((0x50, 0xB4, 8), q.props)
+                        for flags, high in ((8, 1), (8, 1), (0, 0), (0x88, 1), (0x48, 0)):
+                            frame = q.nikon_packet(0xD4, flags, 0, 70, 112, 138, 0, 0)
+                            self.assertEqual(frame[0], 0xBA if proto else 0xB6)
+                            self.assertEqual(frame[2 if proto else 1], high)
+                            self.assertEqual([v for g, k, v in q.props if k == 0xB3], [high])
 
     def test_n_three_inputs_and_extended_calculation(self):
         # Forced D/E configuration probes a calculation branch, not an

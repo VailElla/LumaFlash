@@ -16,9 +16,9 @@ Packaged clients with the update control can fetch signed application updates fr
 
 ## Installed firmware library
 
-The current source adds separate V1mid C and O targets, bringing the total to 129. The published counts below refer to 2026.12.30.1.
+The current source adds separate V1mid C and O targets, bringing the total to 129. The published counts below refer to 26.12.30.1.
 
-The installers bundle the 2026.12.30.1 offline library with one standard image for each of 127 hardware targets, plus project source. Select the hardware revision and rehearse offline. The default pairing KEY is D789.
+The installers bundle the 26.12.30.1 offline library with one standard image for each of 127 hardware targets, plus project source. Select the hardware revision and rehearse offline. The default pairing KEY is D789.
 
 The [library guide](OFFLINE_LIBRARY.md) explains how to stage a full application build and sign an optional library update for the same release. A delta carries the new catalog with pairing records and only the changed images or their sparse edits. The current library remains usable during downloads. Activate the verified release when device operations finish. Existing selections keep their original bytes. A new device definition or incompatible processing code requires an application upgrade.
 
@@ -67,16 +67,16 @@ The baseline entries refer to work by T.hiery. Those files must be supplied sepa
 
 ## Command line without hardware
 
-Use Python 3.12 from the repository root. Place the ZIP, `LumaFlash-patches.json` and the page’s `SHA256SUMS` in a folder named after the version. Keep the ZIP intact. The following example checks the ZIP, embedded manifest, member list, file headers and checksums.
+Use Python 3.12 from the repository root. Place the ZIP, `LumaFlash-patches.json` and the page’s `SHA256SUMS` in a folder named after the version. Set `V` to the exact version printed in the downloaded ZIP filename. Keep the ZIP intact. The following example checks the ZIP, embedded manifest, member list, file headers and checksums.
 
 ```sh
-python scripts/public_release.py verify downloads/2026.12.30.1
+python scripts/public_release.py verify downloads/"$V"
 ```
 
 For the `ad100` target, replace the input path below with the matching file on your computer. The final path must be new and have the correct extension.
 
 ```sh
-python scripts/public_release.py apply downloads/2026.12.30.1/LumaFlash-2026.12.30.1.zip ad100 ./AD100pro_V1.2.bin ./ad100-local.bin
+python scripts/public_release.py apply downloads/"$V"/LumaFlash-"$V".zip ad100 ./AD100pro_app.bin ./ad100-local.bin
 python -m flasher inspect ./ad100-local.bin --json
 ```
 
@@ -87,11 +87,11 @@ For another target, change the ID, input and output extension together. A filena
 Build an [offline release](FIRMWARE.md) from a clean commit, then run the following commands from the same commit. Keep the private build and the four producer files in separate directories.
 
 ```sh
-python scripts/public_release.py build .artifacts/firmware/2026.12.30.1
-python scripts/public_release.py verify .artifacts/public/2026.12.30.1 --inputs .local/inputs
+python scripts/public_release.py build .artifacts/firmware/26.12.30.1
+python scripts/public_release.py verify .artifacts/public/26.12.30.1 --inputs .local/inputs
 ```
 
-These four files under `.artifacts/public/2026.12.30.1/` are inputs for [unified assembly](UNIFIED_RELEASE.md). Only the ZIP and renamed manifest go onto new pages. The root inventory covers both. The builder accepts the shared `D789` profile and verifies every target against the input registry. It omits unchanged bytes, reconstructs all 127 outputs in memory and checks each digest against the private build before completing the package.
+These four files under `.artifacts/public/26.12.30.1/` are inputs for [unified assembly](UNIFIED_RELEASE.md). Only the ZIP and renamed manifest go onto new pages. The root inventory covers both. The builder accepts the shared `D789` profile and verifies every target against the input registry. It omits unchanged bytes, reconstructs all 127 outputs in memory and checks each digest against the private build before completing the package.
 
 ## Data format
 

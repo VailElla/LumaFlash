@@ -15,7 +15,7 @@ except Exception:  # noqa: BLE001
     pass
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-BIN = os.path.join(ROOT, "firmware", "AD200pro_V1.60.bin")
+BIN = os.path.join(ROOT, "firmware", "AD200pro_app.bin")
 if ROOT not in sys.path:
     sys.path.insert(0, ROOT)
 

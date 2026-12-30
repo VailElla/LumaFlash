@@ -34,6 +34,7 @@
 """
 from __future__ import annotations
 
+import display_version as dv
 from dataclasses import dataclass
 import hashlib
 import os
@@ -51,7 +52,7 @@ import antireplay  # noqa: E402
 import common  # noqa: E402
 import container  # noqa: E402
 import native_ttl_rx as nttl_rx  # noqa: E402
-from families import hss_cm4, hss_touch, it_display, manual_cm4, mode_host, mode_studio, proii_fonts, proii_rx, shoot_touch, ttl_labels  # noqa: E402
+from families import hss_cm4, hss_touch, it_display, manual_cm4, mode_host, mode_studio, proii_fonts, proii_rx, shoot_touch, ttl_labels, ui_motion  # noqa: E402
 import speedlite_cm4_native_ttl as sl_nttl  # noqa: E402
 from families.lvgl_menu_font import AR_KANG_BMP, AR_FANG_BMP, AR_ZHONG_BMP, build_menu_font  # noqa: E402
 
@@ -2156,6 +2157,35 @@ def _lamp_off_edits(did):
         yield alternate, bytes.fromhex("88b1"), bytes.fromhex("60b1")
 
 
+# ADR of the English label, short ADR and backward ADR.W of the menu
+# value. The two language paths already append into 30- or 50-byte arrays.
+_PRO_VERSION_LOADS = {
+    "ad300proii": (0x0801B6CE, 0x0801F76A, 0x0801F92C),
+    "ad400proii": (0x0801CB9C, 0x0801FC7C, 0x0801FE3E),
+    "ad600proii": (0x0801C5DC, 0x0801F6AC, 0x0801F86E),
+    "ad600bmii": (0x0801A87E, 0x0801D83E, 0x0801D9B6),
+}
+
+
+def _pro_version(spec):
+    ext = spec.ext
+    address, menu = ext.ver_vas
+    en, short, wide = _PRO_VERSION_LOADS[spec.device_id]
+    label = b"Version:  " if spec.device_id == "ad600bmii" else b"Version: "
+    old = ext.ver_orig8 + label.ljust(12, b"\0")
+    # Combine the adjacent 8+12 byte slots. The CN path uses the unchanged
+    # prefix. Ver is a subset of the original English label's glyphs.
+    yield _off(address), old, dv.cstring(16) + b"Ver\0", f"设备信息 {dv.TEXT}"
+    delta = (address + 8 - ((en + 4) & ~3)) // 4
+    yield _off(en), bytes((delta, 0xA2)), bytes((delta + 2, 0xA2)), "英文版本前缀"
+    yield _off(menu), ext.ver_orig8, struct.pack("<II", address, 0), "菜单版本指针"
+    delta = (menu - ((short + 4) & ~3)) // 4
+    yield _off(short), bytes((delta, 0xA0)), bytes((delta, 0x48)), "菜单版本 LDR"
+    delta = ((wide + 4) & ~3) - menu
+    before = struct.pack("<HH", 0xF2AF, (delta >> 8) << 12 | (delta & 255))
+    yield _off(wide), before, struct.pack("<HH", 0xF85F, delta), "菜单版本 LDR.W"
+
+
 def _plan_proii_ext(
     spec: ProIIStudioSpec,
     key: int,
@@ -3971,14 +4001,7 @@ def _plan_proii_ext(
         % (EXT_RAM_BASE, EXT_RAM_BASE + EXT_RAM_SIZE - 1, EXT_RAM_SIZE),
     ))
 
-    # 3B) 固件版本号升级 -> v9.1.2
-    if ext.ver_vas and ext.ver_orig8:
-        ver_new8 = b"v9.1.2\x00\x00"
-        for vva in ext.ver_vas:
-            patches.append((
-                _off(vva), ext.ver_orig8, ver_new8,
-                "固件版本号显示更新 %r → 'v9.1.2' @ 0x%08X" % (ext.ver_orig8.rstrip(b"\x00").decode(), vva),
-            ))
+    patches.extend(_pro_version(spec))
 
     # 3C) 独立第 16 行 KEY 菜单（不占用 Mask 蒙版）+ EEPROM 持久化 + 恢复出厂
     if ext.row14_va:
@@ -7346,20 +7369,7 @@ def _plan_it_ext(
         "Reset_Handler 启动清零扩展 RAM 0x%08X..0x%08X (96 B) 后跳回 __main" % (EXT_RAM_BASE, EXT_RAM_BASE + EXT_RAM_SIZE - 1),
     ))
 
-    # 版本号品牌化 V9.1.2（保留 G3 内嵌文件名不变）
-    if ext.ver_en_va:
-        patches.append((
-            _off(ext.ver_en_va), b"Version: V%d.%d%d", b"Version: V9.1.2\x00\x00",
-            "英文固件版本号显示改为 V9.1.2",
-        ))
-    if ext.ver_cn_va:
-        patches.append((
-            _off(ext.ver_cn_va),
-            "固件版本: V%d.%d%d".encode("utf-8"),
-            "固件版本: V9.1.2\x00\x00".encode("utf-8"),
-            "中文固件版本号显示改为 V9.1.2",
-        ))
-
+    # Version labels are installed by _plan_it, including the ext-less iT32R.
     if rx_index is not None:
         patches.append((
             _off(rx_index), bytes.fromhex("c0f15000"), t32_bw(rx_index, syms["rx_m_index"]),
@@ -7785,6 +7795,7 @@ def _plan_proii(
             patches.append((_off(addr), before, after, note))
     patches.extend(ext_patches)
     mode_studio.integrate(spec, key, opts or {}, orig_data, patches, syms)
+    patches.extend(ui_motion.regions(spec.device_id, base=BASE))
     return patches, syms
 
 
@@ -7799,6 +7810,10 @@ def _plan_it(
     ext_patches, ext_syms = _plan_it_ext(spec, key, orig_payload, opts or {})
     addrs.update(ext_syms)
     patches: list[tuple[int, bytes, bytes, str]] = []
+
+    sites = (0x0805B374, 0x0805B3C0) if spec.device_id == "it32r" else (spec.ext.ver_en_va, spec.ext.ver_cn_va)
+    for va, old, new, desc in dv.info_labels(*sites):
+        patches.append((_off(va), old, new, desc))
 
     patches.append((
         _off(spec.cave_addr), b"\xff" * len(cave_blob), cave_blob,
@@ -7939,7 +7954,12 @@ def _plan_it(
         patches.extend(shutter.patches(spec.device_id, BASE, (opts or {}).get("tx_gr_scroll")))
     for addr, old, new, text in speedlite_direct.patches(spec.device_id, IT_TTL_CACHE):
         patches.append((_off(addr), old, new, text))
+    if spec.device_id in ("it32", "it32r") or (opts or {}).get("native_ttl"):
+        from . import head_direct
+        for addr, old, new, text in head_direct.patches(spec.device_id, (opts or {}).get("tx_gr_scroll")):
+            patches.append((_off(addr), old, new, text))
 
+    patches.extend(ui_motion.regions(spec.device_id, base=BASE))
     return patches, addrs
 
 
@@ -8208,9 +8228,8 @@ def _verify_proii_ext(
     check(boot_ok, "Unicorn 启动清零: boot_init 清零 0x%08X..0x%08X (%d B) 并跳回 __main"
           % (EXT_RAM_BASE, EXT_RAM_BASE + EXT_RAM_SIZE - 1, EXT_RAM_SIZE))
 
-    if ext.ver_vas:
-        ver_ok = all(payload[_off(v):_off(v) + 8] == b"v9.1.2\x00\x00" for v in ext.ver_vas)
-        check(ver_ok, "固件版本号显示校验 (%d 处): 全部为 'v9.1.2'" % len(ext.ver_vas))
+    check(all(payload[o:o + len(new)] == new for o, _, new, _ in _pro_version(spec)),
+          f"设备信息与菜单版本 {dv.TEXT}")
 
     # 0B) 真实固件 LVGL 字库 & 1-bpp 中文回退字库真机验证（零豆腐块！）
     if ext.lv_get_glyph_dsc_va and ext.font_cn_va and ext.font_en_va:
@@ -9263,11 +9282,9 @@ def _verify_it_ext(
     u.emu_start(syms["boot_init"] | 1, 0x0800C188, count=300)
     check(bytes(u.mem_read(EXT_RAM_BASE, EXT_RAM_SIZE)) == bytes(EXT_RAM_SIZE),
           "Unicorn 启动清零 EXT_RAM_BASE (%d B) 通过" % EXT_RAM_SIZE)
-    if ext.ver_en_va and ext.ver_cn_va:
-        ven = payload[_off(ext.ver_en_va):_off(ext.ver_en_va) + 17].split(b"\x00", 1)[0].decode("utf-8")
-        vcn = payload[_off(ext.ver_cn_va):_off(ext.ver_cn_va) + 22].split(b"\x00", 1)[0].decode("utf-8")
-        check(ven == "Version: V9.1.2" and vcn == "固件版本: V9.1.2",
-              "版本号品牌化校验: EN=%r CN=%r（G3 内嵌名保持原版）" % (ven, vcn))
+    check(all(payload[_off(a):_off(a) + len(new)] == new
+              for a, _, new, _ in dv.info_labels(ext.ver_en_va, ext.ver_cn_va)),
+          f"中英文设备信息版本 {dv.TEXT}")
 
     # 0b) 核对菜单回退字库、功率宽度，以及收发屏实际选用的组名字高。
     if ext.lv_get_glyph_dsc_va and ext.font_menu24_va:

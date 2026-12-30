@@ -44,7 +44,7 @@ DEVICE = {
     "kind": "flash",
     "model": 'iT30Pro N',
     "firmware_version": 'V9.1.2',
-    "image": "devices/it30pron/firmware/iT30ProN_V1.02.bin",
+    "image": "devices/it30pron/firmware/iT30ProN_app.bin",
     "base": BASE,
     "sha256": 'a6920833d267834e7ff41f537ce8b897bab47234013731ae79b4affcbf41847e',
     "out_name": 'iT30ProN_V9.1.2_key{key:04X}.bin',

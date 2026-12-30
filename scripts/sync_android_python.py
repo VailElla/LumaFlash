@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""同步纯 Python keypatch / flasher 核心与 official_sources.json 到 Android Chaquopy 目录。"""
+"""同步纯 Python keypatch / flasher 核心 到 Android Chaquopy 目录。"""
 from __future__ import annotations
 
 import shutil
+import sys
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parent.parent
@@ -18,6 +19,7 @@ def sync() -> None:
     if fl_dst.exists():
         shutil.rmtree(fl_dst)
     kp_dst.mkdir(parents=True, exist_ok=True)
+    shutil.copy2(REPO / "scripts/firmware/release.json", kp_dst / "firmware_release.json")
     fl_dst.mkdir(parents=True, exist_ok=True)
 
     # 1. keypatch/*.py (排除测试/验证脚本)
@@ -27,11 +29,11 @@ def sync() -> None:
         shutil.copy2(pyf, kp_dst / pyf.name)
 
     for sub in ("devices", "families"):
-        shutil.copytree(
-            REPO / "keypatch" / sub,
-            kp_dst / sub,
-            ignore=shutil.ignore_patterns("__pycache__", "*.pyc", "*.bak"),
-        )
+        source = REPO / "keypatch" / sub
+        for module in source.rglob("*.py"):
+            target = kp_dst / sub / module.relative_to(source)
+            target.parent.mkdir(exist_ok=True, parents=True)
+            shutil.copy2(module, target)
 
     # 2. flasher 纯标准库模块（供统一功率范围映射与容器识别复用）
     (fl_dst / "__init__.py").write_text("# mobile flasher subset\n", encoding="utf-8")
@@ -49,13 +51,16 @@ def sync() -> None:
         src = REPO / "flasher" / fname
         shutil.copy2(src, fl_dst / fname)
 
-    # 3. studio/official_sources.json
-    shutil.copy2(REPO / "studio" / "official_sources.json", DST / "official_sources.json")
+    # Remove a stale generated index when refreshing an old local build.
+    (DST / "official_sources.json").unlink(missing_ok=True)
 
     total_files = sum(1 for _ in DST.rglob("*.py"))
     total_kb = sum(p.stat().st_size for p in DST.rglob("*") if p.is_file()) / 1024.0
-    print(f"Synced {total_files} Python files ({total_kb:.1f} KB) -> {DST}")
+    print(f"Synced {total_files} Python files ({total_kb:.1f} KB)")
 
 
 if __name__ == "__main__":
-    sync()
+    try:
+        sync()
+    except Exception as exc:
+        sys.exit(f"Mobile staging failed ({type(exc).__name__})")

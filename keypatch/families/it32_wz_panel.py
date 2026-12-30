@@ -8,7 +8,7 @@ import struct
 import common
 import container
 
-from . import it32_lights, lamp_blanking
+from . import boot_screen, it32_lights, lamp_blanking
 from .cm4_proii import BASE, t32_bl, t32_bw
 from .it32_direct import _CALLS, _MAIN
 from .it32_wz_code import CODE, ENTRIES, MENU_FONT, SHA256, START
@@ -280,7 +280,8 @@ def transform(spec, device, image, opts=None, reading=False):
             config["led_flash_mode"] = bool(table[14])
         if _table(out, config) != table:
             raise ValueError("WZ settings mismatch")
-    return container.build(bytes(out), spec.embedded_name), log
+    payload = boot_screen.transform(spec.device_id, BASE, bytes(out), None if reading else log)
+    return container.build(payload, spec.embedded_name), log
 
 
 def restore(spec, device, image, opts):

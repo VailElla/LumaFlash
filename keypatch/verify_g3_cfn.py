@@ -4,6 +4,7 @@ from pathlib import Path
 import unittest
 
 import common
+import display_version
 from devices import ad600bm_g3 as ad, v860iin_g3 as v
 from families import cm0_flash as cm
 from unicorn.arm_const import (
@@ -35,8 +36,9 @@ class G3MenuTests(unittest.TestCase):
 
             mu = cm.run_uc_call(image, v._VER, stop_addr=v._VER + 60,
                                 regs={UC_ARM_REG_R4: 123, UC_ARM_REG_R5: 234}, stubs={v._DRAW_CHAR_FN: draw})
-            self.assertEqual(calls, [(11, 38, 31), (11, 30, 9), (11, 23, 64),
-                                     (11, 20, 1), (11, 13, 64), (11, 10, 2)])
+            text = display_version.TEXT
+            self.assertEqual(calls, [(11, 7 * (len(text) - i), 64 if ch == "." else int(ch))
+                                     for i, ch in enumerate(text)])
             self.assertEqual(mu.reg_read(UC_ARM_REG_PC), v._VER + 60)
             self.assertEqual(mu.reg_read(UC_ARM_REG_SP), cm.UC_STACK)
             self.assertEqual((mu.reg_read(UC_ARM_REG_R4), mu.reg_read(UC_ARM_REG_R5)), (123, 234))
@@ -218,7 +220,7 @@ class G3MenuTests(unittest.TestCase):
     def test_switchable_oem_builds_when_available(self):
         path = Path(cm.resolve_image(v.SPEC))
         if not path.is_file():
-            self.skipTest("缺少 V860N2_V2.0.bin，未验证机内 KEY 完整构建")
+            self.skipTest("缺少 V860N2_app.bin，未验证机内 KEY 完整构建")
         src = path.read_bytes()
         for ar in (False, True):
             for slot in (range(4) if ar else [0]):

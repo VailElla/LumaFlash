@@ -49,6 +49,8 @@ def _parts(spec, image, panel=0):
     n = ttl.get_spec(d)
     low, od = family._detect_power_ext(spec, image)
     _, _, limit, _, boost = family._resolve_x3pro_power_opts(low, od)
+    write_settings = F + s.boot - 0x854
+    pos = write_settings - spec.base
     if (
         START != PROFILE + 128
         or not CODE
@@ -64,12 +66,15 @@ def _parts(spec, image, panel=0):
         or e.g_sys_cfg != e.g_groups + 256
         or n.glob_flags_ram != e.g_groups - 0x53C
         or F + s.boot != e.default_lang_store + 0xB9C
+        or image[pos:pos + 4] != bytes.fromhex("38b5fff7")
+        or image[pos + 6:pos + 8] != bytes.fromhex("72b6")
+        or struct.unpack_from("<II", image, pos + 0x48) != (0x20000684, 0x081EC000)
         or (panel and (panel & 1 or not 0x081E2100 <= panel < PROFILE))
     ):
         raise ValueError("Unexpected X3 Pro scene layout")
     draw = panel or F + s.draw
     table = struct.pack(
-        "<20I",
+        "<21I",
         draw,
         ui.hal,
         ui.draw_text,
@@ -90,6 +95,7 @@ def _parts(spec, image, panel=0):
         F + s.cache,
         SCRATCH,
         _config(spec)[1] + 1,  # K_ALT, shared with the shutter interrupt
+        write_settings,
     )
     parts = [
         (PROFILE, b"\xff" * len(table), table, "layout"),

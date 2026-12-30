@@ -40,7 +40,7 @@
       "original_sha256": "45fdd952……",
       "firmware": {
         "present": true,
-        "path": "devices/x3c/firmware/X3_C_v1.38_app.bin",
+        "path": "devices/x3c/firmware/X3_C_app.bin",
         "size": 1021468,
         "sha256": "45fdd952……",
         "matches": true
@@ -80,12 +80,12 @@
 ### `POST /api/firmware/upload?device=x3c`
 
 请求体：原始文件字节（`Content-Type: application/octet-stream`）。
-请求头：`X-Filename: X3_C_v1.38_app.bin`（可选，仅用于记录）。
+请求头：`X-Filename: X3_C_app.bin`（可选，仅用于记录）。
 
 成功：
 
 ```json
-{"ok": true, "device": "x3c", "path": "devices/x3c/firmware/X3_C_v1.38_app.bin",
+{"ok": true, "device": "x3c", "path": "devices/x3c/firmware/X3_C_app.bin",
  "size": 1021468, "sha256": "45fdd952……", "matches": true}
 ```
 
@@ -207,6 +207,7 @@ sha256 与原版不符（HTTP 400）：
 
 ## 6. 安全约定
 
+- 桌面窗口用 `POST /api/app/open-external` 请求系统默认浏览器打开链接。请求须来自当前服务的 `127.0.0.1` 同源页面，携带 `X-LumaFlash-App: open-external`。JSON 字段 `url` 只接受 `https://github.com/VailElla/LumaFlash` 和它的 `/issues` 页面。无窗口模式禁用此接口。系统无法打开浏览器时返回 503。
 - `build id` 只允许 `[0-9A-Za-z_.-]`，文件名只允许 basename，禁止 `..` 穿越。
 - 原版固件只保存在各设备目录的 `firmware/` 下（`.gitignore` 已忽略）。
 - 源码运行时，批量生成物保存在 `studio/builds/`，X3 USB 引闪固件缓存保存在 `keypatch/out/usb_trigger/`。两处均由 Git 忽略。

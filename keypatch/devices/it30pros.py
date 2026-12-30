@@ -23,6 +23,8 @@ _KEYPATCH_DIR = os.path.dirname(_HERE)
 if _KEYPATCH_DIR not in sys.path:
     sys.path.insert(0, _KEYPATCH_DIR)
 
+from identity_review import reviewed_layout, neutral_output  # noqa: E402
+
 from families import lighting  # noqa: E402
 from families.it30pros_gr import OPTION as TX_GR_SCROLL  # noqa: E402
 from families.cm4_proii import (  # noqa: E402
@@ -45,7 +47,7 @@ DEVICE = {
     "kind": "flash",
     "model": 'iT30Pro S',
     "firmware_version": 'V9.1.2',
-    "image": "devices/it30pros/firmware/iT30ProS_V1.07.bin",
+    "image": "devices/it30pros/firmware/iT30ProS_app.bin",
     "base": BASE,
     "sha256": 'f54deb64665cadb4927bfdf74553402cd33b6f392c3e74a5129bc2377fd16f55',
     "out_name": 'iT30ProS_V9.1.2_key{key:04X}.bin',
@@ -262,9 +264,11 @@ SPEC = IT30ProSpec(
 )
 
 
+@neutral_output(DEVICE)
 def apply(data: bytes, key: int, options: dict | None = None) -> tuple[bytes, list[dict]]:
     return apply_spec(SPEC, DEVICE, data, key, options=options)
 
 
+@reviewed_layout(DEVICE, apply)
 def verify(patched: bytes, key: int, options: dict | None = None) -> list[tuple[bool, str]]:
     return verify_spec(SPEC, DEVICE, patched, key, options=options)

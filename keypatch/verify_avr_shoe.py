@@ -96,7 +96,7 @@ class Lamp(Bench):
         )
         self.meter()
 
-    def meter(self):
+    def meter_ready(self):
         r, p = self.r, self.p
         r[0x648] = 4
         r[self.b.ready] = 1
@@ -105,6 +105,10 @@ class Lamp(Bench):
         r[p["vcap_addr"] : p["vcap_addr"] + 2] = (330).to_bytes(2, "little")
         if p.get("tbl2_ram"):
             r[p["tbl2_ram"]] = 1
+
+    def meter(self):
+        self.meter_ready()
+        r, p = self.r, self.p
         before = self.u.sp
         self.run(METER[self.d], budget=5000)
         assert self.u.sp == before

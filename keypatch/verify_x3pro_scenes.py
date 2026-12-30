@@ -13,7 +13,7 @@ from pathlib import Path
 from families import x3pro_scene as adapter
 from families.x3pro_scene import RECORDS, SCRATCH, STATE, STOP, F
 from families.x3pro_scene_code import CODE, ENTRIES, SHA256, SOURCE_SHA256, START
-from unicorn import UC_HOOK_CODE
+from unicorn import UC_HOOK_CODE, UC_HOOK_MEM_WRITE
 from unicorn.arm_const import (
     UC_ARM_REG_LR,
     UC_ARM_REG_PC,
@@ -27,6 +27,9 @@ from devices import load
 ROOT = Path(__file__).resolve().parents[1]
 SIZE = 0x6B0
 ERASED = b"\xff" * (STOP - RECORDS)
+SETTINGS = 0x081EC000
+INDEX = 0x20000684
+DIRTY = 0x2000067D
 ALL = tuple(adapter.SITES)
 
 
@@ -47,11 +50,14 @@ class Bank(_Transmitter):
         self.boot = F + b.boot
         self.flush = self.boot + 244
         self.steps = 0
+        self.settings_steps = 0
+        self.allow_settings_rotation = False
         self.erases = []
         self.fail = None
         self.locked = True
         self.cache = True
         u.mem_write(RECORDS, raw)
+        u.mem_write(INDEX, b"\xff" * 4)  # The native writer pre-increments the index.
         u.mem_map(0xBFA0000, 0x1000)
         u.mem_write(0xBFA07A0, struct.pack("<H", 2048))
         # Run the actual defaults routine. The request dispatcher and
@@ -98,7 +104,8 @@ class Bank(_Transmitter):
         elif pc == b.unlock + 0x134:
             assert not self.locked and not self.cache
             kind, bank, page, count = struct.unpack("<4I", u.mem_read(a, 16))
-            assert (kind, bank, count) == (2, 2, 1) and page in (120, 121)
+            assert (kind, bank, count) == (2, 2, 1)
+            assert page in (120, 121) or (self.allow_settings_rotation and page in (118, 119))
             self.erases.append(page)
             if self.fail == "erase":
                 result = 1
@@ -106,17 +113,25 @@ class Bank(_Transmitter):
                 u.mem_write(RECORDS + (page - 120) * 8192, b"\xff" * 8192)
         else:
             assert pc == b.unlock + 0x94 and not self.locked and not self.cache
-            assert a == 1 and RECORDS <= x <= STOP - 16 and x % 16 == 0
-            assert SCRATCH <= y <= SCRATCH + SIZE - 16
+            assert a == 1 and x % 16 == 0
             assert bytes(u.mem_read(x, 16)) == b"\xff" * 16
             data = bytes(u.mem_read(y, 16))
-            if self.fail == self.steps:
-                result = 1
-            elif self.fail == "verify":
-                u.mem_write(x, data[:5])
+            if SETTINGS <= x <= SETTINGS + 70 * 224 - 16:
+                assert y == 0x20000D38 + (x - SETTINGS) % 224
+                if self.fail == ("settings", self.settings_steps):
+                    result = 1
+                else:
+                    u.mem_write(x, data)
+                self.settings_steps += 1
             else:
-                u.mem_write(x, data)
-            self.steps += 1
+                assert RECORDS <= x <= STOP - 16 and SCRATCH <= y <= SCRATCH + SIZE - 16
+                if self.fail == self.steps:
+                    result = 1
+                elif self.fail == "verify":
+                    u.mem_write(x, data[:5])
+                else:
+                    u.mem_write(x, data)
+                self.steps += 1
         u.reg_write(UC_ARM_REG_R0, result)
         u.reg_write(UC_ARM_REG_PC, u.reg_read(UC_ARM_REG_LR) | 1)
 
@@ -134,6 +149,14 @@ class Bank(_Transmitter):
 
     def data(self):
         return bytes(self.u.mem_read(RECORDS, len(ERASED)))
+
+    def cold_boot(self):
+        # Carry only the two flash regions across reset. The native startup
+        # scans the settings journal and gates scene_boot on its stored mask.
+        q = Bank(self.id, self.data())
+        q.u.mem_write(SETTINGS, bytes(self.u.mem_read(SETTINGS, RECORDS - SETTINGS)))
+        q.call(q.boot + 0x248)
+        return q
 
     def lighting(self):
         return bytes(self.u.mem_read(self.groups, 160))
@@ -164,7 +187,9 @@ class Bank(_Transmitter):
 class Scenes(unittest.TestCase):
     def test_generated(self):
         folder = ROOT / "devices/x3pros/scenes"
-        source = b"".join((folder / f).read_bytes() for f in ("scenes.c", "screen.h"))
+        source = b"".join(
+            (folder / f).read_bytes() for f in ("scenes.c", "screen.h", "../../shared/scene_capture.h")
+        )
         self.assertEqual(hashlib.sha256(source).hexdigest(), SOURCE_SHA256)
         self.assertEqual(hashlib.sha256(CODE).hexdigest(), SHA256)
         self.assertLessEqual(START + len(CODE), adapter.END)
@@ -292,6 +317,103 @@ class Scenes(unittest.TestCase):
                 self.assertEqual(q.request(1, True), 7)
                 self.assertEqual(q.lighting()[8:10], bytes([30, 94]))
 
+    def test_presenter_and_dormant_fields(self):
+        from verify_x3pro_panel import call
+
+        for d in ALL:
+            for state in ("off", "auto", "multi", "disabled", "ttl"):
+                with self.subTest(d=d, state=state):
+                    q = Bank(d)
+                    setter = q.s.extras.sgp_cmp - 92
+                    if state == "off":
+                        call(q, setter, 0x20021000, 0, 4, 0)
+                    elif state == "auto":
+                        call(q, setter, 0x20021000, 0, 7, 1)
+                        call(q, setter, 0x20021000, 0, 6, 61)
+                    elif state == "multi":
+                        q.u.mem_write(q.native.glob_flags_ram, bytes([1, 0, 70, 0, 56]))
+                    elif state == "disabled":
+                        q.group(15, [0, 255, 30, 0x80, 50, 0, 24, 0, 56, 56])
+                    else:
+                        q.group(15, [1, 23, 30, 0x80, 50, 0, 24, 0, 56, 56])
+                    before = q.lighting()
+                    self.assertEqual(q.request(0), 6)
+                    self.assertEqual(q.lighting(), before)
+                    self.assertEqual(q.request(0, True), 7)
+                    if state == "off":
+                        self.assertEqual(q.lighting()[4], 10)
+                    elif state == "auto":
+                        self.assertEqual(q.lighting()[6:8], bytes([0, 1]))
+                    elif state == "multi":
+                        self.assertEqual(q.u.mem_read(q.native.glob_flags_ram, 5),
+                                         bytes([1, 5, 70, 5, 56]))
+                    elif state == "disabled":
+                        self.assertEqual(q.lighting()[151:154], bytes([80, 30, 0x80]))
+                    else:
+                        self.assertEqual(q.lighting()[150:154], bytes([0, 23, 30, 0x80]))
+
+    def test_saved_means_cold_boot_can_find_the_slot(self):
+        for d in ALL:
+            with self.subTest(d=d):
+                q = Bank(d)
+                q.call(q.boot - 0x854)  # Factory settings record with no presets.
+                q.example(2)
+                before = q.lighting()
+                self.assertEqual(q.request(0), 6)
+                cold = q.cold_boot()  # No service tick or orderly shutdown.
+                self.assertEqual(_byte(cold.u, cold.mask), 1)
+                self.assertEqual(cold.request(0, True), 7)
+                self.assertEqual(cold.lighting(), before)
+                self.assertEqual(_byte(q.u, DIRTY), 0)
+                q.call(q.boot + 0x1B0)  # Deferred settings service.
+                self.assertEqual(q.request(0), 6)
+                self.assertEqual((q.steps, q.settings_steps), (107, 28))
+                q.fail = ("settings", 41)  # Last settings word, including its marker.
+                self.assertEqual(q.request(1), 4)
+                self.assertEqual(_byte(q.u, q.mask), 1)
+                cold = q.cold_boot()
+                self.assertEqual(cold.request(0, True), 7)
+                self.assertEqual(cold.request(1, True), 1)
+                q.fail = None
+                self.assertEqual(q.request(1), 6)
+                self.assertEqual(q.cold_boot().request(1, True), 7)
+
+    def test_new_slot_at_settings_rollover(self):
+        for d in ALL:
+            with self.subTest(d=d):
+                q = Bank(d)
+                q.example(2)
+                first = q.lighting()
+                self.assertEqual(q.request(0), 6)
+                # Fill the native journal with copies of its real first entry.
+                q.u.mem_write(SETTINGS, bytes(q.u.mem_read(SETTINGS, 224)) * 70)
+                q.u.mem_write(INDEX, struct.pack("<I", 69))
+                q.allow_settings_rotation = True
+                q.example(3)
+                second = q.lighting()
+                self.assertEqual(q.request(1), 6)
+                self.assertEqual(q.erases, [118, 119])
+                self.assertEqual(_byte(q.u, INDEX), 0)
+                after = q.cold_boot()
+                for slot, expected in enumerate((first, second)):
+                    self.assertEqual(after.request(slot, True), 7)
+                    self.assertEqual(after.lighting(), expected)
+
+    def test_settings_write_cuts_keep_the_old_slot(self):
+        for cut in range(14):
+            with self.subTest(cut=cut):
+                q = Bank()
+                q.example(2)
+                expected = q.lighting()
+                self.assertEqual(q.request(0), 6)
+                q.example(3)
+                q.fail = ("settings", 14 + cut)
+                self.assertEqual(q.request(1), 4)
+                after = q.cold_boot()
+                self.assertEqual(after.request(1, True), 1)
+                self.assertEqual(after.request(0, True), 7)
+                self.assertEqual(after.lighting(), expected)
+
     def test_validation_and_ranges(self):
         for d in ALL:
             q = Bank(d)
@@ -311,8 +433,15 @@ class Scenes(unittest.TestCase):
                 (9, 101),
             ):
                 q.example(1)
+                if i == 6:
+                    _put(q.u, q.groups + 157, 0)  # Invalid manual zoom.
                 _put(q.u, q.groups + 150 + i, v)
                 self.assertEqual(q.request(0), 2, (d, i))
+                self.assertEqual(q.data(), good)
+            for multi in ([129, 0, 70, 5, 56], [129, 5, 70, 0, 56]):
+                q.example(1)
+                q.u.mem_write(q.native.glob_flags_ram, bytes(multi))
+                self.assertEqual(q.request(0), 2)
                 self.assertEqual(q.data(), good)
             q.example(1)
             _put(q.u, q.groups + (30 if d == "x3pron" else 50), 1)
@@ -385,6 +514,54 @@ class Scenes(unittest.TestCase):
         self.assertEqual(corrupt.request(1), 5)
         self.assertEqual(corrupt.steps, 0)
         self.assertFalse(corrupt.erases)
+
+    def test_native_touch_save_through_flash_driver(self):
+        sys.path.insert(0, str(ROOT / "devices/x3pros/group_controls"))
+        from board import Board, PAGE
+
+        # View constructors reached from goto_preset. Let the native
+        # presenter and request dispatcher execute on the same CPU.
+        views = {
+            "x3pro": 0x0808CEB0, "x3pros": 0x0808A71C, "x3pron": 0x0808AA9C,
+            "x3prof": 0x0808A5C8, "x3proo": 0x0808A67C,
+        }
+
+        def unlock(u, access, address, size, value, context):
+            if value == 0xCDEF89AB:  # KEYR second write clears CR.LOCK
+                u.mem_write(0x40022028, bytes(4))
+
+        for d in ALL:
+            with self.subTest(d=d):
+                q = Board(build(d), device=d, focus=0)
+                e = q.spec.extras
+                pending = e.g_groups - 0x68F
+                mask = e.g_groups - 0x53C + 7
+                q.cpu.mem_map(0x40022000, 4096)
+                q.cpu.mem_map(0x40030000, 4096)
+                q.cpu.hook_add(UC_HOOK_MEM_WRITE, unlock, begin=0x40022008, end=0x40022008)
+                q.cpu.mem_write(RECORDS, ERASED)
+                q.call(e.default_lang_store - 88)
+                q.write(INDEX, 0xFFFFFFFF)
+                q.call(F + adapter.SITES[d].boot - 0x854)
+                q.call(e.sgp_cmp - 92, q.MODEL, 0, 4, 0)
+                self.assertEqual(q.group(0)[4], 0)
+                q.write(PAGE, 13, 1)
+                q.call(views[d], q.VIEW)
+                q.call(views[d] - 0x104, q.PRESENTER, q.VIEW)
+                q.write(q.PRESENTER + 8, q.MODEL)
+                q.write(q.MODEL, q.PRESENTER + 4)
+                q.write(q.VIEW + 60, q.PRESENTER)
+                q.view_call(0x0C)
+                q.tick(16)
+                q.tap(160, 65)
+                q.tick(18)
+                q.tap(225, 295)
+                self.assertEqual((q.read(pending), q.read(mask)), (1, 0))
+                q.call(e.preset_apply + 232)
+                self.assertEqual((q.read(STATE + 8), q.read(pending), q.read(mask)), (6, 0, 1))
+                self.assertEqual(q.read(SETTINGS + 224 + 0xD2), 1)
+                self.assertEqual(q.read(RECORDS + 7 + 4), 10)
+                self.assertEqual(q.group(0)[4], 0)
 
     def test_ui_mask_publication(self):
         for d in ALL:

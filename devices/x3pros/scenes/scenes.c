@@ -1,6 +1,7 @@
 /* Eight X3 Pro slots. Only lighting values are part of a scene. */
 #include <stdint.h>
 #include <stddef.h>
+#include "../../shared/scene_capture.h"
 
 typedef uint8_t u8;
 typedef uint16_t u16;
@@ -14,7 +15,7 @@ typedef uint32_t u32;
 typedef struct {
     u32 draw, hal, text, ticks, modal, drawer;
     u32 groups, config, multi, mask, tcm, ttl, limit, boost, panel;
-    u32 unlock, erase, cache, scratch, contact;
+    u32 unlock, erase, cache, scratch, contact, write_settings;
 } Board;
 #define P ((const Board *)0x081e6000u)
 #define LOW (B(0x20000e12u)==0x96)
@@ -22,6 +23,10 @@ typedef struct {
 #define SNAPSHOT 0x20183100u
 #define SAVE B(0x2000067du)
 #define MASK B(P->mask)
+#define SETTINGS_INDEX W(0x20000684u)
+#define SETTINGS_BASE 0x081ec000u
+#define SETTINGS_SIZE 224u
+#define SETTINGS_COUNT 70u
 #define SIZE 0x6b0u
 #define PAGE 8192u
 #define BASE 0x081f0000u
@@ -51,7 +56,7 @@ typedef struct {
 } Record;
 typedef struct { u32 magic, expiry, message; } Status;
 enum { OK, EMPTY, INVALID, RANGE, WRITE, BAD, SAVED, LOADED };
-_Static_assert(sizeof(Board)<=128 && sizeof(Slot)==205 && sizeof(Row)==10, "ABI");
+_Static_assert(sizeof(Board)<=96 && sizeof(Slot)==205 && sizeof(Row)==10, "ABI");
 _Static_assert(sizeof(Record)==SIZE && offsetof(Record,last)==0x6a0, "preset layout");
 
 static unsigned enter(void) {
@@ -139,6 +144,25 @@ static int temperature(unsigned v) { return !v || (v>=18 && v<=100); }
 static int zoom(unsigned v) {
     return v==0 || v==24 || v==28 || v==35 || v==50 || v==70 ||
            v==80 || v==105 || v==135 || v==200;
+}
+/* The live presenter accepts OFF with no remembered brightness and the
+ * camera can update AUTO with a focal length between manual stops. Match
+ * native defaults in the draft only. Never relax validation of flash. */
+static void capture(Slot *s) {
+    copy(s->rows,(const void *)P->groups,160);
+    copy(s->multi,(const void *)P->multi,5);
+    for (unsigned i=0;i<16;++i) {
+        Row *g=s->rows+i;
+        g->lamp=lf_scene_lamp(g->lamp,g->lamp&128);
+        g->zoom=lf_scene_zoom(g->zoom,g->automatic,zoom(g->zoom),0);
+        g->mode=lf_scene_mode(g->mode,g->flags,i,P->ttl);
+        g->power=lf_scene_power(g->power,!g->mode && (g->flags&0x40),
+                                g->power<=130 || g->power==254,80);
+    }
+    if (!(s->multi[0]&128)) {
+        if (!s->multi[1]) s->multi[1]=5;
+        if (!s->multi[3]) s->multi[3]=5;
+    }
 }
 static int valid(const Slot *s,int extended) {
     for (unsigned i=0;i<16;++i) {
@@ -231,8 +255,7 @@ static int store(unsigned i) {
     }
     if (i<8) {
         Slot *s=&t->slot[i];
-        copy(s->rows,(const void *)P->groups,160);
-        copy(s->multi,(const void *)P->multi,5);
+        capture(s);
         int fail=valid(s,1);
         if (fail) return fail;
         t->active|=BIT(i);
@@ -282,12 +305,32 @@ static int load(unsigned i) {
     SAVE=1;
     return OK;
 }
+/* The stock cold-start code skips the preset bank entirely when the
+ * settings journal has no occupied slots. The native writer manages
+ * its own interrupts and rotation, and has no success return value. */
+static int save_mask(void) {
+    SAVE=0;
+    FN(P->write_settings,void,void)();
+    u32 n=SETTINGS_INDEX;
+    if (n>=SETTINGS_COUNT) return WRITE;
+    u32 addr=SETTINGS_BASE+n*SETTINGS_SIZE;
+    return W(SETTINGS_BASE)==MAGIC && W(addr)==MAGIC &&
+           B(addr+0xd8)==0x5a && B(addr+0xd2)==MASK ? OK : WRITE;
+}
 static void update(unsigned i) {
     unsigned irq=enter();
+    unsigned previous=MASK;
     int res=WRITE;
     if (!FN(P->cache,unsigned,void)()) res=store(i);
     if (FN(P->cache-20,unsigned,void)()) res=WRITE;
     leave(irq);
+    if (i<8 && MASK!=previous) {
+        if (res==OK) res=irq?WRITE:save_mask();
+        if (res!=OK) {
+            MASK=previous;
+            SAVE=1;
+        }
+    }
     if (i<8 || res) note(res?res:SAVED);
 }
 void scene_save(unsigned i) {

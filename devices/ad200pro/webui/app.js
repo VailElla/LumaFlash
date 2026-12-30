@@ -818,7 +818,7 @@
       const target = state.apiBase || '当前源';
       $('bannerText').innerHTML =
         '模拟器未连接：无法连接后端（' + esc(target) + '）。请先启动：' +
-        '<code>python run_sim.py sim.server firmware/AD200pro_V1.60.bin --port 8765</code> ' +
+        '<code>python run_sim.py sim.server firmware/AD200pro_app.bin --port 8765</code> ' +
         '或 <code>python webui/mock_server.py --port 8766</code>' +
         (err && err.message ? '。原因：' + esc(err.message) : '');
     }

@@ -169,7 +169,9 @@ class OnlineTests(unittest.TestCase):
             args = dict(source=catalog["source"], id="x2ts", sha256=row["sha256"])
             first = post("download", **args)
             self.assertNotIn("token", first)
-            self.assertEqual(first["base_required"]["base_sha256"], local_patch.sha(base))
+            self.assertEqual(first["base_required"], {"base_size": len(base), "base_kind": "device"})
+            self.assertNotIn(local_patch.sha(base), json.dumps(catalog))
+            self.assertNotIn("X2T.bin", json.dumps(catalog))
             with self.assertRaises(urllib.error.HTTPError):
                 post("download", **args, base=base64.b64encode(output).decode())
             with self.assertRaises(urllib.error.HTTPError):

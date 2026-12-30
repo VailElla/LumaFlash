@@ -3,7 +3,7 @@
 
 固件格式
 --------
-* 原版文件：``devices/v350o/firmware/V350O_V1.0.dfu``（46,681 B，ST DfuSe v1.1a 容器，
+* 原版文件：``devices/v350o/firmware/V350O_app.dfu``（46,681 B，ST DfuSe v1.1a 容器，
   裸 Cortex-M0 payload 46,372 B，加载基址 ``0x08003000``）。
 * 保留 ST DfuSe v1.1a 格式，扩展 800 字节并更新长度和 CRC32。
 
@@ -38,7 +38,7 @@ DEVICE = {
     "kind": "flash",
     "model": "V350O",
     "firmware_version": "V9.1.2",
-    "image": "devices/v350o/firmware/V350O_V1.0.dfu",
+    "image": "devices/v350o/firmware/V350O_app.dfu",
     "base": 0x08003000,
     "sha256": "a44e8836e4342a5da915be4fe215c24fb67f23aac42372b62626134af7c7d383",
     "out_name": "V350O_V1.0_key{key:04X}.dfu",

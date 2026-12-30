@@ -71,7 +71,7 @@ class X3UsbSpec:
 SPECS: dict[str, X3UsbSpec] = {
     "x3c": X3UsbSpec(
         model="x3c",
-        fw_relpath="devices/x3c/firmware/X3_C_v1.38_app.bin",
+        fw_relpath="devices/x3c/firmware/X3_C_app.bin",
         out_handler=0x0801AEA8,
         hook_out=0x0801AEC6,
         rearm_va=0x0801AEEA,
@@ -84,7 +84,7 @@ SPECS: dict[str, X3UsbSpec] = {
     ),
     "x3s": X3UsbSpec(
         model="x3s",
-        fw_relpath="devices/x3s/firmware/X3_S_v1.25_app.bin",
+        fw_relpath="devices/x3s/firmware/X3_S_app.bin",
         out_handler=0x0801AD90,
         hook_out=0x0801ADAE,
         rearm_va=0x0801ADD2,
@@ -97,7 +97,7 @@ SPECS: dict[str, X3UsbSpec] = {
     ),
     "x3n": X3UsbSpec(
         model="x3n",
-        fw_relpath="devices/x3n/firmware/X3_N_v1.27_app.bin",
+        fw_relpath="devices/x3n/firmware/X3_N_app.bin",
         out_handler=0x0801AD90,
         hook_out=0x0801ADAE,
         rearm_va=0x0801ADD2,
@@ -110,7 +110,7 @@ SPECS: dict[str, X3UsbSpec] = {
     ),
     "x3f": X3UsbSpec(
         model="x3f",
-        fw_relpath="devices/x3f/firmware/X3_F_v1.21_app.bin",
+        fw_relpath="devices/x3f/firmware/X3_F_app.bin",
         out_handler=0x0801AD90,
         hook_out=0x0801ADAE,
         rearm_va=0x0801ADD2,
@@ -123,7 +123,7 @@ SPECS: dict[str, X3UsbSpec] = {
     ),
     "x3o": X3UsbSpec(
         model="x3o",
-        fw_relpath="devices/x3o/firmware/X3_O_v1.09_APP.bin",
+        fw_relpath="devices/x3o/firmware/X3_O_app.bin",
         out_handler=0x0801AD4C,
         hook_out=0x0801AD6A,
         rearm_va=0x0801AD8E,
@@ -136,7 +136,7 @@ SPECS: dict[str, X3UsbSpec] = {
     ),
     "x3l": X3UsbSpec(
         model="x3l",
-        fw_relpath="devices/x3l/firmware/X3_L_v1.12_app.bin",
+        fw_relpath="devices/x3l/firmware/X3_L_app.bin",
         out_handler=0x0801ADE4,
         hook_out=0x0801AE02,
         rearm_va=0x0801AE26,

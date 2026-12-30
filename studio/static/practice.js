@@ -1338,7 +1338,7 @@ function inspector(card) {
     testDevice(card) : dispatch(card, "action", {action:name, params});
   const command = (name, label, params = {}) => can(name) && [label, () => action(name, params)];
   const set = params => dispatch(card, "configure", {params});
-  const open = new Set(Array.from($("capControls").querySelectorAll("details[open] summary")).map(e => e.textContent));
+  const open = new Set(Array.from($("capControls").querySelectorAll("details[open] summary")).map(e => LumaLanguage.source(e)));
   const rows = [];
   const radio = section("无线与配对", true);
   const fields = fieldGroup(radio);
@@ -1408,8 +1408,12 @@ function inspector(card) {
       sync_mode => action("set_sync_mode",{sync_mode}));
     if (can("set_sync_mode") && d.sync_mode === "REAR")
       exposure.append(element("small", "按相机给出的晚沿模拟释放。帘别标记和测光保留时间取决于设备与协议。"));
-    if (d.firmware_mode === "patched" && caps.ttl_menu.tx?.enabled) field(exposure,"TTL 发射",
-      [["standard","原版协议"],["linear","增强协议"]],d.ttl_protocol,ttl_protocol => set({ttl_protocol}));
+    if (d.firmware_mode === "patched" && caps.ttl_menu.tx?.enabled) {
+      const local = caps.linear_head && !d.x5_sha256;
+      field(exposure, local ? "TTL 发射与本灯" : "TTL 发射",
+        [["standard","原版协议"],["linear",local ? "增强协议 · 精准线性" : "增强协议"]],
+        d.ttl_protocol,ttl_protocol => set({ttl_protocol}));
+    }
     if (can("multi_fire")) {
       for (const [name,label] of [["multi_times","频闪次数"],["multi_hz","频率 · Hz"]]) {
         const input = inputField(exposure, label, "number", d[name], {...d.multiSettings[name],required:true});
@@ -1600,6 +1604,6 @@ function inspector(card) {
   for (const [code, note] of Object.entries(caps.unverified)) table.append(element("p",code + " · " + note));
   features.append(table);
   rows.push(features);
-  for (const item of rows) if ($("capControls").childElementCount) item.open = open.has(item.querySelector("summary").textContent);
+  for (const item of rows) if ($("capControls").childElementCount) item.open = open.has(LumaLanguage.source(item.querySelector("summary")));
   $("capControls").replaceChildren(...rows);
 }

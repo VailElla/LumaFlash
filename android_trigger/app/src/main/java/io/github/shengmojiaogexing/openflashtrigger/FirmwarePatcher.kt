@@ -447,7 +447,7 @@ object FirmwarePatcher {
 
     fun saveImportedStock(context: Context, item: DeviceCatalogItem, rawBytes: ByteArray, origName: String): ByteArray {
         val extracted = if (rawBytes.size >= 4 && rawBytes[0] == 'P'.code.toByte() && rawBytes[1] == 'K'.code.toByte()) {
-            FirmwareProbe.extractFromZip(rawBytes, origName).first
+            FirmwareProbe.extractFromZip(rawBytes, origName, item.stockSha256).first
         } else {
             rawBytes
         }
@@ -495,7 +495,7 @@ object FirmwarePatcher {
                 val raw = conn.inputStream.use { it.readBytes() }
                 conn.disconnect()
                 val extracted = if (raw.size >= 4 && raw[0] == 'P'.code.toByte() && raw[1] == 'K'.code.toByte()) {
-                    FirmwareProbe.extractFromZip(raw, urlStr).first
+                    FirmwareProbe.extractFromZip(raw, urlStr, item.stockSha256).first
                 } else {
                     raw
                 }

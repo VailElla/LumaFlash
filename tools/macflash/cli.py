@@ -55,10 +55,10 @@ EPILOG = """\
   python tools/macflash/cli.py --probe
 
   # 3) 空跑：打印块数 / 每块 sum / 总帧数 / 是否容器（完全不碰 USB）
-  python tools/macflash/cli.py --dry-run devices/x3s/firmware/X3_S_v1.25_app.bin
+  python tools/macflash/cli.py --dry-run devices/x3s/firmware/X3_S_app.bin
 
   # 4) 真刷（擦除后写入，务必先备份原版固件）
-  python tools/macflash/cli.py --flash devices/x3s/firmware/X3_S_v1.25_app.bin --yes-i-understand
+  python tools/macflash/cli.py --flash devices/x3s/firmware/X3_S_app.bin --yes-i-understand
 
 恢复原版:
   若设备不开机，按机型说明重新进入升级模式，用官方 G3 识别 0483:572B 后刷回原版 .bin。

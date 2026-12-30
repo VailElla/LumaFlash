@@ -49,6 +49,7 @@ internal fun PickerEntry.pickerFamily(): String {
     // Older release manifests predate the family field. Group names are for
     // browsing only. A board is always selected using its own verified key.
     when (target.id) {
+        "v100" -> return "V100"
         "ad600bm_g3", "ad600m" -> return "AD600M / AD600BM"
         "it32_wz" -> return "iT32"
         "ad100proii" -> return "AD100 Pro II"
@@ -155,7 +156,7 @@ internal class FirmwarePicker(
         inset(12)
     }
     private val query = EditText(context).apply {
-        hint = if (entries.isEmpty()) "搜索型号、卡口或文件名" else "搜索型号、卡口或基版"
+        hint = Language.text(if (entries.isEmpty()) "搜索型号、卡口或文件名" else "搜索型号、卡口或基版")
         isSingleLine = true
         studioSize(16)
         imeOptions = EditorInfo.IME_ACTION_SEARCH
@@ -188,9 +189,9 @@ internal class FirmwarePicker(
             }
             val content = cell.getChildAt(0) as ViewGroup
             val item = getItem(position)
-            (content.getChildAt(0) as TextView).text = item.title
+            (content.getChildAt(0) as TextView).localizedText = item.title
             (content.getChildAt(1) as TextView).apply {
-                text = item.hint
+                localizedText = item.hint
                 shown(item.hint.isNotBlank() && item.hint != item.title)
             }
             return cell
@@ -290,30 +291,32 @@ internal class FirmwarePicker(
                     render()
                 }
                 button.isSelected = active
-                button.contentDescription = if (name.isEmpty()) "全部卡口" else "$name 卡口"
+                button.localizedDescription = if (name.isEmpty()) "全部卡口" else "$name 卡口"
                 button.minWidth = context.dp(48)
                 filters.slot(button, start = if (name.isEmpty()) 0 else 6)
             }
         }
-        val filtered = if (mount.isEmpty()) visible else visible.filter { entries[it]?.target?.mount == mount }
+        val filtered = if (mount.isEmpty()) visible else visible.filter {
+            entries[it]?.target?.let { t -> t.mount == mount || t.id == "v100" } == true
+        }
         choices = firmwareChoices(filtered, entries, family, label)
-        title.text = when {
+        title.localizedText = when {
             id != null -> "确认固件"
             entries.isEmpty() -> "选择包内固件"
-            family != null -> family
+            family != null -> family.orEmpty()
             else -> "选择设备"
         }
         back.shown(family != null || id != null)
         query.shown(id == null)
         list.shown(id == null)
-        hint.text = when {
+        hint.localizedText = when {
             id != null -> label(id)
             choices.isEmpty() -> "没有匹配项。请清除搜索或返回上一级。"
             entries.isNotEmpty() && family == null -> "${choices.size} 个型号 · 请先选择机身"
             entries.isEmpty() -> "${choices.size} 个文件 · 请核对完整路径和版本"
             else -> "${choices.size} 个版本 · 按卡口和硬件版本核对"
         }
-        warning.text = if (id != null && (entries[id]?.target?.id == "x3pron" || label(id).contains("X3 Pro N", true))) {
+        warning.localizedText = if (id != null && (entries[id]?.target?.id == "x3pron" || label(id).contains("X3 Pro N", true))) {
             "X3 Pro N 完整固件会修改热靴固件。如需保留，请改用桌面本机制作并关闭双芯片 TTL 试用。"
         } else {
             pickerVersionGuidance(family, advice && family != null && choices.any { it.title.startsWith("建议 · ") })

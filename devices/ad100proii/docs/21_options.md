@@ -130,7 +130,7 @@
 
 | 字段 | 取值 |
 |---|---|
-| `image` | `devices/ad100proii/firmware/AD100ProII_RF433V1_07.bin`（与仓库 22 台一致） |
+| `image` | `devices/ad100proii/firmware/AD100ProII_app.bin`（与仓库 22 台一致） |
 | `sha256` | `5dd2dd434e0ca531a57fd5ad397a9de1cf4e8acf2374aa6bfc5d7fed17c135dc`（**显式字面量**） |
 | `out_size` | `368640`（延长后长度，keypatch 用它校验输出） |
 | `out_size` 消费方 | CLI `keypatch.py` / `studio/server.py` / `selftest.py` 三处长度校验均以此声明为准（未声明设备强制等长） |

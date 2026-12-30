@@ -40,7 +40,7 @@ DEVICE = {
     "kind": "flash",
     "model": 'AD300Pro II',
     "firmware_version": 'V9.1.2',
-    "image": "devices/ad300proii/firmware/AD300ProII_App_V1_05.bin",
+    "image": "devices/ad300proii/firmware/AD300ProII_app.bin",
     "base": BASE,
     "sha256": '04ce6640f12da299bb205165900fa09228f5352e26184bef778b267fa5a718b3',
     "out_name": 'AD300ProII_App_V9_1_2_key{key:04X}.bin',

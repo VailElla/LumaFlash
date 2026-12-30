@@ -21,7 +21,7 @@ from capstone.arm import ARM_OP_MEM, ARM_OP_IMM, ARM_REG_PC, ARM_REG_SP, ARM_REG
 BASE = 0x08003000
 HERE = os.path.dirname(os.path.abspath(__file__))
 REPO = os.path.abspath(os.path.join(HERE, '..', '..', '..'))  # repo root
-BIN = os.path.join(REPO, 'devices', 'ad200pro', 'firmware', 'AD200pro_V1.60.bin')
+BIN = os.path.join(REPO, 'devices', 'ad200pro', 'firmware', 'AD200pro_app.bin')
 
 DATA = open(BIN, 'rb').read()
 SIZE = len(DATA)

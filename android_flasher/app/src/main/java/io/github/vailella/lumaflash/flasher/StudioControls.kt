@@ -105,7 +105,7 @@ internal fun LinearLayout.divider(top: Int = 0) =
 
 internal fun Context.label(value: String, size: Int = 14, color: Int = StudioColors.ink, bold: Boolean = false) =
     TextView(this).apply {
-        text = value
+        localizedText = value
         studioSize(size)
         setTextColor(color)
         if (bold) typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
@@ -120,7 +120,7 @@ internal fun Context.action(
     tint: Int = StudioColors.ink,
     press: () -> Unit
 ) = Button(this).apply {
-    text = title
+    localizedText = title
     isAllCaps = false
     studioSize(14)
     typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
@@ -187,7 +187,7 @@ internal class Symbol(context: Context, mark: Mark, color: Int) : View(context) 
 
 internal fun Context.glyph(mark: Mark, color: Int, description: String, click: () -> Unit) =
     Symbol(this, mark, color).apply {
-        contentDescription = description
+        localizedDescription = description
         inset(13)
         background = clickSurface(Color.TRANSPARENT)
         isFocusable = true

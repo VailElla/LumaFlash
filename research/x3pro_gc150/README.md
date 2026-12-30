@@ -74,7 +74,7 @@ python3 -B research/x3pro_gc150/observe.py --seconds 60
 
 ### 复核原版主控和模拟增强引擎
 
-在独立环境准备 `unicorn==2.1.4` 和 `capstone==5.0.7`。按 [官方源清单](../../studio/official_sources.json) 将自行取得的原版文件放到 `devices/<设备目录>/firmware/<expected_filename>`。可用环境变量 `LIGHT_FIRMWARE_ROOT` 指向含此目录结构的其他根目录。脚本按 SHA-256 核对输入，不自动下载、不生成可刷写文件。
+在独立环境准备 `unicorn==2.1.4` 和 `capstone==5.0.7`。按 [设备校验登记](../../keypatch/target_identity.py) 将自行取得的原版文件放到 `devices/<设备目录>/firmware/<expected_filename>`。可用环境变量 `LIGHT_FIRMWARE_ROOT` 指向含此目录结构的其他根目录。脚本按 SHA-256 核对输入，不自动下载、不生成可刷写文件。
 
 ```sh
 # 仅需 X3 Pro S V1.11。重建测试镜像，在 UART 入口截获输出

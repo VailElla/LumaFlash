@@ -101,7 +101,7 @@ class MainActivity : AppCompatActivity() {
         if (uri == null) {
             finishImport(null, "已取消选择输入文件。")
         } else {
-            screen.stage.text = "正在本机合成并核对固件…"
+            screen.stage.localizedText = "正在本机合成并核对固件…"
             worker.execute {
                 try {
                     val stream = requireNotNull(contentResolver.openInputStream(uri)) { "无法打开输入文件" }
@@ -143,7 +143,7 @@ class MainActivity : AppCompatActivity() {
                     if (identity == null && connectedDevices().any { it.identity == expected.identity }) return
                     if (!session.detach(identity ?: expected.identity)) return
                     usbMessage = "USB 已断开。请让原设备重新进入升级模式，接回 OTG 并重新授权。"
-                    if (session.active?.detached == true) screen.stage.text = "连接中断，已停止刷写"
+                    if (session.active?.detached == true) screen.stage.localizedText = "连接中断，已停止刷写"
                     appendLog("USB OTG 设备已断开")
                     refreshUiState()
                 }
@@ -162,6 +162,8 @@ class MainActivity : AppCompatActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         delegate.localNightMode = appearance.mode
         super.onCreate(savedInstanceState)
+        Language.load(this)
+        title = Language.text("LumaFlash 刷写器")
         StudioColors.configure(resources.configuration.uiMode)
         screen = createWorkspace()
         setContentView(screen)
@@ -244,7 +246,7 @@ class MainActivity : AppCompatActivity() {
             when {
                 showingPractice -> showPractice(false)
                 session.active != null -> cancelAttempt()
-                session.importing -> Toast.makeText(this@MainActivity, "正在校验文件，请稍候。", Toast.LENGTH_SHORT).show()
+                session.importing -> Toast.makeText(this@MainActivity, Language.text("正在校验文件，请稍候。"), Toast.LENGTH_SHORT).show()
             }
         }
     }
@@ -293,11 +295,19 @@ class MainActivity : AppCompatActivity() {
     private fun openProject() = openProjectLink("https://github.com/VailElla/LumaFlash")
 
     private fun openProjectLink(url: String) {
-        if (session.active != null) return
+        if (session.active != null) {
+            Toast.makeText(this, "请等待当前任务结束后再打开链接。", Toast.LENGTH_SHORT).show()
+            return
+        }
         try {
-            startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
+            startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)).apply {
+                // Resolve the default HTTPS browser, not the GitHub App Link handler.
+                selector = Intent(Intent.ACTION_VIEW, Uri.parse("https://")).addCategory(Intent.CATEGORY_BROWSABLE)
+            })
         } catch (_: ActivityNotFoundException) {
-            Toast.makeText(this, "没有可打开此链接的应用，请访问 $url", Toast.LENGTH_LONG).show()
+            Toast.makeText(this, Language.text("未找到浏览器，请手动访问 $url"), Toast.LENGTH_LONG).show()
+        } catch (_: SecurityException) {
+            Toast.makeText(this, Language.text("系统不允许打开浏览器，请手动访问 $url"), Toast.LENGTH_LONG).show()
         }
     }
 
@@ -321,6 +331,11 @@ class MainActivity : AppCompatActivity() {
                         .setMessage(messages.joinToString("\n\n")).setPositiveButton("关闭", null).show()
                 })
             }
+            add((if (Language.current == "zh") "English" else "中文") to {
+                Language.toggle(this@MainActivity)
+                title = Language.text("LumaFlash 刷写器")
+                screen.refreshLanguage()
+            })
             add("外观 · ${appearance.title}" to ::chooseAppearance)
             add("界面字号 · $studioFontPercent%" to ::chooseFontSize)
             add("使用说明" to {
@@ -333,7 +348,7 @@ class MainActivity : AppCompatActivity() {
                     .setMessage(instructions).setPositiveButton("知道了", null).show()
             })
             add("☆  GitHub 项目（可选 Star）" to ::openProject)
-            add("问题反馈 / 提建议" to { openProjectLink("https://github.com/VailElla/LumaFlash/issues/new") })
+            add("问题反馈 / 提建议" to { openProjectLink("https://github.com/VailElla/LumaFlash/issues") })
         }
         StudioDialog(this).setTitle("设置与记录")
             .setItems(choices.map { it.first }.toTypedArray()) { _, index -> choices[index].second() }
@@ -342,7 +357,7 @@ class MainActivity : AppCompatActivity() {
 
     private fun chooseSource() {
         val editor = EditText(this).apply {
-            hint = "留空恢复默认 HTTPS 地址"
+            hint = Language.text("留空恢复默认 HTTPS 地址")
             setText(source())
             inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_URI
         }
@@ -356,7 +371,7 @@ class MainActivity : AppCompatActivity() {
             val target = editor.text.toString().trim().ifBlank { DEFAULT_SOURCE }
             val url = runCatching { URI(target) }.getOrNull()
             if (url?.scheme != "https" || url.host == null || url.userInfo != null) {
-                editor.error = "请输入有效的 HTTPS 地址。"
+                editor.error = Language.text("请输入有效的 HTTPS 地址。")
                 return@setOnClickListener
             }
             dialog.dismiss()
@@ -374,7 +389,7 @@ class MainActivity : AppCompatActivity() {
     private fun choosePairing() {
         if (session.active != null || session.importing) return
         val key = EditText(this).apply {
-            hint = "4 位十六进制"
+            hint = Language.text("4 位十六进制")
             inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD
             filters = arrayOf(InputFilter.AllCaps(), InputFilter.LengthFilter(4))
             setText(if (pairing == Pairing.PUBLIC) "" else pairing)
@@ -400,7 +415,7 @@ class MainActivity : AppCompatActivity() {
         dialog.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener { adopt(Pairing.PUBLIC) }
         dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
             val value = runCatching { Pairing.validate(key.text.toString().trim()) }
-            if (value.isSuccess) adopt(value.getOrThrow()) else key.error = value.exceptionOrNull()?.message
+            if (value.isSuccess) adopt(value.getOrThrow()) else key.error = value.exceptionOrNull()?.message?.let(Language::text)
         }
     }
 
@@ -409,7 +424,7 @@ class MainActivity : AppCompatActivity() {
         val info = buildString {
             file.target?.let { target ->
                 appendLine(target.displayChoiceLabel())
-                appendLine("发行版本 · ${target.version}")
+                appendLine("发行版本 · ${displayVersion(target.version)}")
                 appendLine("目标 ID · ${target.id}")
             }
             appendLine(file.filename)
@@ -457,7 +472,7 @@ class MainActivity : AppCompatActivity() {
         fun stop() {
             if (session.active !== attempt) return
             attempt.stop()
-            screen.stage.text = "正在中止，请等待任务结束。"
+            screen.stage.localizedText = "正在中止，请等待任务结束。"
             refreshUiState()
         }
         if (attempt.dryRun) stop() else StudioDialog(this).setTitle("中止真机写入？")
@@ -471,14 +486,14 @@ class MainActivity : AppCompatActivity() {
         try {
             pickReferenceLauncher.launch(arrayOf("*/*"))
         } catch (_: Exception) {
-            Toast.makeText(this, "无法打开本机文件选择器。", Toast.LENGTH_SHORT).show()
+            Toast.makeText(this, Language.text("无法打开本机文件选择器。"), Toast.LENGTH_SHORT).show()
         }
     }
 
     private fun showFirmwareReference(uri: Uri) {
         if (checkingReference || showingPractice || session.importing || session.active != null) return
         val catalog = library.active?.catalog ?: run {
-            Toast.makeText(this, "本机固件目录尚未就绪，请稍后再试。", Toast.LENGTH_SHORT).show()
+            Toast.makeText(this, Language.text("本机固件目录尚未就绪，请稍后再试。"), Toast.LENGTH_SHORT).show()
             return
         }
         checkingReference = true
@@ -523,7 +538,7 @@ class MainActivity : AppCompatActivity() {
         importError = null
         lastOutcome = null
         screen.progress.progress = 0
-        screen.stage.text = message
+        screen.stage.localizedText = message
         refreshUiState()
         screen.top()
     }
@@ -538,7 +553,7 @@ class MainActivity : AppCompatActivity() {
 
     private fun appendLog(msg: String) {
         if (messages.size == 100) messages.removeFirst()
-        messages.addLast(timeFmt.format(Date()) + "  " + msg)
+        messages.addLast(timeFmt.format(Date()) + "  " + safeOperationLog(msg))
     }
 
     private fun confirmPackPairing(onCancel: () -> Unit = {}, action: () -> Unit) {
@@ -678,7 +693,7 @@ class MainActivity : AppCompatActivity() {
 
     private fun loadFirmwareFromUri(uri: Uri) {
         if (session.active != null || !session.importing) return
-        screen.stage.text = "正在校验本地固件…"
+        screen.stage.localizedText = "正在校验本地固件…"
         refreshUiState()
         worker.execute {
             try {
@@ -726,15 +741,16 @@ class MainActivity : AppCompatActivity() {
         pendingInput = request
         val spec = request.spec
         val kind = if (spec.baseKind == "baseline") "指定的增强版文件" else "匹配的设备固件"
-        screen.stage.text = "已核对更新内容，请选择手机里的文件。"
-        appendLog("输入文件 ${spec.baseName} · SHA-256 ${spec.baseDigest}")
+        screen.stage.localizedText = "已核对更新内容，请选择手机里的文件。"
+        appendLog("请选择$kind，应用将核对文件长度和摘要。")
         fun cancel() {
             pendingInput = null
             finishImport(null, "已取消选择输入文件。")
         }
         memberDialog = StudioDialog(this)
             .setTitle("选择$kind")
-            .setMessage("${request.target.displayChoiceLabel()}\n\n更新包仅包含改动。请选择你有权使用的下列文件，应用只在手机上读取和制作固件。\n\n" + spec.baseName)
+            .setMessage("${request.target.displayChoiceLabel()}\n\n更新包仅包含改动。请选择你有权使用的对应版本文件。" +
+                "应用将在手机上核对文件长度和内容。\n\n所需长度为 ${spec.baseSize} 字节。")
             .setPositiveButton("选择文件") { _, _ ->
                 try {
                     pickBaseLauncher.launch(arrayOf("*/*"))
@@ -824,12 +840,12 @@ class MainActivity : AppCompatActivity() {
         val available = entries
         if (snapshot == null && available.all { it.patch != null }) {
             if (key != Pairing.PUBLIC) {
-                Toast.makeText(this, "自定义配对仅适用于完整固件，请切回完整固件来源。", Toast.LENGTH_LONG).show()
+                Toast.makeText(this, Language.text("自定义配对仅适用于完整固件，请切回完整固件来源。"), Toast.LENGTH_LONG).show()
                 return
             }
             confirmPackPairing {
                 if (entries !== available || displayedLibrary != null || pairing != key) {
-                    Toast.makeText(this, "固件来源或配对选择已更改，请重新选择。", Toast.LENGTH_LONG).show()
+                    Toast.makeText(this, Language.text("固件来源或配对选择已更改，请重新选择。"), Toast.LENGTH_LONG).show()
                     return@confirmPackPairing
                 }
                 if (!session.beginReleasePackImport(accepted = true)) return@confirmPackPairing
@@ -892,7 +908,7 @@ class MainActivity : AppCompatActivity() {
         }, onChoice = { selected, panel ->
             val executor = if (pendingArchive == null) network else worker
             pendingArchive = null
-            screen.stage.text = "正在载入并校验所选固件…"
+            screen.stage.localizedText = "正在载入并校验所选固件…"
             executor.execute {
                 try {
                     val info = load(selected, panel)
@@ -912,11 +928,15 @@ class MainActivity : AppCompatActivity() {
     private fun finishImport(info: FirmwareProbe.FirmwareInfo?, error: String? = null) {
         session.finishImport(info)
         importError = error
-        screen.stage.text = if (info?.valid == true) "请核对型号、版本和来源" else "尚未载入有效固件"
+        screen.stage.localizedText = when {
+            info?.valid != true -> "尚未载入有效固件"
+            info.v100Single -> "V100 单触点 · 已核对文件完整性，请确认来源"
+            else -> "请核对型号、版本和来源"
+        }
         when {
             info == null -> appendLog("未载入固件。${error.orEmpty()}")
             !info.valid -> info.errors.forEach { appendLog("校验失败。$it") }
-            else -> appendLog("已导入 ${info.protocol} 固件 · ${info.payloadSize} 字节\n${info.filename}\nSHA-256 ${info.sha256}")
+            else -> appendLog("已导入 ${info.protocol} 固件 · ${info.payloadSize} 字节")
         }
         refreshUiState()
         screen.top()
@@ -937,7 +957,7 @@ class MainActivity : AppCompatActivity() {
             return
         }
         lastOutcome = null
-        screen.stage.text = if (dryRun) "正在准备演练…" else "正在核对真机…"
+        screen.stage.localizedText = if (dryRun) "正在准备演练…" else "正在核对真机…"
         screen.top()
         screen.progress.progress = 0
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
@@ -990,7 +1010,7 @@ class MainActivity : AppCompatActivity() {
             onUi {
                 if (session.active === attempt && !attempt.stopped) {
                     screen.progress.progress = pct
-                    screen.stage.text = "${friendlyProgress(stage, attempt.dryRun)}（${pct / 10}%）"
+                    screen.stage.localizedText = "${friendlyProgress(stage, attempt.dryRun)}（${pct / 10}%）"
                     if (stage == "reset") refreshUiState()
                     if (stage != "write" && stage != "verify" && stage != "done") appendLog(msg)
                 }
@@ -1060,9 +1080,14 @@ class MainActivity : AppCompatActivity() {
         lastOutcome = FlashOutcome(
             message, attempt.dryRun, attempt.completed && (attempt.dryRun || attempt.recovery == null), rehearsalResult
         )
-        screen.stage.text = message
+        screen.stage.localizedText = message
         appendLog(message)
         refreshUiState()
         if (rescan && !attempt.dryRun) scanUsbDevices(requestPermissionIfMissing = true)
     }
 }
+
+private val privateLocation = Regex("""(?i)(?:[a-z]:[\\/]|\\\\|/[^/\s]+/|%2f[^\s]+%2f|(?:https?|content|file)://)""")
+
+internal fun safeOperationLog(message: String): String =
+    if (privateLocation.containsMatchIn(message)) "本机操作失败，请核对文件和访问权限。" else message

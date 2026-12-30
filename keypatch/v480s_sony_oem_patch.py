@@ -1738,7 +1738,11 @@ def verify_v480s_sony_oem(
     ck_ok = all(_sony_wire_ck(fr) == fr[-1] for fr in (f0, f1, f2, f3))
     check(ck_ok, "HS MCU 启动 Frame0..3 全部通过 Sony 线校验和 ((sum<<2)+2)&0xFF")
     if model_fix:
-        check(f2[1:14] == b"GODOX V480S\x00\x00", "Frame2 型号标识已修正为 'GODOX V480S'")
+        # The startup field is left-aligned in the reviewed layout. Require
+        # its exact matching runtime field, including width, padding and NULs.
+        neutral = payload[0xB751F:0xB751F + 13] == b"V100S      \x14\x1e"
+        expected = b"V480S      " if neutral else b"GODOX V480S"
+        check(f2[:14] == b"\x0d" + expected + b"\0\0", "Frame2 型号、长度和填充精确匹配 V480S")
     if caps_fix:
         check(f3[0x21] == 0x1F, "Frame3 能力掩码已清除 135/200mm (0x7F -> 0x1F)")
     if ct_fix:

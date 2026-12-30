@@ -93,7 +93,11 @@ class GuideUiTest {
             assertTrue(current.needsEdition())
             val build = requireNotNull(current.standard())
             assertTrue(build.continuous)
-            assertTrue(build.help.contains("L1–L4"))
+            assertTrue(build.help.contains(if (id in touch) "L1–L6" else "L1–L4"))
+            if (id in touch) {
+                assertTrue(build.help.contains("增减灯组"))
+                assertTrue(build.help.contains("六路接收端"))
+            }
             assertTrue(build.help.contains(when (id) {
                 in x2t -> "C.Fn"
                 in xpro -> "MENU → KEY"

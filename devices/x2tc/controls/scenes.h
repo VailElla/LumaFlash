@@ -1,4 +1,5 @@
 
+#include "../../shared/scene_capture.h"
 /* Reuse the five prior scene pages as an append-only bank of three
  * lighting slots. No native settings, channel, identity or TCM data.
  * One transaction spans a single page. The preceding complete bank stays
@@ -144,12 +145,13 @@ static unsigned store(unsigned n) {
         if (!visible(i, GROUP)) continue;
         volatile struct Row *r = &p->row[i];
         r->mode = MODE(i);
-        r->power = POWER(i);
+        unsigned power = POWER(i);
+        r->power = lf_scene_power(power, r->mode == M, allowed(power), maximum());
         r->fec = FEC(i);
         r->zoom = ZOOM(i);
         r->lamp = LAMP(i);
         r->fixed = FIXED(i);
-        r->level = LEVEL(i);
+        r->level = lf_scene_lamp(LEVEL(i), r->lamp);
         if (!legal_row(r, i)) {
             leave(irq);
             return LIMIT;

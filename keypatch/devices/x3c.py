@@ -49,6 +49,8 @@ _KEYPATCH_DIR = os.path.dirname(_HERE)
 if _KEYPATCH_DIR not in sys.path:
     sys.path.insert(0, _KEYPATCH_DIR)
 
+from identity_review import reviewed_layout, neutral_output  # noqa: E402
+
 import thumb_encoding as thumb
 
 import common  # noqa: E402
@@ -66,7 +68,7 @@ UI_SPEC = x3_family.X3Spec(
     name="Godox X3-C (X3 C trigger)",
     model="X3-C",
     firmware_version="V9.1.2",
-    image="devices/x3c/firmware/X3_C_v1.38_app.bin",
+    image="devices/x3c/firmware/X3_C_app.bin",
     sha256="45fdd9522c432f4be60a470741d3e5c12a7ee629eb2b277aed5187639f85ef62",
     out_name="X3_C_v1.38_app_key{key:04X}.bin",
     container_name="X3C_V1.38_app_key{key:04X}_container.bin",
@@ -761,6 +763,7 @@ def _patched_regions(key: int, flag_ram: int | None = None,
 # ===========================================================================
 # 打补丁
 # ===========================================================================
+@neutral_output(DEVICE)
 def apply(data: bytes, key: int, options: dict | None = None) -> tuple[bytes, list[dict]]:
     """默认入口：触屏 KEY Mode 菜单 + 长按 PA9 同步开关 + 掉电记忆 + PA 满功率 + 白名单双发。"""
     from families import x3_controls, x3_program
@@ -1023,6 +1026,7 @@ def _check_prop(patched: bytes, key: int, ident: int, id_off: int,
                 % (ident, key_on, label, id_off, seq))
 
 
+@reviewed_layout(DEVICE, apply)
 def verify(patched: bytes, key: int, options: dict | None = None) -> list[tuple[bool, str]]:
     """默认离线验证：对应 apply()（触屏 KEY Mode 菜单 + 长按 PA9 同步 + PA 满功率 + 白名单双发）。"""
     from families import x3_controls, x3_program

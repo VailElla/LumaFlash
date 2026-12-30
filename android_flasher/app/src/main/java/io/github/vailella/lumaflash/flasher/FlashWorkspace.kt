@@ -130,7 +130,7 @@ internal class FlashWorkspace(
                 }
             }, top = 14)
         }
-        key.contentDescription = "设置完整固件的配对 KEY"
+        key.localizedDescription = "设置完整固件的配对 KEY"
         online.setOnClickListener { events.chooseOnline() }
         local.setOnClickListener { events.chooseFile() }
         pack.setOnClickListener { events.choosePack() }
@@ -138,7 +138,7 @@ internal class FlashWorkspace(
             setPadding(context.dp(16), context.dp(10), context.dp(16), context.dp(5))
             slot(context.row().apply {
                 slot(context.label("固件来源", 17, bold = true), weight = 1f)
-                slot(key)
+                slot(key, weight = 1f, start = 6)
             })
             slot(online, top = 3)
             divider()
@@ -170,7 +170,7 @@ internal class FlashWorkspace(
             setOnCheckedChangeListener { _, checked -> if (!refreshing) events.confirm(checked) }
         }
         verify.apply {
-            text = "写入后回读校验"
+            localizedText = "写入后回读校验"
             studioSize(14)
             isChecked = true
             minimumHeight = context.dp(48)
@@ -231,7 +231,7 @@ internal class FlashWorkspace(
     private fun navItem(mark: Mark, title: String, click: () -> Unit) = context.row().apply {
         gravity = Gravity.CENTER
         minimumHeight = context.dp(50)
-        contentDescription = title
+        localizedDescription = title
         isFocusable = true
         inset(4, 10)
         slot(Symbol(context, mark, StudioColors.ink), width = context.dp(21), height = context.dp(21))
@@ -256,11 +256,11 @@ internal class FlashWorkspace(
 
     fun referenceAvailable(show: Boolean) { reference.shown(show) }
     fun referenceLoading(loading: Boolean) {
-        reference.text = if (loading) "正在核对本机固件目录…" else "按已有固件文件查版本"
+        reference.localizedText = if (loading) "正在核对本机固件目录…" else "按已有固件文件查版本"
     }
 
     fun catalog(busy: Boolean, total: Int, cached: Boolean, libraryVersion: String? = null) {
-        online.titleView.text = when {
+        online.titleView.localizedText = when {
             busy -> "正在读取设备清单"
             libraryVersion == "" -> "内置固件库不可用"
             libraryVersion != null -> "离线选择设备"
@@ -268,7 +268,7 @@ internal class FlashWorkspace(
             cached -> "从离线清单选择"
             else -> "联网选择设备"
         }
-        online.caption.text = when {
+        online.caption.localizedText = when {
             busy -> "仍可直接导入本机文件"
             libraryVersion == "" -> "请重新安装完整应用或导入本机文件"
             libraryVersion != null -> "$total 个硬件版本 · 无需网络或底包"
@@ -280,7 +280,7 @@ internal class FlashWorkspace(
     private fun expandSources(show: Boolean) {
         expanded = show
         source.shown(show)
-        chooseAgain.text = if (show) "收起来源" else "更换固件"
+        chooseAgain.localizedText = if (show) "收起来源" else "更换固件"
         if (show) scroll.post { scroll.smoothScrollTo(0, selected.top) }
     }
 
@@ -295,7 +295,7 @@ internal class FlashWorkspace(
         val live = device != null && permission
         val activity = guide.performing || flash.importing
         val index = guide.step.ordinal
-        title.text = when {
+        title.localizedText = when {
             guide.dryRun -> "模拟刷写中"
             guide.performing -> "正在写入真机"
             flash.importing -> "正在准备固件"
@@ -306,7 +306,7 @@ internal class FlashWorkspace(
             guide.mayReview -> "写入前确认"
             else -> "核对设备"
         }
-        subtitle.text = when {
+        subtitle.localizedText = when {
             guide.dryRun -> "当前是演练，未向真机写入。"
             guide.performing -> "请保持供电，不要断开连接。"
             flash.importing -> "读取完成后请确认机身和文件。"
@@ -321,7 +321,7 @@ internal class FlashWorkspace(
             text.setTextColor(if (i <= index) Color.WHITE else StudioColors.mist)
         }
         output.shown(activity || result != null)
-        if (result != null && !activity) stage.text = result.message
+        if (result != null && !activity) stage.localizedText = result.message
         val resultTint = when {
             activity || result == null -> StudioColors.ink
             result.complete -> StudioColors.green
@@ -339,8 +339,8 @@ internal class FlashWorkspace(
         if (!valid || activity) expanded = false
         selected.shown(valid && !guide.performing)
         source.shown(!activity && (!valid || expanded))
-        chooseAgain.text = if (expanded) "收起来源" else "更换固件"
-        key.text = if (custom) "自定义 KEY" else "默认 KEY · ${Pairing.PUBLIC}"
+        chooseAgain.localizedText = if (expanded) "收起来源" else "更换固件"
+        key.localizedText = if (custom) "自定义 KEY" else "默认 KEY · ${Pairing.PUBLIC}"
         online.available(!onlineBusy && guide.allowSource)
         local.available(guide.allowSource)
         reference.available(guide.allowSource)
@@ -350,14 +350,14 @@ internal class FlashWorkspace(
         projectButton.available(guide.allowSource)
         tabs.forEach { it.available(guide.allowSource) }
         if (file != null && valid) {
-            name.text = file.target?.displayChoiceLabel() ?: file.filename
-            fileDetails.text = listOfNotNull(
-                flash.firmwarePairing?.label, file.target?.version, file.protocol,
+            name.localizedText = file.target?.displayChoiceLabel() ?: if (file.v100Single) file.modelHint else file.filename
+            fileDetails.localizedText = listOfNotNull(
+                flash.firmwarePairing?.label, file.target?.version?.let(::displayVersion), file.protocol,
                 String.format(Locale.ROOT, "%.2f MiB", file.fileSize / 1048576.0),
-                if (file.checksumVerified) "清单已核对" else "请核对文件指纹",
+                if (file.checksumVerified) "清单已核对" else if (file.v100Single) "文件完整，来源请自行确认" else "请核对文件指纹",
                 file.target?.standard()?.help?.takeIf { it.isNotBlank() }
             ).joinToString(" · ")
-            fileDigest.text = "SHA-256  " + file.sha256.take(15) + "…" + file.sha256.takeLast(7)
+            fileDigest.localizedText = "SHA-256  " + file.sha256.take(15) + "…" + file.sha256.takeLast(7)
         }
         val safety = guide.safety
         val warning = when {
@@ -372,24 +372,24 @@ internal class FlashWorkspace(
         if (warning != null) {
             val severe = safety.conflict || error != null && !error.startsWith("已取消") || file?.valid == false
             val ok = !severe && safety.allowed
-            advice.text = warning
+            advice.localizedText = warning
             advice.setTextColor(if (severe) StudioColors.danger else if (ok) StudioColors.green else StudioColors.copper)
             advice.background = context.shape(if (severe) StudioColors.blush else if (ok) StudioColors.mint else StudioColors.warm, 12)
         }
         rehearsalSection.shown(guide.mayRehearse)
         connection.shown(!activity)
-        connectionLabel.text = if (live) device!!.displayTitle() else "设备连接"
-        usbCaption.text = if (!hasUsb) "当前系统不支持 USB Host，仍可导入固件和演练。" else usbMessage
+        connectionLabel.localizedText = if (live) device!!.displayTitle() else "设备连接"
+        usbCaption.localizedText = if (!hasUsb) "当前系统不支持 USB Host，仍可导入固件和演练。" else usbMessage
         usbAction.available(guide.allowSource && hasUsb)
-        usbAction.text = if (live) "重新检查设备" else "检查设备连接"
+        usbAction.localizedText = if (live) "重新检查设备" else "检查设备连接"
         verify.shown(guide.showReadback)
         manual.shown(guide.showManual)
-        manual.text = if (flash.hasAlternate) "已核对型号、卡口和升级协议，确认选择此版本"
+        manual.localizedText = if (flash.hasAlternate) "已核对型号、卡口和升级协议，确认选择此版本"
             else "已核实机身型号、卡口、硬件版本与当前固件一致"
         manual.isChecked = flash.confirmed
         review.shown(valid && live)
         review.available(guide.mayReview)
-        review.text = if (safety.conflict) "再次核对型号" else "核对并写入真机"
+        review.localizedText = if (safety.conflict) "再次核对型号" else "核对并写入真机"
         refreshing = false
     }
 }

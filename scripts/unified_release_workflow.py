@@ -68,7 +68,7 @@ def candidate_plan(scope, bridge=None):
     elif scope["provenance"] != "same-run":
         raise ValueError("Unknown release provenance")
     elif bridge is not None and (not isinstance(bridge, str) or not bridge.startswith("apps-")
-          or bridge[5:] != contract.normalized(bridge[5:])
+          or bridge[5:] != contract.published_version(bridge[5:])
           or contract.version_key(bridge[5:]) >= contract.version_key(version)):
         raise ValueError("Invalid historical migration tag")
     return {"mode": "unified", "source": source, "tag": contract.PREFIX + version, "version": version}
@@ -226,7 +226,7 @@ def bridge_replay(tag, plan, evidence):
     if plan["mode"] != "unified" or not tag.startswith("apps-"):
         raise ValueError("Invalid bridge tag")
     version = tag.removeprefix("apps-")
-    if version != contract.normalized(version):
+    if version != contract.published_version(version):
         raise ValueError("Expected a canonical legacy app tag")
     regular_directory(evidence)
     listing = evidence / "first-page.json"
@@ -320,7 +320,7 @@ def assemble(scope, bridge, evidence, inputs, output):
             "verified_checksums": checksum_count, "published": False}
 
 
-def publish(result, output, handoff=None):
+def publish(result, output, handoff=None, *, compat_apps=False):
     from scripts import publish_firmware as publisher
     from scripts.build_flasher_exe import DESKTOP_VERSION
 
@@ -337,7 +337,7 @@ def publish(result, output, handoff=None):
         raise ValueError("Future release date")
     if publisher.record(manifest) != document(ROOT / "scripts/firmware/release.json"):
         raise ValueError("Firmware differs from the reviewed record")
-    publisher.release(result["tag"], output, commit=result["source"])
+    publisher.release(result["tag"], output, commit=result["source"], compat_apps=compat_apps)
 
 
 def parser():
@@ -358,6 +358,8 @@ def parser():
         consumer.add_argument("--output", type=Path, required=True)
         if name == "publish":
             consumer.add_argument("--execute", action="store_true")
+            consumer.add_argument("--compat-apps", action="store_true",
+                                  help="Mirror the same signed feed for clients predating short release tags")
             consumer.add_argument("--handoff", type=Path, required=True)
         consumer.add_argument("--bridge")
         consumer.add_argument("--bridge-evidence", type=Path)
@@ -373,11 +375,15 @@ def main():
         if args.command == "publish" and args.provenance != "same-run":
             raise ValueError("Publication requires same-run receipts")
         result = assemble(plan_scope, args.bridge, args.bridge_evidence, args.input, args.output)
+        if args.command == "publish" and args.compat_apps:
+            from scripts import publish_firmware as publisher
+            result["compatibility"] = {"tag": "apps-" + args.version,
+                                       "assets": publisher.compatibility_files(args.output, args.version)}
         if args.command == "publish" and not args.execute:
             from scripts import release_handoff
             release_handoff.verify(args.handoff, result, args.output)
         if args.command == "publish" and args.execute:
-            publish(result, args.output, args.handoff)
+            publish(result, args.output, args.handoff, compat_apps=args.compat_apps)
             result.update(mode="unified", published=True)
         print(encode(result).decode(), end="")
     else:

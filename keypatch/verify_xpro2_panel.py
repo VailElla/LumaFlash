@@ -316,6 +316,7 @@ class Controls(unittest.TestCase):
             hashlib.sha256(
                 (here / "panel.c").read_bytes()
                 + (here / "scenes.h").read_bytes()
+                + (here / "../../shared/scene_capture.h").read_bytes()
                 + (here / "../../shared/trigger_preferences.h").read_bytes()
                 + (here / "../../shared/manual_power.h").read_bytes()
                 + (here / "../../shared/lamp_sequence.h").read_bytes()
@@ -535,6 +536,21 @@ class Controls(unittest.TestCase):
                 b.write(b.power + 10, [131, 255])
                 b.draw()
                 self.assertEqual(b.data(b.mode + 10, 3), bytes([2, 2, 1]))
+                self.assertFalse(b.radio)
+
+    def test_inactive_power_cannot_block_save(self):
+        for d in SITES:
+            with self.subTest(device=d):
+                b = Board(d)
+                b.write(b.mode + 10, [0, 2, 1])
+                b.write(b.power + 10, [130, 254, 255])
+                b.draw()
+                self.assertEqual(b.data(b.mode + 10, 3), bytes([0, 2, 2]))
+                self.assertEqual(b.scene(0, True), 1)
+                self.assertEqual(b.data(b.power + 10, 3), bytes([130, 254, 255]))
+                self.assertEqual(b.scene(0, False), 2)
+                self.assertEqual(b.data(b.mode + 10, 3), bytes([0, 2, 2]))
+                self.assertEqual(b.data(b.power + 10, 3), bytes([70] * 3))
                 self.assertFalse(b.radio)
 
     def test_all_slots_legacy_and_settings(self):

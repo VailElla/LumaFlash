@@ -28,6 +28,10 @@ def compile_images(version, inputs, output, jobs):
 
 
 if __name__ == "__main__":
+    # Never send a traceback with input or build paths to automated logs.
+    import sys
+    sys.excepthook = lambda kind, value, tb: print(
+        f"Build failed ({kind.__name__})", file=sys.stderr)
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("version")
     parser.add_argument("--output", type=Path, required=True)

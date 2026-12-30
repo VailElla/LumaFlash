@@ -3,7 +3,7 @@
 
 固件格式
 --------
-* 原版文件：``devices/xprof/firmware/XproF V1.3.dfu``（49,433 B，ST DfuSe v1.1a 容器，
+* 原版文件：``devices/xprof/firmware/XproF_app.dfu``（49,433 B，ST DfuSe v1.1a 容器，
   裸 Cortex-M0 payload 49,124 B，加载基址 ``0x08003000``）。
 * 输出保持 ST DfuSe v1.1a 容器格式与总长度并重算 USB DFU CRC32，可直接用官方 Godox G2 刷入。
 
@@ -36,7 +36,7 @@ DEVICE = {
     "kind": "trigger",
     "model": "XPro-F",
     "firmware_version": "V9.1.2",
-    "image": "devices/xprof/firmware/XproF V1.3.dfu",
+    "image": "devices/xprof/firmware/XproF_app.dfu",
     "base": 0x08003000,
     "sha256": "152c655cd02088fe40d2077cd2fc8972864dc474af943043f080e62efeff5f9f",
     "out_name": "XproF_V1.3_key{key:04X}.dfu",

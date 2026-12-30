@@ -3,7 +3,7 @@
 
 固件格式
 --------
-* 原版文件：``devices/xproo/firmware/XproO V1.3.dfu``（48,237 B，ST DfuSe v1.1a 容器，
+* 原版文件：``devices/xproo/firmware/XproO_app.dfu``（48,237 B，ST DfuSe v1.1a 容器，
   裸 Cortex-M0 payload 47,928 B，加载基址 ``0x08003000``）。
 * 输出保持 ST DfuSe v1.1a 容器格式与总长度并重算 USB DFU CRC32，可直接用官方 Godox G2 刷入。
 
@@ -36,7 +36,7 @@ DEVICE = {
     "kind": "trigger",
     "model": "XPro-O",
     "firmware_version": "V9.1.2",
-    "image": "devices/xproo/firmware/XproO V1.3.dfu",
+    "image": "devices/xproo/firmware/XproO_app.dfu",
     "base": 0x08003000,
     "sha256": "33b08ed78dbd937680dbc6477c387c07653361c3148bfbef0984931c759d3d3a",
     "out_name": "XproO_V1.3_key{key:04X}.dfu",

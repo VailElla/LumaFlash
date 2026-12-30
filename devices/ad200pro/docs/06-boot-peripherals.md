@@ -5,7 +5,7 @@
 > 2. 独立最小参考实现 `tools/ref_boot.py`（不走 `sim/`，用最小外设模型跑固件）；
 > 另附 Lead 的 `tools/boot_probe.py` 卡死枚举结果与 `sim/boot_trace.py` 的当前观测。
 >
-> 固件：`firmware/AD200pro_V1.60.bin`，镜像基址 `0x08003000`，46380 字节。
+> 固件：`firmware/AD200pro_app.bin`，镜像基址 `0x08003000`，46380 字节。
 
 ---
 

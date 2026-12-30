@@ -23,6 +23,7 @@ from targets import DEVICES, SYMBOLS as NATIVE, profile
 SOURCE = HERE / "groups.c"
 HEADERS = [HERE / f for f in ("presets.h", "preset_ui.h", "shoot.h", "choices.h", "menu.h", "menu_font.S", "targets.py")]
 HEADERS.append(HERE / "../../shared/manual_power.h")
+HEADERS.append(HERE / "../../shared/scene_capture.h")
 HEADERS.extend(HERE / name for name in ("../../shared/lamp_sequence.h", "../../shared/touch_steps.h", "../../shared/scene_fields.h", "../../shared/tcm.h"))
 HEADERS.append(ROOT / "keypatch/families/it_display.py")
 MODULE = HERE.parents[2] / "keypatch/families/it30pros_gr_code.py"

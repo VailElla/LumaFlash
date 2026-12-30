@@ -7,9 +7,7 @@ plugins {
 }
 
 val releaseRecord = JsonSlurper().parse(rootProject.file("../scripts/firmware/release.json")) as Map<*, *>
-val calendarVersion = (releaseRecord["version"] as String).let {
-    if (it.substringBefore(".").length == 2) "20$it" else it
-}
+val calendarVersion = releaseRecord["version"] as String
 val calendarParts = calendarVersion.split(".").map { it.toInt() }
 val revision = calendarParts.getOrElse(3) { 0 }
 require(revision in 0..999)
@@ -18,6 +16,8 @@ val releaseCode = ((calendarParts[0] % 100 * 100 + calendarParts[1]) * 100 + cal
 android {
     namespace = "io.github.vailella.lumaflash.flasher"
     compileSdk = 34
+    sourceSets.getByName("main").java.srcDir("../../android_shared/src/main/kotlin")
+    sourceSets.getByName("test").java.srcDir("../../android_shared/src/test/kotlin")
 
     defaultConfig {
         applicationId = "io.github.vailella.lumaflash.flasher"
@@ -49,6 +49,14 @@ android {
         jvmTarget = "17"
     }
 }
+
+// Package only the shared language catalog. No WebView or separate Android copy.
+val stageMessages by tasks.registering(Sync::class) {
+    from(rootProject.file("../studio/static/messages.json"))
+    into(layout.buildDirectory.dir("studio-messages"))
+}
+android.sourceSets["main"].assets.srcDir(layout.buildDirectory.dir("studio-messages"))
+tasks.named("preBuild") { dependsOn(stageMessages) }
 
 // Only explicit, pinned release files may ship. Never add the changes directory.
 val libraryPin = rootProject.file("../studio/firmware_library.json")
@@ -100,6 +108,8 @@ if (changePack.isFile) {
 tasks.withType<Test>().configureEach {
     inputs.files("src/main/AndroidManifest.xml", "src/main/res/values/strings.xml", "src/main/res/xml/usb_device_filter.xml")
     inputs.file("src/main/res/xml/app_update_paths.xml")
+    inputs.file("src/main/res/values-zh/strings.xml")
+    inputs.file(rootProject.file("../studio/static/messages.json"))
     providers.environmentVariable("LUMAFLASH_TEST_ARCHIVE").orNull?.let { archive ->
         inputs.file(archive).withPathSensitivity(PathSensitivity.NONE)
     }
@@ -111,6 +121,14 @@ tasks.withType<Test>().configureEach {
     }
     providers.environmentVariable("LUMAFLASH_LIBRARY_TEST").orNull?.let { fixture ->
         inputs.dir(fixture).withPathSensitivity(PathSensitivity.RELATIVE)
+    }
+}
+
+tasks.withType<Test>().configureEach {
+    val files = listOf("LUMAFLASH_V100_IMAGE", "LUMAFLASH_V100_PREVIOUS", "LUMAFLASH_V100_PATCH_INPUT") +
+        "CNSFO".map { "LUMAFLASH_V100_RESTORE_$it" }
+    for (name in files) {
+        providers.environmentVariable(name).orNull?.let { inputs.file(it).withPathSensitivity(PathSensitivity.NONE) }
     }
 }
 

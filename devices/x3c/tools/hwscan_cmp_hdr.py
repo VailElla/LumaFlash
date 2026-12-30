@@ -5,11 +5,11 @@ import struct
 _REPO = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)),
                                      '..', '..', '..'))
 a = open(os.path.join(_REPO, 'devices', 'ad200pro', 'firmware',
-                      'AD200pro_V1.60.bin'), 'rb').read()
+                      'AD200pro_app.bin'), 'rb').read()
 c = open(os.path.join(_REPO, 'devices', 'ad100pro', 'firmware',
-                      'AD100pro_V1.2.bin'), 'rb').read()
+                      'AD100pro_app.bin'), 'rb').read()
 b = open(os.path.join(_REPO, 'devices', 'x3c', 'firmware',
-                      'X3_C_v1.38_app.bin'), 'rb').read()
+                      'X3_C_app.bin'), 'rb').read()
 print('AD200 len', hex(len(a)), 'AD100 len', hex(len(c)))
 for o in range(0, 0x80, 4):
     w1 = struct.unpack_from('<I', a, o)[0]

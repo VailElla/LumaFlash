@@ -1,6 +1,6 @@
 # 05 · 虚拟 CC2500 芯片级规格（供 emu/cc2500.py 实现）
 
-> 依据：AD100 Pro V1.2 固件 `firmware/AD100pro_V1.2.bin`（基址 0x08003000）反汇编；
+> 依据：AD100 Pro V1.2 固件 `firmware/AD100pro_app.bin`（基址 0x08003000）反汇编；
 > 本文每条结论后给证据地址。`/*?*/` = 未完全确认。
 > 配套：docs/03_rf_protocol.md（协议层）、docs/04_ui_lcd.md（UI 层）。
 

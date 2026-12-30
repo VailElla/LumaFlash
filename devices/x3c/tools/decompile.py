@@ -25,7 +25,7 @@ DEFAULT = {
     "jdk": r"D:\jdk25",
     "scripts": r"D:\ghidra_scripts",
     "programs": {
-        "main": {"name": "X3_C_v1.38_app.bin", "base": "0x08004800"},
+        "main": {"name": "X3_C_app.bin", "base": "0x08004800"},
         "hotshoe": {"name": "hotshoe_blob.bin", "base": "0x08002000"},
     },
 }

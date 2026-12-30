@@ -30,7 +30,7 @@ DEVICE = {
     "kind": "flash",
     "model": 'V1mid O',
     "firmware_version": 'V9.1.2',
-    "image": "devices/v1mido/firmware/V1midO_V1.00.bin",
+    "image": "devices/v1mido/firmware/V1midO_app.bin",
     "base": BASE,
     "sha256": 'fa8bba2b8169360b43f34d2383349e3690028ab52217e1237d89cd9ce92a217a',
     "out_name": "V1midO_V1.00_key{key:04X}.bin",

@@ -255,7 +255,7 @@ def emit_transition(a, spec):
 
 
 def patches(spec, labels):
-    from .cm4_v100 import _t_bl, _t_bw
+    from .cm4_v100 import BASE, _t_bl, _t_bw
 
     entry, resume, _, _ = TRANSITION[spec.device_id]
     displaced = _t_bw(entry, resume) if resume else bytes.fromhex("06468a46")
@@ -279,6 +279,19 @@ def patches(spec, labels):
         (offsets, bytes((0, 16, 33, 46, 68, 85, 98, 110)), positions, "V100 TTL 收发选项偏移"),
         (text - 0xC4, struct.pack("<I", face), struct.pack("<I", SMALL), "V100 TTL 收发选项字形"),
     ]
+    # Only the old terminated UI slots, never the shoe identification block.
+    compensation = {"v100c": 0x7CAA0, "v100n": 0x7BF98, "v100s": 0x7CA1C,
+                    "v100f": 0x7CA8C, "v100o": 0x7BD48}
+    for address, original, replacement in (
+        (text + 0x0C, "OEM", "Std"),
+        (text + 0x21, "+Godox协议", "+Std协议"),
+        (text + 0x4C, "OEM Only", "Std Only"),
+        (text + 0x62, "+Godox", "+Std"),
+        (BASE + compensation[spec.device_id], "OEM +/-", "Std +/-"),
+    ):
+        old = original.encode() + b"\0"
+        new = (replacement.encode() + b"\0").ljust(len(old), b"\0")
+        patches.append((address, old, new, "V100 协议菜单原字槽"))
     for offset, original, replacement in (
         (-0x18E, alloc, "v100_probe_rows"),
         (0x136 if spec.device_id == "v100f" else 0x13A, ext.lv_set_text, "v100_back_label"),

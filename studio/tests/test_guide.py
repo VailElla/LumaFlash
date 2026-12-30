@@ -55,6 +55,18 @@ class GuideHttp(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.tmp = tempfile.TemporaryDirectory()
+        import fw_fetcher
+        source = Path(cls.tmp.name) / "sample.json"
+        source.write_text(json.dumps({"x3pron": {"urls": ["https://example.invalid/n"]}}))
+        shared = {k: (v, f"https://example.invalid/{k}") for k, v in
+                  {"ad100proii": 357004, "ad600bm_g3": 53100, "v860iin_g3": 80736}.items()}
+        guide.models.cache_clear()
+        cls.addClassCleanup(guide.models.cache_clear)
+        for attr, value in (("SOURCES_PATH", str(source)), ("_sources_cache", (None, {})),
+                            ("_PUBLIC_INPUTS", shared), ("BASELINES", {"it32": "https://example.invalid/base"})):
+            guard = patch.object(fw_fetcher, attr, value)
+            guard.start()
+            cls.addClassCleanup(guard.stop)
         cls.httpd = server.make_server("127.0.0.1", 0, builds_dir=cls.tmp.name)
         cls.port = cls.httpd.server_address[1]
         cls.worker = threading.Thread(target=cls.httpd.serve_forever, daemon=True)
@@ -223,7 +235,7 @@ class GuideHttp(unittest.TestCase):
             with self.subTest(name=name):
                 length, url = fw_fetcher._PUBLIC_INPUTS[name]
                 self.assertEqual(length, size)
-                self.assertTrue(url.startswith("https://1drv.ms/u/") and url.endswith("?download=1"))
+                self.assertTrue(url == f"https://example.invalid/{name}")
                 self.assertIsNone(fw_fetcher.get_source_info(name)["official_url"])
                 self.assertTrue(fw_fetcher.get_source_info(name)["fetchable"])
                 with patch("urllib.request.build_opener", side_effect=AssertionError("no request")):
@@ -306,7 +318,7 @@ class GuideHttp(unittest.TestCase):
         import fw_fetcher
 
         handler = fw_fetcher._ShareRedirect()
-        req = urllib.request.Request("https://1drv.ms/u/example")
+        req = urllib.request.Request("https://example.invalid/example")
         for url in ("http://onedrive.live.com/other", "https://onedrive.live.com.example.com/file",
                     "https://example.com/", "https://x@onedrive.live.com/", "https://onedrive.live.com:81/"):
             with self.subTest(url=url), self.assertRaises(ValueError):
@@ -374,14 +386,19 @@ class GuideHttp(unittest.TestCase):
         for ttl, outputs in ((False, guide._N_OUTPUTS), (True, guide._N_TTL_OUTPUTS)):
             for variants in outputs.values():
                 for panel, digest in zip((False, True), variants):
-                    self.assertEqual(guide._n_saved_output(digest), (ttl, panel, False))
+                    # The normalized hash alone is never an accepted file.
+                    self.assertIsNone(guide._n_saved_output(digest, b""))
                     current.add(digest)
         legacy = guide._N_HISTORICAL_OUTPUTS
-        self.assertEqual((len(current), len(legacy)), (8, 40))
+        # Include the four earlier linked images alongside the pre-motion builds.
+        self.assertEqual((len(current), len(legacy)), (8, 52))
+        for ttl in (False, True):
+            for panel, count in ((False, 10), (True, 16)):
+                self.assertEqual(list(legacy.values()).count((ttl, panel)), count)
         self.assertTrue(current.isdisjoint(legacy))
         for digest, (ttl, panel) in legacy.items():
-            self.assertEqual(guide._n_saved_output(digest), (ttl, panel, True))
-        self.assertIsNone(guide._n_saved_output("0" * 64))
+            self.assertEqual(guide._n_saved_output(digest, b""), (ttl, panel, True))
+        self.assertIsNone(guide._n_saved_output("0" * 64, b""))
 
     def test_n_shoe_preservation_and_working_length(self):
         mod = guide.devices.load("x3pron")
@@ -393,14 +410,22 @@ class GuideHttp(unittest.TestCase):
                     self.assertEqual(len(raw), mod.SPEC.image_size)
                     self.assertEqual(local_patch.sha(raw), spec.sha256)
                     return b"X" + raw[1:], []
+                pos = guide._N_VERSION_OFFSETS[False, panel]
+                version = mod.x3pro_family.version_text()
+                data = data[:pos] + version + data[pos + len(version):]
                 expected = b"X" + data[1:]
                 pair = [None, None]
-                pair[panel] = local_patch.sha(expected)
+                pair[panel] = guide._n_digest(expected, False, panel)
                 with patch.object(mod.x3pros_group, "apply_device", side_effect=apply), patch.dict(
                         guide._N_OUTPUTS, {local_patch.sha(data): pair}):
                     output, checks = guide._n_image(mod, data, panel)
                     self.assertEqual(output, expected)
                     self.assertTrue(all(ok for ok, _ in checks))
+                    self.assertEqual(guide._n_saved_output(local_patch.sha(expected), expected), (False, panel, False))
+                    for i in (0, pos, pos + len(version) - 1, len(expected) - 1):
+                        bad = bytearray(expected)
+                        bad[i] ^= 1
+                        self.assertIsNone(guide._n_saved_output(local_patch.sha(bad), bad))
                     pair[panel] = "0" * 64
                     self.assertFalse(guide._n_image(mod, data, panel)[1][0][0])
                 with patch.object(mod.x3pros_group, "apply_device", return_value=(bytes(mod.SPEC.image_size), [])):
@@ -1035,7 +1060,9 @@ class GuideHttp(unittest.TestCase):
                 for mode in ("offline",):
                     args = dict(id="x3pros", mode=mode, panel=True, pairingProfile="local-package")
                     need = self.post("prepare", args)["required"]
-                    self.assertEqual(need["base_sha256"], spec["base_sha256"])
+                    self.assertEqual(need["base_size"], spec["base_size"])
+                    self.assertNotIn("base_sha256", need)
+                    self.assertNotIn("base_name", need)
                     if mode == "online":
                         self.assertEqual(need["revision"], local_patch.sha(linked))
                         self.post("prepare", dict(args, revision=row["sha256"], data=encoded(base)), 400)

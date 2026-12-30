@@ -1111,17 +1111,27 @@ class LiveImages(unittest.TestCase):
                 initial = self.attach("tx0", name, options={"led_mgr": True, "group_controls": False})
                 board = self.desk.sim._get_node("tx0")._display.board
                 groups = [board.group(i) for i in range(16)]
-                settings = self.touch("tap", 150, 570)
+                # Studio selects all 16 flash groups. Scroll through the real
+                # list in both directions of the page transition.
+                def bottom():
+                    for _ in range(5):
+                        self.touch("swipe", 230, 475, 230, 75)
+
+                bottom()
+                settings = self.touch("tap", 230, 459)
+                self.assertEqual(settings["page"], 19)
                 self.assertNotEqual(settings["pixelHash"], initial["pixelHash"])
-                self.touch("tap", 360, 580)
-                self.touch("tap", 220, 110)
-                self.touch("tap", 110, 580)
-                high = self.touch("swipe", 40, 145, 440, 145)
+                for _ in range(2):
+                    self.touch("swipe", 230, 545, 230, 83)
+                self.touch("tap", 80, 270)
+                self.assertEqual(self.touch("swipe", 50, 270, 415, 270)["page"], 0)
+                bottom()
+                high = self.touch("swipe", 40, 340, 440, 340)
                 self.assertEqual(board.read(EXT_RAM_BASE + panel.SLOTS, 2), 0x6401)
-                low = self.touch("swipe", 440, 145, 40, 145)
+                low = self.touch("swipe", 440, 340, 40, 340)
                 self.assertEqual(board.read(EXT_RAM_BASE + panel.SLOTS, 2), 0)
                 self.assertNotEqual(high["pixelHash"], low["pixelHash"])
-                cct = self.touch("tap", 42, 110)
+                cct = self.touch("tap", 220, 340)
                 rgb = self.touch("tap", 360, 575)
                 self.assertNotEqual(cct["pixelHash"], rgb["pixelHash"])
                 self.touch("swipe", 40, 355, 440, 355)

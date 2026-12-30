@@ -15,6 +15,7 @@ import sys
 import tempfile
 import threading
 import unittest
+from unittest.mock import patch
 import urllib.error
 import urllib.request
 
@@ -27,6 +28,7 @@ for p in (STUDIO, KEYPATCH):
     if p not in sys.path:
         sys.path.insert(0, p)
 
+import display_version as dv
 import server as studio_server  # noqa: E402
 from sim import protocol  # noqa: E402
 
@@ -1266,13 +1268,29 @@ class SimApiFullTest(unittest.TestCase):
         self.assertGreaterEqual(led_fire["node"]["led_pulse_count"], 1)
 
         # 4) /api/firmware/status + /api/ble/* + /api/usbc/* 联调
-        st, fws, _, _ = http_req(self.port, "/api/firmware/status")
-        self.assertEqual(st, 200)
-        self.assertEqual(fws["total"], 129)
-        self.assertEqual(fws["fetchable"], 129)
-        self.assertEqual({row["id"] for row in fws["devices"] if row["shared_input"]},
-                         {"ad100proii", "ad600bm_g3", "v860iin_g3"})
-        self.assertEqual(sum(bool(row["official_url"]) for row in fws["devices"]), 126)
+        # Registered targets remain visible without a local source registry.
+        # Exercise both cold start and a configured host without exposing URLs.
+        fetcher = studio_server.fw_fetcher
+        roster = set(fetcher.dev_registry.DEVICE_IDS)
+        self.assertEqual(len(roster), 129)
+        shared = {name: (size, f"https://example.invalid/{name}") for name, size in
+                  {"ad100proii": 357004, "ad600bm_g3": 53100, "v860iin_g3": 80736}.items()}
+        direct = {name: {"urls": [f"https://example.invalid/{name}"]} for name in roster - shared.keys()}
+        for sources, public, available in (({}, {}, set()), (direct, shared, roster)):
+            with self.subTest(configured=bool(sources)), \
+                    patch.object(fetcher, "_load_sources", return_value=sources), \
+                    patch.object(fetcher, "_PUBLIC_INPUTS", public):
+                st, fws, _, _ = http_req(self.port, "/api/firmware/status")
+                self.assertEqual(st, 200)
+                self.assertEqual(fws["total"], len(roster))
+                self.assertEqual(fws["fetchable"], len(available))
+                rows = fws["devices"]
+                self.assertEqual({row["id"] for row in rows}, roster)
+                self.assertEqual({row["id"] for row in rows if row["fetchable"]}, available)
+                self.assertEqual({row["id"] for row in rows if row["shared_input"]}, set(public))
+                self.assertTrue(all(row["official_url"] is None and row["page_url"] is None
+                                    and row["alt_urls"] == [] for row in rows))
+                self.assertNotIn("example.invalid", json.dumps(fws))
         st, bl, _, _ = http_req(
             self.port, "/api/ble/lights", "POST",
             {"name": "UL60Bi", "brand": "godox_mesh", "group": "A", "position": "key", "dim": 80, "cct": 5600, "flash_mode": True},
@@ -1289,7 +1307,7 @@ class SimApiFullTest(unittest.TestCase):
         self.assertGreaterEqual(uc_trig["ble_pulse"]["triggered_count"], 1)
         self.assertGreaterEqual(len(uc_trig["ble_pulse"]["pulses"]), 1)
 
-    # ------------------------------------------------------------ 13. 16分组实机协议 + 机顶闪正常/RX 1/1024..1.1/1 + 屏蔽光控 + V9.1.2/V9.1 + 全系ID锁
+    # ------------------------------------------------------------ 13. 16分组实机协议 + 机顶闪正常/RX 1/1024..1.1/1 + 屏蔽光控 + 机内版本 + 全系ID锁
     def test_13_16_groups_patched_versions_speedlite_rx_hide_optical_and_universal_id(self):
         # 1) 真机 16 分组线缆编码与解码验证 (0..9=0x00..0x09, A..F=0x0A..0x0F, ALL=0x50)
         self.assertEqual(
@@ -1309,7 +1327,7 @@ class SimApiFullTest(unittest.TestCase):
         self.assertEqual(protocol.decode_power_byte(0x64), -10)
         self.assertIsNone(protocol.decode_power_byte(0xF6))
 
-        # 2) 加载影棚并检查 16 分组 + 补丁版本号统一 V9.1.2
+        # 2) 加载影棚并检查 16 分组 + 补丁版本号匹配发布版本
         st, _preset, _, _ = http_req(
             self.port, "/api/sim/preset", "POST", {"preset": "key_isolation", "key": "0xD789"}
         )
@@ -1318,15 +1336,15 @@ class SimApiFullTest(unittest.TestCase):
         self.assertEqual(st, 200)
         by_id = {n["node_id"]: n for n in snap["nodes"]}
         self.assertEqual(set(by_id["x3c-mine"]["groups_state"].keys()), set(protocol.GROUP_NAMES))
-        self.assertEqual(by_id["x3c-mine"]["patched_fw_version"], "V9.1.2")
-        self.assertEqual(by_id["ad100-mine"]["patched_fw_version"], "V9.1.2")
-        # 原版模式应返回原版基础版本号（非 V9.1.2），切为 patched 后统一返回 V9.1.2
-        self.assertNotEqual(by_id["ad200-public"]["patched_fw_version"], "V9.1.2")
+        self.assertEqual(by_id["x3c-mine"]["patched_fw_version"], dv.TEXT)
+        self.assertEqual(by_id["ad100-mine"]["patched_fw_version"], dv.TEXT)
+        # 原版模式应返回原版基础版本号（原生版本），切为 patched 后统一返回发布版本
+        self.assertNotEqual(by_id["ad200-public"]["patched_fw_version"], dv.TEXT)
         st, ad200_p, _, _ = http_req(
             self.port, "/api/sim/nodes/ad200-public/config", "POST", {"firmware_mode": "patched", "key_enabled": True}
         )
         self.assertEqual(st, 200, ad200_p)
-        self.assertEqual(ad200_p["node"]["patched_fw_version"], "V9.1.2")
+        self.assertEqual(ad200_p["node"]["patched_fw_version"], dv.SEGMENT)
 
         # 3) 机顶闪光灯 (V1C) 在无线 RX 模式下接收 16 分组 (F / 0 / 9) 的 1/1024 与 1.1/1 控制
         st, v1_add, _, _ = http_req(
@@ -1347,7 +1365,7 @@ class SimApiFullTest(unittest.TestCase):
         )
         self.assertEqual(st, 200, v1_add)
         self.assertTrue(v1_add["node"]["is_speedlite"])
-        self.assertEqual(v1_add["node"]["patched_fw_version"], "V9.1.2")
+        self.assertEqual(v1_add["node"]["patched_fw_version"], dv.TEXT)
         self.assertEqual(v1_add["node"]["wireless_mode"], "RX")
         self.assertEqual(v1_add["node"]["group"], "F")
 
@@ -1469,7 +1487,7 @@ class SimApiFullTest(unittest.TestCase):
             seq_no_opt.append(cyc2["node"]["wireless_mode"])
         self.assertEqual(seq_no_opt, ["ONCAM", "TX", "RX"])
 
-        # 6) 接收器 x1rc / x1rc_g1 全系无线 ID 0..99 (KEY^ID 与 50024/(ID+1)) 及统一 V9.1.2 版本号
+        # 6) 接收器 x1rc / x1rc_g1 全系无线 ID 0..99 (KEY^ID 与 50024/(ID+1)) 及匹配发布版本 版本号
         for rx_dev in ("x1rc", "x1rc_g1"):
             nid = rx_dev + "-id-test"
             st, rx_add, _, _ = http_req(
@@ -1489,7 +1507,7 @@ class SimApiFullTest(unittest.TestCase):
             )
             self.assertEqual(st, 200, rx_add)
             self.assertTrue(rx_add["node"]["supports_wireless_id"])
-            self.assertEqual(rx_add["node"]["patched_fw_version"], "V9.1.2")
+            self.assertEqual(rx_add["node"]["patched_fw_version"], dv.for_device("x1rc"))
             self.assertEqual(rx_add["node"]["sync_hex"], "0xD789")
 
             st, c37, _, _ = http_req(self.port, f"/api/sim/nodes/{nid}/config", "POST", {"rf_id": 37, "key_enabled": True})

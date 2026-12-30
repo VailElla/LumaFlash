@@ -19,11 +19,12 @@
    - 完整支持十六组 + ALL（`ALL=0x50`、`A..F=0x0A..0x0F`、`0..9=0x00..0x09`）、开关、手动亮度 DIM（`0..100%`）、
      色温 CCT（`1800K..10000K`）与 HYBRID 闪光同步；
    - 开启 KEY 模式时，常亮灯管理发出的所有 `send_short(0x89/0x88)` 与 `send_property` 帧自动双发（`KEY ^ eff_id` + 原版同步字）。
-4. **固件版本标识 `v9.1.2`**：设备信息页版本表原位更新为 `v9.1.2`（8B 槽零移位，全字库覆盖）。
+4. **固件版本标识 `v9.1.2`**：设备信息页全部版本引用共用一条有界字符串。
 5. **物理长按拨轮 / M / C（PA9, mask 0x200）≈1.5s 同步兼容**，关闭 `touch_ui` 可回退纯物理长按 RAM 模式，关闭 `led_mgr` 可停用常亮灯菜单。
 """
 from __future__ import annotations
 
+import display_version as dv
 from dataclasses import dataclass, replace as _dc_replace
 import os
 import struct
@@ -41,7 +42,7 @@ from families.x3_slider import emit_power_slider
 import antireplay  # noqa: E402
 import common  # noqa: E402
 import ext_8192  # noqa: E402
-from families import lighting, ttl_labels  # noqa: E402
+from families import lighting, ttl_labels, ui_motion  # noqa: E402
 from families.lvgl_menu_font import decode_ar_cn_glyphs  # noqa: E402
 
 RAM_DIST = 0x20000056
@@ -80,7 +81,7 @@ AR_STR_ON_CN = "抗重放:开"
 AR_STR_OFF_EN = "Anti-Replay: OFF"
 AR_STR_ON_EN = "Anti-Replay: ON"
 AR_MAGIC_HDR = b"AR\x01"
-VERSION_BRAND_SLOT = b"v9.1.2\x00\x00"                           # 8B null-padded 槽
+
 
 LED_PAGE_ID = 14
 LED_TILE_IDX = 13
@@ -4819,6 +4820,7 @@ def _ext_ui_patched_regions(
         (spec.ext_inj_base, b"\xff" * len(ext_code), ext_code,
          "空闲闪存 0x%08X 主屏 KEY 徽章与 1/1024..1.1/1 功率引擎注入（%d B）" % (spec.ext_inj_base, len(ext_code))),
     )
+    regions.extend(ui_motion.regions(spec.device_id))
     return regions
 
 
@@ -4848,16 +4850,28 @@ def _ui_patched_regions(spec: X3Spec, key: int,
 
 
 def _version_patched_regions(spec: X3Spec) -> list[tuple[int, bytes, bytes, str]]:
-    """返回设备信息页固件版本表原位替换为 v9.1.2 的补丁点清单（8B 槽零移位）。"""
+    """All original ADR instructions select the same, bounded ROM string."""
     if not spec.has_version_brand:
-        return []
-    n_slots = len(spec.version_table_orig) // 8
-    after = VERSION_BRAND_SLOT * n_slots
-    return [
-        (spec.version_table_addr, spec.version_table_orig, after,
-         "设备信息页版本表 0x%08X（%d×8B 槽）：原版版本 -> 'v9.1.2' 零移位"
-         % (spec.version_table_addr, n_slots)),
-    ]
+        raise ValueError("X3 requires the Device Info version table")
+    start, raw = spec.version_table_addr, spec.version_table_orig
+    loads = {
+        0x080073A8: (0x7188, 0x71D0, 0x71F2, 0x7214, 0x7236, 0x7258),
+        0x080073D0: (0x718C, 0x71D4, 0x71F6, 0x7218, 0x723A, 0x725C, 0x7280),
+    }[start]
+    if len(raw) != (len(loads) - 1) * 8:
+        raise ValueError("Unexpected X3 version table length")
+    regions = [(start, raw, dv.cstring(len(raw)), f"设备信息 {dv.TEXT}")]
+    for i, site in enumerate(loads):
+        pc = 0x08000000 + site
+        old = start + min(i * 8, len(raw) - 8)
+        def adr(address):
+            delta = address - ((pc + 4) & ~3)
+            if delta % 4 or not 0 <= delta <= 1020:
+                raise ValueError("X3 ADR outside range")
+            return bytes((delta // 4, 0xA0))
+        if old != start:
+            regions.append((pc, adr(old), adr(start), "设备信息统一版本地址"))
+    return regions
 
 
 def _core_patched_regions(spec: X3Spec, key: int,
@@ -5350,7 +5364,7 @@ def verify_ui_strings_fonts(spec: X3Spec, patched: bytes) -> tuple[bool, str]:
     cn_chars = parse_lv_font_chars(patched, spec.font_cn_addr, base=spec.base)
     big_chars = parse_lv_font_chars(patched, spec.font_big45_addr, base=spec.base)
     font_checks = [
-        ("EN字库", en_chars, (KEY_STR_TILE_EN, KEY_STR_OPT_ON, KEY_STR_OPT_OFF, "<", "v9.1.2")),
+        ("EN字库", en_chars, (KEY_STR_TILE_EN, KEY_STR_OPT_ON, KEY_STR_OPT_OFF, "<", dv.TEXT)),
         ("CN字库", cn_chars, (KEY_STR_TILE_CN, KEY_STR_OPT_ON, KEY_STR_OPT_OFF)),
         ("BIG45字库", big_chars, (KEY_STR_ICON,)),
     ]
@@ -5362,27 +5376,21 @@ def verify_ui_strings_fonts(spec: X3Spec, patched: bytes) -> tuple[bool, str]:
             missing = [ch for ch in text if ord(ch) not in chars]
             if missing:
                 return False, "%s 缺少字符 %r (文本 %r)" % (label, missing, text)
-    return True, "原版引闪距离字符串 100%% 完好，独立 KEY/v9.1.2 字库全覆盖（EN=%d / CN=%d / BIG45=%d，零缺字）" % (
+    return True, "原版引闪距离字符串 100%% 完好，独立 KEY 与日期版本字库全覆盖（EN=%d / CN=%d / BIG45=%d，零缺字）" % (
         len(en_chars), len(cn_chars), len(big_chars))
 
 
 def verify_version_brand(spec: X3Spec, patched: bytes) -> list[tuple[bool, str]]:
-    """校验设备信息页版本号表原位替换为 v9.1.2（8B 槽零移位）且 font_en 完整覆盖全部码点。"""
-    results: list[tuple[bool, str]] = []
-    if not spec.has_version_brand:
-        return results
-    n_slots = len(spec.version_table_orig) // 8
-    o = _off(spec, spec.version_table_addr)
-    got = bytes(patched[o:o + len(spec.version_table_orig)])
-    want = VERSION_BRAND_SLOT * n_slots
-    en_chars = parse_lv_font_chars(patched, spec.font_en_addr, base=spec.base)
-    glyph_ok = all(ord(c) in en_chars for c in "v9.1.2")
-    results.append((
-        got == want and glyph_ok,
-        "固件版本表 0x%08X（%d×8B 槽）：全部为 'v9.1.2\\x00\\x00'（零移位，font_en 缺字=0）"
-        % (spec.version_table_addr, n_slots),
-    ))
-    return results
+    chars = parse_lv_font_chars(patched, spec.font_en_addr, base=spec.base)
+    # Right-hand column starts at 160 on the 368-pixel panel.
+    width = measure_lv_text_px(patched, spec.font_en_addr, dv.TEXT, base=spec.base)
+    ink = measure_lv_ink_px(patched, spec.font_en_addr, dv.TEXT, base=spec.base)
+    complete = bool(width and 0 < width <= 208 and ink and 0 <= ink[0] < ink[1] <= 208)
+    complete &= all(ord(c) in chars for c in dv.TEXT)
+    for addr, _, expected, _ in _version_patched_regions(spec):
+        off = _off(spec, addr)
+        complete &= patched[off:off + len(expected)] == expected
+    return [(complete, f"设备信息 {dv.TEXT}，字宽 {width}/208 px，墨迹范围 {ink}，核对各版本指令")]
 
 
 def _uc_core_run(spec: X3Spec, image: bytes, entry: int, args: tuple, ident: int,
@@ -5930,7 +5938,7 @@ def verify_led_fonts(spec: X3Spec, patched: bytes) -> tuple[bool, str]:
     checks = [
         ("EN字库", en_chars, (LED_STR_TILE_EN, LED_STR_TITLE_EN, LED_STR_ON_EN, LED_STR_OFF_EN,
                               LED_STR_FLASH_ON_EN, LED_STR_FLASH_OFF_EN,
-                              KEY_STR_TILE_EN, KEY_STR_OPT_ON, KEY_STR_OPT_OFF, "v9.1.2",
+                              KEY_STR_TILE_EN, KEY_STR_OPT_ON, KEY_STR_OPT_OFF, dv.TEXT,
                               "<", ">", "DIM 0123456789%", "CCT 2834560K", *LED_GRP_LABELS)),
         ("CN字库", cn_chars, (LED_STR_TILE_CN, LED_STR_TITLE_CN, LED_STR_ON_CN, LED_STR_OFF_CN,
                               LED_STR_FLASH_ON_CN, LED_STR_FLASH_OFF_CN, KEY_STR_TILE_CN)),

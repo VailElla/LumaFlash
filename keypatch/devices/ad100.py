@@ -55,6 +55,7 @@
 """
 from __future__ import annotations
 
+import display_version as dv
 import os
 import struct
 import sys
@@ -78,7 +79,7 @@ from families import ad100_panel, ad_radio, studio_lamp  # noqa: E402
 DEVICE = {
     "id": "ad100",
     "name": "Godox AD100 Pro",
-    "image": "devices/ad100pro/firmware/AD100pro_V1.2.bin",
+    "image": "devices/ad100pro/firmware/AD100pro_app.bin",
     "kind": "flash",                     # trigger=引闪器 / flash=闪光灯（studio 用）
     "model": "AD100 Pro",
     "firmware_version": "V9.1.2",
@@ -1680,14 +1681,13 @@ def _build_caves(
     c3.movs(0, 1)
     c3.movs(3, 4)
     c3.adr_lbl(4, "tbl_ver")
-    c3.movs(5, 0)
+    c3.movs(1, 127 - 5 * len(dv.TEXT))
     c3.label("cv_lp")
-    c3.ldrb_r(1, 4, 5)
-    c3.adds_i3(5, 5, 1)
-    c3.ldrb_r(2, 4, 5)
-    c3.bl(UI_FONT8_FN)
-    c3.adds_i3(5, 5, 1)
-    c3.cmp_imm(5, 12)
+    c3.ldrb_i(2, 4)
+    c3.bl(UI_FONT8_FN)  # restores r0..r7
+    c3.adds_i8(4, 1)
+    c3.adds_i8(1, 5)
+    c3.cmp_imm(1, 127)
     c3.branch("blo", "cv_lp")
     c3.pop([4, 5], pc=True)
 
@@ -1756,8 +1756,7 @@ def _build_caves(
 
     c3.align4_zero()
     c3.label("tbl_ver")
-    # V(0x1F,w5)@102, 9(0x09,w4)@108, .(0x48,w2)@113, 1(0x01,w2)@116, .(0x48,w2)@119, 2(0x02,w4)@122
-    c3.raw(bytes([102, 0x1F, 108, 0x09, 113, 0x48, 116, 0x01, 119, 0x48, 122, 0x02]))
+    c3.raw(dv.glyphs(0x48).ljust(12, b"\0"))
     c3.align4_zero()
     c3.label("lit_ext_grp")
     c3.word(EXT_GRP_ADDR)
@@ -3051,13 +3050,10 @@ def _verify_base(patched: bytes, key: int, options: dict | None = None) -> list[
         0x20000480: bytes([1, 1, 0, 1, 1, 37, 1]),
     })
     fbc = bytes(o_cf_v["uc"].mem_read(0x200004CC, 1024)) if e_cf_v is None else b""
-    # V(102..106) 9(108..111) .(113..114) 1(116..117) .(119..120) 2(122..125) 写入 p0..p1
-    ver_cols = {x for x in range(100, 128) if (fbc[x] | fbc[128 + x]) != 0} if fbc else set()
-    ver_ok = (
-        e_cf_v is None
-        and {102, 106, 108, 111, 113, 116, 119, 122, 125}.issubset(ver_cols)
-        and not any(x in ver_cols for x in (100, 101, 107, 112, 115, 118, 121, 126, 127))
-    )
+    xs = dv.positions(127, 5, 5)
+    ver_cols = {x for x in range(xs[0], 128) if fbc and (fbc[x] | fbc[128 + x])}
+    ver_ok = (e_cf_v is None and 127 not in ver_cols
+              and all(ver_cols.intersection(range(x, x + 5)) for x in xs))
     # 确认原版 C.Fn item 0 (Page 0) 正常渲染不被劫持
     o_cf0, e_cf0 = _uc_call(patched, 0x08003F0C, {
         0x2000017B: b"\x00",

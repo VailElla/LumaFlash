@@ -23,8 +23,8 @@
     toggle.hidden = false;
     toggle.toggleAttribute("data-ready", ready);
     toggle.textContent = ready ? "新版已就绪" : "应用更新";
-    el("clientVersion").textContent = data.current;
-    el("appUpdateTitle").textContent = "LumaFlash " + data.current + (ready ? " → " + data.version : "");
+    el("clientVersion").textContent = Luma.displayVersion(data.current);
+    el("appUpdateTitle").textContent = "LumaFlash " + Luma.displayVersion(data.current) + (ready ? " → " + Luma.displayVersion(data.version) : "");
     el("appUpdateMessage").textContent = ready
       ? (data.hot ? "界面包已验证。刷新会清除本页未保存的选择，也可以下次打开时生效。"
         : "新版已验证，下次打开应用时自动使用。请等刷写完成后再退出。")

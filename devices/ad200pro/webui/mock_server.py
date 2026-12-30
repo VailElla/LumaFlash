@@ -395,7 +395,7 @@ class MockState:
         self.mmio_history = {}
         self.console_lines = [
             "[mock] AD200 Pro Mock 后端已启动（无 Unicorn，假数据）",
-            "[mock] 固件镜像 firmware/AD200pro_V1.60.bin 已加载，基址 0x08003000",
+            "[mock] 固件镜像 firmware/AD200pro_app.bin 已加载，基址 0x08003000",
             "[mock] 向量表已复制到 RAM 0x20000000，SYSCFG MEM_MODE=SRAM",
             "[mock] SysTick 配置为 1 ms，NVIC 已使能 EXTI0_1 / EXTI4_15 / DMA1_CH1 / TIM17",
             "[mock] 进入主循环 0x0800CDB0，等待 *(u8*)0x200001CF == 1",
@@ -1192,7 +1192,7 @@ def main(argv=None):
     print("   API 前缀  : %s/api" % url)
     print("   静态目录  : %s" % server.webui_dir)
     print("   说明: 这是假数据后端，仅用于前端自测；真实后端请用")
-    print("         python run_sim.py sim.server firmware/AD200pro_V1.60.bin --port 8765")
+    print("         python run_sim.py sim.server firmware/AD200pro_app.bin --port 8765")
     print("   按 Ctrl+C 停止")
     print("=" * 64)
     try:

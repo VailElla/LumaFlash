@@ -113,7 +113,7 @@ class G3(unittest.TestCase):
         self.assertEqual(G3_BLOCK_SIZE, 1024)
         for data, size, blocks in (
             (_original(D), 80736, 79),
-            *((build(low, ar, steps), 89920, 88) for low, ar, steps in product((False, True), repeat=3)),
+            *((build(low, ar, steps), 90048, 88) for low, ar, steps in product((False, True), repeat=3)),
         ):
             self.assertEqual(len(data), size)
             manifest = inspect_firmware(wrap(data, name), filename=outer)

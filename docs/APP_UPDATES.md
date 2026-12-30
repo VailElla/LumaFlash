@@ -30,7 +30,7 @@
 
 ## 发布者操作
 
-在同一份受审源码上构建。桌面、Android 和固件共用 `scripts/firmware/release.json` 的日期与修订号。应用补齐四位年份，Android 版本代码由同一日期和三位修订序号生成。用已有发布签名为 APK 签名并通过 `apksigner verify --verbose --print-certs` 验证。核对各平台实包与版本。请保留现有软件许可、系统安全检查及发布审批。
+在同一份受审源码上构建。桌面、Android 和固件共用 `scripts/firmware/release.json` 的日期与修订号。应用与固件同用两位年份，Android 版本代码由同一日期和三位修订序号生成。用已有发布签名为 APK 签名并通过 `apksigner verify --verbose --print-certs` 验证。核对各平台实包与版本。请保留现有软件许可、系统安全检查及发布审批。
 
 1. 按[统一发布交接步骤](UNIFIED_RELEASE.md#从受审主线交接到本机-mac)取回同次构建的 Windows 和 Android 产物，在本机运行 `sh scripts/check_macos.sh --snapshot` 并指定快照和新目录。可用 `python tests/check_packaged_updates.py` 以临时证书测试本机包。测试不使用正式签名凭据。
 2. 将 Windows、Android 和 macOS arm64 的成品按下表命名，连同许可说明 `NOTICES.txt` 放入新的应用目录。签名后会生成内部校验表。可选的 Linux 和 Studio 包应在签名前准备。
@@ -64,9 +64,9 @@ python scripts/package_app_updates.py verify "$VERSION" "$RELEASE_DIR"
 
 ### 复核已公开的完整应用
 
-在 **Unified release** 工作流中填写 `published_tag` 和 `published_commit`，分别指定统一标签和对应的 40 位提交号，在 `published_from` 填入上一个已公开的应用版本号，只填四位年份的版本号。默认留空时，应用更新与 Android 安装流程使用一次性测试证书。
+在 **Unified release** 工作流中填写 `published_tag` 和 `published_commit`，分别指定统一标签和对应的 40 位提交号，在 `published_from` 填入上一个已公开的应用版本号，按两位年份填写，回放脚本会恢复历史下载地址。默认留空时，应用更新与 Android 安装流程使用一次性测试证书。
 
-不填写增量库版本时，Windows 会在独立目录启动上版正式程序，从应用内检查和下载当前最新的完整应用。从 2026.12.29.4 或更早版本首次迁移到精简附件页时，改为直接验证两版签名、安装新版并保留回退槽位。macOS 的打包、完整升级和增量验证均按[本机验证步骤](DEVELOPMENT.zh-CN.md#macos-本机验证)在 Mac 上执行。测试核对新旧签名记录，再离线启动新版，逐项选机、设置 KEY 并演练。请在完整应用仍为最新版时执行。
+不填写增量库版本时，Windows 会在独立目录启动上版正式程序，从应用内检查和下载当前最新的完整应用。从 26.12.29.4 或更早版本首次迁移到精简附件页时，改为直接验证两版签名、安装新版并保留回退槽位。macOS 的打包、完整升级和增量验证均按[本机验证步骤](DEVELOPMENT.zh-CN.md#macos-本机验证)在 Mac 上执行。测试核对新旧签名记录，再离线启动新版，逐项选机、设置 KEY 并演练。请在完整应用仍为最新版时执行。
 
 Android 会核对两版正式 APK 的签名清单、文件摘要、包名、证书和版本代码，通过 GitHub 托管的临时模拟器执行系统覆盖安装，再进入飞行模式，清除模拟器内的应用数据，重新选机、设置 KEY 并演练。此模式不签发或上传任何附件，也不连接实体设备。发布前仍应保留默认检查对应用内更新提示和系统确认流程的覆盖。
 

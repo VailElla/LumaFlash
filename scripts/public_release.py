@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import argparse
 import io
+import json
 import os
 from pathlib import Path
 import subprocess
@@ -17,13 +18,30 @@ sys.path[:0] = [str(ROOT), str(ROOT / "scripts")]
 from flasher import local_patch as patch
 from flasher.firmware_probe import inspect_firmware
 from flasher.online import _parse
-from firmware import archive
+from flasher import v100_catalog
+from firmware import archive, exposure, v100_single
 
 BASELINES = {"it32", "v100c", "v100n", "v100s", "v100o", "v100f"}
 PUBLIC_FIELDS = ("schema", "version", "commit", "profile", "pairing", "count", "source_date")
 TARGET_FIELDS = ("id", "model", "kind", "generation", "mount", "board", "source", "input_version",
-                 "input_sha256", "catalog_matched", "filename", "sha256", "size", "checks", "variants")
+                 "input_sha256", "catalog_matched", "filename", "sha256", "size", "checks")
 MAX_ZIP = 32 * 1024 * 1024
+
+
+# Current storage aliases only. Never carry a digest of a historical filename.
+SOURCE_REFS = json.loads((ROOT / "scripts/firmware/source_refs.json").read_bytes())
+
+
+def public_source(key, filename):
+    pinned = patch.X3_PRO_SOURCES.get(key)
+    alias = pinned.filename if pinned else SOURCE_REFS.get(key)
+    if not alias or filename != alias:
+        raise ValueError(f"Unknown input alias for {key}")
+    return alias if pinned else "device-" + key
+
+
+def base_hint(key, path):
+    return path.name if key in patch.X3_PRO_SOURCES or key in BASELINES else key + path.suffix.lower()
 
 
 def limited(path: Path, limit: int = patch.LIMIT) -> bytes:
@@ -73,12 +91,11 @@ def build(local: Path, output: Path, inputs: Path, denylist: Path | None):
     content = {}
     for target in original["targets"]:
         row = {k: target[k] for k in TARGET_FIELDS}
-        if "components" in target:
-            row["components"] = target["components"]
         device = devices[row["id"]]
         if (row["input_sha256"] != device["sha256"] or row["source"] != Path(device["image"]).name
                 or not row["catalog_matched"]):
             raise ValueError(f"Different device input for {row['id']}")
+        row["source"] = public_source(row["id"], row["source"])
         source, kind = base_file(row, inputs, paths)
         expected_hash = hashes[source.relative_to(inputs).as_posix()]
         base = limited(source)
@@ -86,11 +103,12 @@ def build(local: Path, output: Path, inputs: Path, denylist: Path | None):
             raise ValueError(f"Incorrect local input for {row['id']}")
         image = limited(local / "firmware" / row["filename"])
         check_image(row, image)
+        exposure.check_image(row["id"], image)
         delta = patch.encode(base, image)
         filename = row["id"] + ".lfp"
         row["patch"] = {
             "format": patch.FORMAT, "filename": filename,
-            "base_kind": kind, "base_name": source.name,
+            "base_kind": kind, "base_name": base_hint(row["id"], source),
             "base_size": len(base), "base_sha256": expected_hash,
             "size": len(delta), "sha256": patch.sha(delta),
         }
@@ -98,6 +116,7 @@ def build(local: Path, output: Path, inputs: Path, denylist: Path | None):
             raise ValueError(f"Change file did not reproduce {row['id']}")
         content["patches/" + filename] = delta
         public["targets"].append(row)
+    v100_single.build(public, local, inputs)
     content["manifest.json"] = archive.json_bytes(public)
     if len(content["manifest.json"]) > 1024 * 1024:
         raise ValueError("Release manifest exceeds the client limit")
@@ -128,7 +147,7 @@ def build(local: Path, output: Path, inputs: Path, denylist: Path | None):
         (stage / (name + ".sha256")).write_bytes(sidecar)
         verify(stage, inputs)
         stage.rename(dest)
-    print(f"Packaged {len(public['targets'])} standard change files in {dest / name}")
+    print(f"Packaged {len(public['targets'])} standard change files in {name}")
 
 
 def unpack(path: Path) -> tuple[dict, dict[str, bytes]]:
@@ -197,12 +216,17 @@ def verify(folder: Path, inputs: Path | None):
             spec = row["patch"]
             path, kind = base_file(row, inputs, paths)
             if (row["input_sha256"] != devices[row["id"]]["sha256"]
-                    or spec["base_kind"] != kind or spec["base_name"] != path.name
+                    or spec["base_kind"] != kind or spec["base_name"] != base_hint(row["id"], path)
+                    or row["source"] != public_source(row["id"], Path(devices[row["id"]]["image"]).name)
+                    or set(row) != {*TARGET_FIELDS, "patch"}
                     or spec["base_sha256"] != hashes[path.relative_to(inputs).as_posix()]):
                 raise ValueError("Different local input definition")
             base = limited(path)
             result = patch.apply(row, content["patches/" + spec["filename"]], base)
             check_image(row, result)
+            exposure.check_image(row["id"], result)
+            if row["id"] == v100_catalog.REFERENCE and v100_catalog.FIELD in doc:
+                v100_catalog.materialize(doc[v100_catalog.FIELD], result, "2867")
             if "lumasync" in row:
                 variant, changes = patch.panel_variant(row)
                 result = patch.apply(variant, changes, base)
@@ -213,7 +237,8 @@ def verify(folder: Path, inputs: Path | None):
 
 def apply_one(bundle: Path, target: str, base: Path, output: Path, *, panel: bool | None = None):
     doc, content = unpack(bundle)
-    row = archive.table(doc).get(target)
+    single = target == v100_catalog.image.TARGET and v100_catalog.FIELD in doc
+    row = archive.table(doc).get(v100_catalog.REFERENCE if single else target)
     if not row:
         raise ValueError("Unknown target")
     if panel or (panel is None and "lumasync" in row):
@@ -222,6 +247,9 @@ def apply_one(bundle: Path, target: str, base: Path, output: Path, *, panel: boo
         changes = content["patches/" + row["patch"]["filename"]]
     result = patch.apply(row, changes, limited(base))
     check_image(row, result)
+    if single:
+        row = doc[v100_catalog.FIELD]
+        result = v100_catalog.materialize(row, result).raw_bytes
     if output.suffix.lower() != Path(row["filename"]).suffix.lower():
         raise ValueError("Use the same file extension as the catalog image")
     with output.open("xb") as file:
@@ -258,4 +286,4 @@ if __name__ == "__main__":
     try:
         main()
     except (KeyError, TypeError, ValueError, OSError, RuntimeError, zipfile.BadZipFile) as exc:
-        sys.exit(f"Failed: {exc}")
+        sys.exit(f"Operation failed ({type(exc).__name__})")

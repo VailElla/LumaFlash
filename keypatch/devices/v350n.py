@@ -3,7 +3,7 @@
 
 固件格式
 --------
-* 原版文件：``devices/v350n/firmware/V350N_V1.1.dfu``（44,949 B，ST DfuSe v1.1a 容器，
+* 原版文件：``devices/v350n/firmware/V350N_app.dfu``（44,949 B，ST DfuSe v1.1a 容器，
   裸 Cortex-M0 payload 44,640 B，加载基址 ``0x08003000``）。
 * 保留 ST DfuSe v1.1a 格式，扩展 800 字节并更新长度和 CRC32。
 
@@ -38,7 +38,7 @@ DEVICE = {
     "kind": "flash",
     "model": "V350N",
     "firmware_version": "V9.1.2",
-    "image": "devices/v350n/firmware/V350N_V1.1.dfu",
+    "image": "devices/v350n/firmware/V350N_app.dfu",
     "base": 0x08003000,
     "sha256": "2a63146d766a401b46b8601dd14248c7dbd48ee16bd3e86de2baa6cac3e18b2f",
     "out_name": "V350N_V1.1_key{key:04X}.dfu",

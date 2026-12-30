@@ -16,7 +16,10 @@ from devices import DEVICE_IDS
 
 # A space-separated list names direct consumers. Paths are Python modules
 # relative to keypatch. A transitive import alone does not establish ownership.
+MOTION_PLANS = ("families.x3_family families.x3pro_family families.cm4_v100 families.cm4_proii "
+                "devices.ad100proii devices.ad200proii_mask")
 OWNERS = {
+    "families.ui_motion": MOTION_PLANS + " common",
     "hid_protocol": "trigger_usb_hid x3_usb_trigger studio.sim.usb",
     "trigger_usb_hid": "families.trigger_cm0_m4 families.dial_usb families.x1t_usb families.x3pro_usb",
     "tcm": "x3_meter families.shutter families.xpro2_panel families.xpro_meter families.avr_tcm families.segment_tcm families.x1t_panel families.x2t_panel families.speedlite_pages families.g3_panel",
@@ -101,10 +104,12 @@ def duplicates(trees):
 # Check calls separately from import reachability. Some backends intentionally
 # consume only a table (for example the AVR snapshot uses LEVEL_BASE).
 CALLS = {
+    "families.ui_motion": {"regions": MOTION_PLANS, "check": "common devices.ad100proii devices.ad200proii_mask"},
     "tcm": {"bind_local": "families.shutter", "trigger_offsets": "families.xpro2_panel",
             "bind_calibration": "families.xpro_meter", "compact_profile": "families.avr_tcm families.segment_tcm", "bind_main": "families.x1t_panel families.x2t_panel",
             "profile_word": "families.x2t_panel", "dial_profile": "families.speedlite_pages families.g3_panel"},
-    "x3_meter": {"saturate telemetry tcm": OWNERS["x3_meter"]},
+    "x3_meter": {"saturate telemetry tcm": OWNERS["x3_meter"],
+                 "nikon_sync": "x3_brand_ttl x3pro_native_ttl"},
     "hid_protocol": {"emit_dispatch": "trigger_usb_hid x3_usb_trigger", "pong valid_header": "studio.sim.usb"},
     "ttl_meter": {"emit_trigger_b9 trigger_profile": "trigger_native_ttl", "menu_defaults": "feature_catalog",
                   "active_choice": "radio_settings"},

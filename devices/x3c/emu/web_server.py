@@ -31,7 +31,7 @@ from demo_x3 import LcdBus, patch_option_bytes, patch_adc, patch_delays, map_xmc
 from unicorn import UC_HOOK_MEM_WRITE  # noqa: E402
 from unicorn.arm_const import UC_ARM_REG_XPSR  # noqa: E402
 
-IMAGE = os.path.join(HERE, "..", "firmware", "X3_C_v1.38_app.bin")
+IMAGE = os.path.join(HERE, "..", "firmware", "X3_C_app.bin")
 FUNCTIONS_CSV = os.path.join(HERE, "..", "re", "ghidra_exports", "main", "functions.csv")
 WEBUI = os.path.join(HERE, "webui")
 

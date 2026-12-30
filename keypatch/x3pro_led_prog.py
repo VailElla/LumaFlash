@@ -4,11 +4,11 @@
 严格按照红队架构决议书 `work/ble_roundtable/agent6_redteam_arch/DECISION.md`
 与全 5 版原版固件一手反汇编实证施工：
   - 支持全部 5 个官方 X3 Pro 固件：
-      * x3pro_c: X3pro_C_v1.22_app.bin (1,941,020 B)
-      * x3pro_s: X3pro_S_v1.11_app.bin (1,931,868 B)
-      * x3pro_n: X3pro_N_v1.14_app.bin (1,939,048 B)
-      * x3pro_f: X3pro_F_v1.08_app.bin (1,935,892 B)
-      * x3pro_o: X3pro_O_v1.08_app.bin (1,931,404 B)
+      * x3pro_c: X3pro_C_app.bin (1,941,020 B)
+      * x3pro_s: X3pro_S_app.bin (1,931,868 B)
+      * x3pro_n: X3pro_N_app.bin (1,939,048 B)
+      * x3pro_f: X3pro_F_app.bin (1,935,892 B)
+      * x3pro_o: X3pro_O_app.bin (1,931,404 B)
   - 注入代码严格锁死在 Flash `0x081D0000..0x081E7FFF`（全 5 版 100% 0xFF 且 0 引用），
     绝不触碰 `keypatch` 专属区 (`0x081C0000..0x081CA800`) 与原版配置/Preset/热靴区 (`0x081EC000..EOF`)；
   - 引擎运行状态严格锁死在 SRAM `0x20180000..0x2018FFFF`；
@@ -340,7 +340,7 @@ SPECS: Dict[str, X3ProLedSpec] = {
     "x3pro_c": X3ProLedSpec(
         ver_id="x3pro_c", short_id="C", ver_code=1,
         device_dir="x3pro", extracted_dir="X3ProC",
-        filename="X3pro_C_v1.22_app.bin",
+        filename="X3pro_C_app.bin",
         out_stem="X3pro_C_v1.22_app_ledprog",
         image_size=1_941_020,
         orig_sha256="2e2b8a3b5ff70e62c4acddc406b055ea2625e4833a213e81863f96c0da5a911b",
@@ -378,7 +378,7 @@ SPECS: Dict[str, X3ProLedSpec] = {
     "x3pro_s": X3ProLedSpec(
         ver_id="x3pro_s", short_id="S", ver_code=2,
         device_dir="x3pros", extracted_dir="X3ProS",
-        filename="X3pro_S_v1.11_app.bin",
+        filename="X3pro_S_app.bin",
         out_stem="X3pro_S_v1.11_app_ledprog",
         image_size=1_931_868,
         orig_sha256="4b3465cab7975749dd3d109aa1b6f60ee065402869aa88d7b007325def90e103",
@@ -414,7 +414,7 @@ SPECS: Dict[str, X3ProLedSpec] = {
     "x3pro_n": X3ProLedSpec(
         ver_id="x3pro_n", short_id="N", ver_code=3,
         device_dir="x3pron", extracted_dir="X3ProN",
-        filename="X3pro_N_v1.14_app.bin",
+        filename="X3pro_N_app.bin",
         out_stem="X3pro_N_v1.14_app_ledprog",
         image_size=1_939_048,
         orig_sha256="3ecbd50941f218c28969904ad587616ad99e7d0386b7b2feeb0c138be29ba0e5",
@@ -450,7 +450,7 @@ SPECS: Dict[str, X3ProLedSpec] = {
     "x3pro_f": X3ProLedSpec(
         ver_id="x3pro_f", short_id="F", ver_code=4,
         device_dir="x3prof", extracted_dir="X3ProF",
-        filename="X3pro_F_v1.08_app.bin",
+        filename="X3pro_F_app.bin",
         out_stem="X3pro_F_v1.08_app_ledprog",
         image_size=1_935_892,
         orig_sha256="182ddff907ed7554492b477da10beb97616ec4d319b4ffe3d0b2de6a5d7cafa8",
@@ -487,7 +487,7 @@ SPECS: Dict[str, X3ProLedSpec] = {
     "x3pro_o": X3ProLedSpec(
         ver_id="x3pro_o", short_id="O", ver_code=5,
         device_dir="x3proo", extracted_dir="X3ProO",
-        filename="X3pro_O_v1.08_app.bin",
+        filename="X3pro_O_app.bin",
         out_stem="X3pro_O_v1.08_app_ledprog",
         image_size=1_931_404,
         orig_sha256="875206b6716e1c3f81b4d6306a3433c4efcea9834b78ca97dd48784e2da1606d",

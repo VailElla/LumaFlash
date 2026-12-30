@@ -25,7 +25,7 @@ SPEC = {
     "kind": 'flash',
     "model": 'V860IIS',
     "firmware_version": 'V9.1.2',
-    "filename": 'V860IIS_V1.7.fri',
+    "filename": 'V860IIS_app.fri',
     "fri_size": 0x36CFA,
     "fri_sha256": '4d09e5ec63d3e9789b2bbb26ba250bafd4fffe9018d11dcfd92f4293d14c598c',
     "fri_model": 'V860IIS',

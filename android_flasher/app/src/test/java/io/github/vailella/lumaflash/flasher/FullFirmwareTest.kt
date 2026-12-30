@@ -9,6 +9,7 @@ import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import java.security.MessageDigest
 import java.util.zip.CRC32
+import io.github.vailella.lumaflash.V100Replay
 
 class FullFirmwareTest {
     @Test fun changingPairingDropsTheImageAndPendingWrite() {
@@ -102,8 +103,18 @@ class FullFirmwareTest {
         val source = if (unified) archiveUrl.substringBeforeLast('/') + "/" + FULL_RELEASE_MANIFEST else DEFAULT_SOURCE
         val byUrl = mutableMapOf<String, File>()
         val byDigest = mutableMapOf<String, File>()
-        val expected = JSONObject(File(requireNotNull(System.getenv("LUMAFLASH_LEGACY_MANIFEST"))).readText())
+        val legacyFile = File(requireNotNull(System.getenv("LUMAFLASH_LEGACY_MANIFEST")))
+        val legacyDoc = JSONObject(legacyFile.readText())
+        val expected = legacyDoc
             .getJSONArray("targets").let { a -> (0 until a.length()).map { a.getJSONObject(it) }.associateBy { it.getString("id") } }
+        val single = V100Edition.parse(doc)
+        val options = expected.toMutableMap()
+        if (single != null) {
+            val item = legacyDoc.getJSONObject(V100Edition.FIELD)
+            assertEquals(item.toString(), doc.getJSONObject(V100Edition.FIELD).toString())
+            options[single.target.id] = item
+            byDigest[single.patch.resultDigest] = root.resolve(single.path)
+        }
         repeat(rows.length()) { i ->
             val row = rows.getJSONObject(i)
             for (img in listOfNotNull(row, row.optJSONObject("linked"))) {
@@ -125,14 +136,16 @@ class FullFirmwareTest {
             }
             val entries = reader.catalog(source).entries
             val actual = entries.map { it.target.id }
-            assertEquals(expected.size, actual.size)
-            assertEquals(expected.keys, actual.toSet())
+            assertEquals(options.size, actual.size)
+            assertEquals(options.keys, actual.toSet())
             assertEquals(setOf("v1midc", "v1midn", "v1mids", "v1midf", "v1mido"),
                 actual.filter { it.startsWith("v1mid") }.toSet())
-            actual.forEach { assertNotNull(it, standardBuild(it)) }
+            actual.filter { it != single?.target?.id }.forEach { assertNotNull(it, standardBuild(it)) }
             assertEquals(if (unified) 0 else 5, entries.count { it.linked != null })
             if (unified) {
                 val version = doc.getString("version")
+                if (single != null) checkV100Sources(root, data, single, byUrl.getValue(archiveUrl),
+                    legacyFile, version, cache)
                 val seed = File("build/verified-library")
                 val pin = seed.resolve("firmware_library.json")
                 if (pin.isFile) {
@@ -147,6 +160,7 @@ class FullFirmwareTest {
             for (entry in entries) {
                 for (linked in if (entry.linked != null) listOf(false, true) else listOf(false)) {
                     val normal = reader.load(entry, panel = linked)
+                    checkUsbMetadata(normal)
                     val model = entry.target.id
                     if (normal.g3IsV2Container) {
                         val reported = FirmwareProbe.extractModelStem(normal.g3ContainerName)
@@ -154,7 +168,7 @@ class FullFirmwareTest {
                     }
                     assertEquals(linked, normal.target!!.panel)
                     assertArrayEquals(byDigest.getValue(normal.sha256).readBytes(), normal.rawBytes)
-                    val legacy = expected.getValue(model).let { if (linked) it.getJSONObject("lumasync") else it }
+                    val legacy = options.getValue(model).let { if (linked) it.getJSONObject("lumasync") else it }
                     val result = reader.load(entry, panel = linked, pairingKey = "A17C")
                     assertTrue(result.valid && result.checksumVerified)
                     assertEquals(model, legacy.getString("sha256"), normal.sha256)
@@ -164,6 +178,114 @@ class FullFirmwareTest {
             }
         } finally {
             cache.deleteRecursively()
+        }
+    }
+
+    private fun checkV100Sources(root: File, data: ByteArray, single: V100Edition, full: File,
+                                legacy: File, version: String, cache: File) {
+        val bytes = root.resolve(single.path).readBytes()
+        System.getenv("LUMAFLASH_V100_IMAGE")?.let { assertArrayEquals(File(it).readBytes(), bytes) }
+        val id = single.target.id
+        val spec = JSONObject().put("version", version).put("manifest", FirmwareProbe.sha256Hex(data))
+            .put("size", full.length().toInt()).put("sha256", FirmwareProbe.sha256Hex(full.readBytes()))
+        val library = FirmwareLibrary.open(cache.resolve("library"), spec) { full.inputStream() }
+        assertArrayEquals(bytes, library.select(id, false, Pairing.PUBLIC).rawBytes)
+        assertTrue(library.select(id, false, "A17C").v100Single)
+        assertFalse(id in library.catalog.images)
+        FirmwareArchive.open(full.inputStream(), cache).use {
+            assertEquals(listOf(single.path), it.search("单触点"))
+            val selected = it.inspect(single.path)
+            assertEquals(id, selected.target?.id)
+            assertTrue(selected.checksumVerified && selected.v100Single)
+            assertArrayEquals(bytes, selected.rawBytes)
+        }
+        for ((field, value) in listOf("board" to "O", "extra" to true, "outputs" to JSONObject(), "url" to "https://example.org",
+                                        "reference" to "0".repeat(64), "delta" to "AAAA")) {
+            val changed = JSONObject(String(data))
+            changed.getJSONObject(V100Edition.FIELD).put(field, value)
+            assertTrue(field, runCatching { V100Edition.parse(changed) }.isFailure)
+        }
+        val changes = legacy.resolveSibling("LumaFlash-$version.zip")
+        // A local patch and a user-selected restore file need not share a base.
+        val reference = System.getenv("LUMAFLASH_V100_PATCH_INPUT")?.let { File(it).readBytes() }
+        val restore = V100Replay.stock(V100Edition.REFERENCE)
+        fun checkInput(request: LocalInputRequired) {
+            assertEquals(id, request.target.id)
+            assertTrue(runCatching { request.assemble(ByteArray(request.spec.baseSize)) }.isFailure)
+            if (restore != null && FirmwareProbe.sha256Hex(restore) != request.spec.baseDigest) {
+                assertTrue(runCatching { request.assemble(restore) }.isFailure)
+            }
+            reference?.let {
+                val (result, info) = request.assemble(it)
+                assertArrayEquals(bytes, result)
+                assertTrue(info.v100Single && info.checksumVerified)
+                assertEquals(id, info.target?.id)
+            }
+        }
+        FirmwareArchive.open(changes.inputStream(), cache).use {
+            assertEquals(listOf(single.path), it.search("单触点"))
+            checkInput(assertThrows(LocalInputRequired::class.java) { it.inspect(single.path) })
+        }
+        val selection = ReleaseSelection("release-$version", version, setOf(FULL_RELEASE_MANIFEST, PATCH_RELEASE_MANIFEST))
+        val sources = mapOf(selection.asset(FULL_RELEASE_MANIFEST) to root.resolve("manifest.json"),
+            selection.asset(PATCH_RELEASE_MANIFEST) to legacy,
+            selection.asset(PATCH_RELEASE_MANIFEST).substringBeforeLast('/') + "/" + changes.name to changes)
+        val online = OnlineFirmware(cache.resolve("changes").apply { mkdirs() }) { url, read ->
+            sources.getValue(url.toString()).inputStream().use(read)
+        }
+        val entry = online.unifiedCatalog(selection, patches = true).entries.single { it.target.id == id }
+        checkInput(assertThrows(LocalInputRequired::class.java) { online.load(entry) })
+        reference?.let {
+            val selected = online.load(entry, it)
+            assertArrayEquals(bytes, selected.rawBytes)
+            assertArrayEquals(bytes, online.load(entry).rawBytes)
+        }
+    }
+
+    private fun checkUsbMetadata(fw: FirmwareProbe.FirmwareInfo) {
+        val target = requireNotNull(fw.target)
+        val vid = requireNotNull(fw.expectedVid)
+        val pid = requireNotNull(fw.expectedPid)
+        val v2 = fw.g3IsV2Container
+        val model = if (v2) FirmwareProbe.extractModelStem(fw.g3ContainerName) else ""
+        assertEquals(fw.protocol, GodoxUsbCatalog.protocol(vid, pid))
+        assertNull(GodoxUsbCatalog.protocol(0x0483, 0x672D))
+        val old = GodoxUsbDeviceInfo("mock-1", vid, pid, fw.protocol, "Godox_IAP", null, v2, model)
+        val marker = requireNotNull(InterruptedFlash.decode(InterruptedFlash(fw, old).encode()))
+        for (label in listOf("Godox_IAP", "", "Neutral", "Other model")) {
+            val device = old.copy(description = label)
+            val session = FlashSession()
+            session.beginImport()
+            session.finishImport(fw)
+            assertNull(session.beginScan(listOf(device, device.copy(deviceName="mock-2"))))
+            val ticket = requireNotNull(session.beginScan(listOf(device)))
+            assertTrue(session.resolve(ticket, device, device.identity, true))
+            session.confirm(true)
+            assertNotNull(target.id, session.reviewWrite(true))
+            assertFalse(session.safety(false, true).conflict)
+            assertTrue(session.detach(device.identity))
+            assertNull(session.reviewWrite(true))
+            assertFalse(session.resolve(ticket, device, device.identity, true))
+            val replug = device.copy(deviceName = "mock-2", description = "")
+            assertTrue(marker.matchesTransport(replug))
+            val recovery = FlashSession(marker)
+            recovery.beginImport()
+            recovery.finishImport(fw)
+            val second = requireNotNull(recovery.beginScan(listOf(replug)))
+            assertTrue(recovery.resolve(second, replug, replug.identity, true))
+            assertFalse(recovery.confirmed)
+            recovery.confirm(true)
+            assertNotNull(target.id, recovery.reviewWrite(true))
+            assertFalse(recovery.safety(false,true).conflict)
+            val wrong = replug.copy(vid=0x0483,pid=0x672D)
+            val bad = requireNotNull(recovery.beginScan(listOf(wrong)))
+            assertFalse(recovery.resolve(bad,wrong,wrong.identity,true))
+            assertNull(recovery.reviewWrite(true))
+            if (v2) {
+                val missing = device.copy(g3DeviceId="")
+                val empty = requireNotNull(session.beginScan(listOf(missing)))
+                assertFalse(session.resolve(empty, missing, missing.identity, true))
+            }
         }
     }
 }

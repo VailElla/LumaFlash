@@ -40,7 +40,7 @@ DEVICE = {
     "kind": "flash",
     "model": 'AD400Pro II',
     "firmware_version": 'V9.1.2',
-    "image": "devices/ad400proii/firmware/AD400ProII_APP_v1.21.bin",
+    "image": "devices/ad400proii/firmware/AD400ProII_app.bin",
     "base": BASE,
     "sha256": '627081f7e06caa2a66120f9f0628823779b3197beb33c6118ca295f22f129112',
     "out_name": 'AD400ProII_APP_v9.1.2_key{key:04X}.bin',

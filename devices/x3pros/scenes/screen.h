@@ -32,10 +32,15 @@ static void rect(const Rect *clip, Rect area, u16 color) {
     }
     FN(vt[11], void, void *)(hal);
 }
+#ifdef SCREEN_MULTIPLE_FONTS
+static void text_font(const Rect *damage,int x,int y,int width,u32 color,const u16 *value,unsigned index) {
+#else
 static void text(const Rect *damage,int x,int y,int width,u32 color,const u16 *value) {
+    enum { index = 27 };
+#endif
     void *hal = PTR(P->hal);
     const u32 *fonts = PTR(P->hal+0x60);
-    u32 font = fonts[27];
+    u32 font = fonts[index];
     int h = *(const u16 *)(font+4)+4;
     Rect bounds = {x-width/2,y-h/2,width,h};
     int l=max(bounds.x,damage->x), t=max(bounds.y,damage->y);
@@ -47,3 +52,8 @@ static void text(const Rect *damage,int x,int y,int width,u32 color,const u16 *v
     FN(P->text,void,void *,Rect,const Rect *,const TextStyle *,const u16 *,...)
         (PTR((u8 *)hal+8),bounds,&clip,&style,value,0,0);
 }
+#ifdef SCREEN_MULTIPLE_FONTS
+static void text(const Rect *damage,int x,int y,int width,u32 color,const u16 *value) {
+    text_font(damage,x,y,width,color,value,27);
+}
+#endif

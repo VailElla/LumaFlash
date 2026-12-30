@@ -10,7 +10,7 @@ import unittest
 
 import feature_catalog as catalog
 from verify_button_continuous import DIM, HUE, MODE, POWER, SAT, TEMP, Lights
-from verify_x3pro_link import Board, Panel, lp, uart
+from verify_x3pro_link import Board, Panel, lp, open_lights, uart
 from verify_hss import _original
 from devices import load
 
@@ -104,16 +104,11 @@ class Consumer(unittest.TestCase):
         self.assertEqual(drain(), b"")
         q.tick()
         q.frame()
-        q.tap(150, 570)
-        q.tap(360, 580)
-        q.tap(210, 110)
-        q.tick()
-        q.frame()
-        q.tap(110, 580)
+        open_lights(q)
         self.assertEqual(drain(), b"")
-        q.swipe(40, 145, 400)
+        q.swipe(40, 460, 400)
         yield drain()
-        q.tap(40, 100)
+        q.tap(220, 460)
         q.swipe(440, 235, -400)
         yield drain()
         q.tap(400, 92)
@@ -150,6 +145,19 @@ class Consumer(unittest.TestCase):
         receiver.notify("B", receiver.connect("B", 0x11), button)
         self.assertEqual(receiver.lamps["second"], Lamp(True, 1))
         self.assertFalse(receiver.lamps["first"].power)
+
+    def test_six_independent_x3pro_lamps(self):
+        for spec in lp.SPECS.values():
+            model = spec.ver_code
+            receiver = Receiver()
+            session = receiver.connect("tx", model)
+            b = Board(spec, None)
+            for slot in range(1, 7):
+                receiver.bind("tx", model, slot, slot)
+                b.enqueue(slot - 1, 1, slot * 10, 3)
+            b.tick(24)
+            receiver.notify("tx", session, bytes(b.wire))
+            self.assertEqual(receiver.lamps, {slot: Lamp(True, slot * 10) for slot in range(1, 7)})
 
     def test_menu_to_bound_lamp(self):
         targets = catalog.X3_PRO | catalog.BUTTON_MODULE

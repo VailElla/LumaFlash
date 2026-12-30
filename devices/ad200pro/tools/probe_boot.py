@@ -10,7 +10,7 @@ from unicorn import *
 from unicorn.arm_const import *
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-BIN = os.path.join(ROOT, 'firmware', 'AD200pro_V1.60.bin')
+BIN = os.path.join(ROOT, 'firmware', 'AD200pro_app.bin')
 BASE = 0x08003000
 data = open(BIN, 'rb').read()
 

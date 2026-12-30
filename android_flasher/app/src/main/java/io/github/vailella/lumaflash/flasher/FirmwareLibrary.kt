@@ -105,6 +105,7 @@ internal class LibraryCatalog(
     base: LibraryCatalog? = null
 ) {
     val entries: List<OnlineFirmware.Entry>
+    val single: V100Edition?
     val images = linkedMapOf<String, LibraryImage>()
 
     init {
@@ -115,15 +116,22 @@ internal class LibraryCatalog(
             doc.opt("profile") == "author-default" && !doc.has("distribution") &&
             doc.getString("commit").matches(Regex("[a-f0-9]{40}")))
         entries = parser.parse(URI(DEFAULT_SOURCE), raw)
+        single = entries.singleOrNull { it.single != null }?.single
         val rows = doc.getJSONArray("targets")
-        entries.forEachIndexed { i, entry ->
+        entries.filter { it.single == null }.forEachIndexed { i, entry ->
             val row = rows.getJSONObject(i)
             val id = entry.target.id
             require(id.matches(Regex("[a-z][a-z0-9_]{0,63}")) && entry.container != null &&
                 entry.inputDigest.matches(libraryHash) && !row.has("lumasync"))
             val identity = listOf("model", "mount", "board", "generation", "input_version",
                 "input_sha256", "format", "container", "family", "category", "kind", "source",
-                "catalog_matched").map { row.get(it) }.toMutableList()
+                "catalog_matched").map { field ->
+                if (field == "source" && id !in x3ProSources) {
+                    val source = row.getString(field)
+                    if (source.startsWith("ref-") && libraryHash.matches(source.removePrefix("ref-"))) source
+                    else "ref-" + FirmwareProbe.sha256Hex(source.toByteArray(Charsets.UTF_8))
+                } else row.get(field)
+            }.toMutableList()
             historicalLabels[id]?.let { labels ->
                 if (identity[2] == labels[0] && identity[0] == labels[2]) {
                     identity[2] = labels[1]
@@ -186,11 +194,20 @@ internal class FirmwareLibrary(
     }
 
     fun select(id: String, linked: Boolean, key: String): FirmwareProbe.FirmwareInfo {
+        catalog.single?.let { single ->
+            if (id == single.target.id) {
+                require(!linked)
+                return single.apply(bytes(V100Edition.REFERENCE), key)
+            }
+        }
         val name = id + if (linked) "-linked" else ""
         return catalog.images.getValue(name).inspect(bytes(name), key)
     }
 
-    fun verifyAll() = catalog.images.keys.forEach { bytes(it) }
+    fun verifyAll() {
+        catalog.images.keys.forEach { bytes(it) }
+        catalog.single?.let { select(it.target.id, false, "2867") }
+    }
 
     companion object {
         fun open(root: File, spec: JSONObject, asset: () -> InputStream): FirmwareLibrary {
@@ -215,11 +232,16 @@ internal class FirmwareLibrary(
             }
             val catalog = LibraryCatalog(spec.getString("version"), spec.getString("manifest"), raw,
                 OnlineFirmware(root))
+            val library = FirmwareLibrary(catalog, file, root)
+            catalog.single?.let { single ->
+                val full = ZipFile(file).use { it.memberBytes(single.path, single.patch.resultSize) }
+                require(full.contentEquals(library.select(single.target.id, false, Pairing.PUBLIC).rawBytes))
+            }
             // An APK replacement stops the old process. Keep only this version's verified seed.
             root.listFiles()?.filter {
                 it != file && it.extension == "zip" && it.nameWithoutExtension.matches(libraryHash)
             }?.forEach { it.delete() }
-            return FirmwareLibrary(catalog, file, root)
+            return library
         }
     }
 

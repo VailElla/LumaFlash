@@ -29,6 +29,9 @@ _KEYPATCH_DIR = os.path.dirname(_HERE)
 if _KEYPATCH_DIR not in sys.path:
     sys.path.insert(0, _KEYPATCH_DIR)
 
+from identity_review import reviewed_layout, neutral_output  # noqa: E402
+
+from families import boot_screen  # noqa: E402
 from families.cm4_v100 import (  # noqa: E402
     BASE,
     ORIG_S1_10,
@@ -51,7 +54,7 @@ DEVICE = {
     "kind": "flash",
     "model": 'Lux Master',
     "firmware_version": 'V9.1.2',
-    "image": "devices/luxmaster/firmware/Lux_Master_V1.02.bin",
+    "image": "devices/luxmaster/firmware/Lux_Master_app.bin",
     "base": BASE,
     "sha256": '79e6e1ceb482b26a8aba1b4ccce64890ad7d7ab22fee403455c8103795cd3130',
     "out_name": "Lux_Master_V1.02_key{key:04X}.bin",
@@ -237,9 +240,11 @@ SPEC = FamilySpec(
 )
 
 
+@neutral_output(DEVICE)
 def apply(data: bytes, key: int, options: dict | None = None) -> tuple[bytes, list[dict]]:
     """对标准 Lux Master V1.02 固件打私有密钥补丁（原位等长）。"""
-    return apply_spec(SPEC, DEVICE, data, key, options=options)
+    image, log = apply_spec(SPEC, DEVICE, data, key, options=options)
+    return boot_screen.transform(SPEC.device_id, BASE, image, log), log
 
 
 def verify(patched: bytes, key: int, options: dict | None = None) -> list[tuple[bool, str]]:
@@ -259,4 +264,13 @@ def verify(patched: bytes, key: int, options: dict | None = None) -> list[tuple[
             name: patched[site - BASE:site - BASE + 4] != original
             for name, (site, original) in sites.items()
         }
-    return verify_spec(SPEC, DEVICE, patched, key, options=options)
+    return _verify_layout(patched, key, options=options)
+
+
+@reviewed_layout(DEVICE, apply)
+def _verify_layout(patched, key, options):
+    try:
+        prior = boot_screen.transform(SPEC.device_id, BASE, patched)
+    except ValueError as exc:
+        return [(False, str(exc))]
+    return verify_spec(SPEC, DEVICE, prior, key, options=options)

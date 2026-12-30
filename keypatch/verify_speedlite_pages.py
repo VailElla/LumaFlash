@@ -140,7 +140,8 @@ class Pages(unittest.TestCase):
                 self.assertLessEqual(int.from_bytes(raw[:4], "little"), pages.WORK)
                 for enabled in (False, True):
                     data = image_for(d, enabled)
-                    self.assertEqual(len(data) - len(raw), len(code.CODE) + pages.mode_dot.EXTRA)
+                    self.assertEqual(len(data) - len(raw),
+                                     len(code.CODE) + pages.mode_dot.EXTRA + pages.head_thumb.EXTRA)
                     self.assertLessEqual(BASE + (len(data)+2047)//2048*2048, F + 0x1f000)
                     self.assertEqual(pages.detected(data, load(d).SPEC), enabled)
 

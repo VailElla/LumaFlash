@@ -61,7 +61,7 @@ from unicorn.arm_const import (
 # Default X3-C layout
 # --------------------------------------------------------------------------
 DEFAULT_IMAGE = os.path.join(os.path.dirname(os.path.abspath(__file__)),
-                             "..", "firmware", "X3_C_v1.38_app.bin")
+                             "..", "firmware", "X3_C_app.bin")
 DEFAULT_IMAGE = os.path.normpath(DEFAULT_IMAGE)
 
 APP_BASE = 0x08004800        # linker base of the main application

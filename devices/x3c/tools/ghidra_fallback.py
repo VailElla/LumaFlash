@@ -29,7 +29,7 @@ from capstone.arm import (ARM_OP_IMM, ARM_OP_MEM, ARM_REG_PC, ARM_GRP_JUMP,
 BASE = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..", ".."))
 PROGRAMS = {
     "main": dict(file=os.path.join(BASE, "devices", "x3c", "firmware",
-                                   "X3_C_v1.38_app.bin"),
+                                   "X3_C_app.bin"),
                  base=0x08004800, vec=131, reset=0x08004AF9),
     "hotshoe": dict(file=os.path.join(BASE, "tools", "hotshoe_blob.bin"),
                     base=0x08002000, vec=46, reset=0x080020CC),

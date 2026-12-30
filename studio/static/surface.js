@@ -177,6 +177,38 @@
   for (const button of document.querySelectorAll('[data-help]')) {
     button.addEventListener('click', () => document.getElementById(button.dataset.help).showModal());
   }
+  // WKWebView refuses remote navigation and Chromium app windows have a private profile.
+  // Keep ordinary browser tabs and local downloads on their native link path.
+  if (new URLSearchParams(location.search).get('desktop') === '1') {
+    async function openExternal(event) {
+      if (event.defaultPrevented || (event.type === 'auxclick' && event.button !== 1)) return;
+      const link = event.target.closest('a[target="_blank"][href^="https://"]');
+      if (!link) return;
+      event.preventDefault();
+      try {
+        const response = await fetch('/api/app/open-external', {
+          method: 'POST',
+          headers: {'Content-Type': 'application/json', 'X-LumaFlash-App': 'open-external'},
+          body: JSON.stringify({url: link.href})
+        });
+        if (response.ok) return;
+      } catch { /* Show the address even if the local service is unavailable. */ }
+      const dialog = document.createElement('dialog');
+      const address = document.createElement('input');
+      address.readOnly = true;
+      address.value = link.href;
+      const close = document.createElement('button');
+      close.textContent = '关闭';
+      close.onclick = () => dialog.close();
+      dialog.append('无法打开默认浏览器，请复制链接后手动访问。', address, close);
+      dialog.onclose = () => dialog.remove();
+      document.body.append(dialog);
+      dialog.showModal();
+      address.select();
+    }
+    document.addEventListener('click', openExternal);
+    document.addEventListener('auxclick', openExternal);
+  }
   decorate();
   // Keep the signed catalog identity intact. These are names for display only.
   function boardName(row) {
@@ -199,7 +231,8 @@
     return ["ad200", "ad200a", "x2ts", "x2ts_v1", "x2tc_v1", "x2tc_z01"].includes(id);
   }
 
-  window.Luma = {icon, instrument, decorate, boardName, matchesBoard, hasAlternate};
+  const displayVersion = value => String(value || "").replace(/^20(?=\d{2}\.)/, "");
+  window.Luma = {displayVersion, icon, instrument, decorate, boardName, matchesBoard, hasAlternate};
 })();
 
 // A single interface preference follows the user between guide, practice and advanced pages.

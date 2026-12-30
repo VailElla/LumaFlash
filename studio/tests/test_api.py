@@ -277,6 +277,40 @@ class ExportValidationTest(unittest.TestCase):
             self.assertEqual(fetcher.get_sources()["test"]["version"], "2")
 
     @unittest.skipIf(os.name == "nt", "Windows 创建符号链接需要额外权限")
+    def test_private_catalog_controls_only_transport(self):
+        import zipfile
+        fetcher = studio_server.fw_fetcher
+        raw = b"registered fixture"
+        mod = SimpleNamespace(DEVICE={"image": "devices/demo/firmware/demo_app.bin",
+                                      "sha256": fetcher._sha256_hex(raw)})
+        secret = "private-fixture"
+        url = "https://example.invalid/private-fixture.zip"
+        entry = dict(urls=[url], expected_filename=secret, title=secret, version=secret,
+                     page_url=url, sha256=fetcher._sha256_hex(b"wrong"))
+        with tempfile.TemporaryDirectory() as temp, mock.patch.object(fetcher, "REPO", temp), \
+                mock.patch.object(fetcher, "_load_device", return_value=mod):
+            root = Path(temp)
+            (root / "links.json").write_text(json.dumps({"shared": {"demo": [len(raw), url]}}))
+            self.assertEqual(fetcher._local_links(root)[0], {"demo": (len(raw), url)})
+            self.assertEqual(fetcher._local_links(""), ({}, {}, {}))
+            catalog = root / "sample.json"
+            catalog.write_text(json.dumps({"demo": entry}))
+            status = fetcher._build_device_status("demo", mod, entry)
+            self.assertNotIn(secret, repr(status))
+            self.assertEqual(status["expected_sha256"], mod.DEVICE["sha256"])
+            with mock.patch.object(fetcher, "SOURCES_PATH", str(catalog)), \
+                    mock.patch.object(fetcher, "_download_to_temp", return_value=(root / "demo.zip", url)):
+                for data in (b"wrong", raw):
+                    with zipfile.ZipFile(root / "demo.zip", "w") as archive:
+                        archive.writestr(secret + ".bin", data)
+                    result = fetcher.fetch_one("demo", crawl_fallback=False)
+                    self.assertNotIn(secret, repr(result))
+                    self.assertEqual(result["ok"], data == raw)
+            self.assertEqual((root / mod.DEVICE["image"]).read_bytes(), raw)
+            with mock.patch.object(fetcher, "SOURCES_PATH", ""):
+                self.assertFalse(fetcher.get_source_info("demo")["fetchable"])
+                self.assertEqual(fetcher.fetch_one("demo")["status"], "already_ready")
+
     def test_fetch_checks_both_the_read_and_replacement_paths(self):
         fetcher = studio_server.fw_fetcher
         devices = self.root / "devices"
@@ -342,6 +376,32 @@ class StudioApiTest(unittest.TestCase):
         self.assertTrue(parsed["ok"])
         self.assertGreaterEqual(parsed["devices"], 1)
         self.assertTrue(parsed.get("version"))
+
+    def test_request_log_omits_private_paths_and_query(self):
+        import contextlib
+        early = SimpleNamespace(log_message=mock.Mock())
+        studio_server.Handler.log_request(early, 400)
+        early.log_message.assert_called_once_with("%s %s %s %s", "other", "page", 400, "-")
+        with contextlib.redirect_stdout(io.StringIO()) as output:
+            status, *_ = jrequest(self.port, "/api/health?input=private-fixture.bin")
+        self.assertEqual(status, 200)
+        self.assertIn("GET api 200", output.getvalue())
+        self.assertNotIn("private-fixture", output.getvalue())
+
+    def test_private_details_stay_out_of_http_and_logs(self):
+        import contextlib
+        secret = "private-fixture"
+        for location in ("/tmp/private-fixture/work file", r"C:\private-fixture\input",
+                         "https://example.invalid/private-fixture", "%2Ftmp%2Fprivate-fixture%2Finput"):
+            for error, expected in ((RuntimeError(location), 500),
+                                    (studio_server.ApiError(location, detail=[dict(path=location)]), 400)):
+                with self.subTest(location=location, expected=expected), \
+                        mock.patch.object(studio_server.Handler, "_route_get", side_effect=error), \
+                        contextlib.redirect_stdout(io.StringIO()) as out, \
+                        contextlib.redirect_stderr(io.StringIO()) as err:
+                    status, doc, *_ = jrequest(self.port, "/api/health")
+                    self.assertEqual(status, expected)
+                    self.assertNotIn(secret, repr(doc) + out.getvalue() + err.getvalue())
 
     def test_read_only_profile_preview(self):
         route = "/api/options/preview"
@@ -756,7 +816,7 @@ class StudioApiTest(unittest.TestCase):
         sources = [root / name for name in ("groups.c", "presets.h", "preset_ui.h",
                                            "shoot.h", "choices.h", "menu.h", "menu_font.S", "targets.py")]
         sources.extend(Path(REPO, "devices/shared", name)
-                       for name in ("manual_power.h", "lamp_sequence.h", "touch_steps.h", "scene_fields.h", "tcm.h"))
+                       for name in ("manual_power.h", "scene_capture.h", "lamp_sequence.h", "touch_steps.h", "scene_fields.h", "tcm.h"))
         sources.append(Path(REPO, "keypatch/families/it_display.py"))
         self._assert_control_sources(code, sources)
         self.assertEqual(code.ASSETS, 0x0809BB00)
@@ -990,6 +1050,11 @@ class StudioApiTest(unittest.TestCase):
                     if ttl <= address < limit:
                         self.assertLessEqual(address + len(patch_bytes), limit)
                         planned[address - ttl:address - ttl + len(patch_bytes)] = patch_bytes
+                if model == "it30pros":
+                    from identity_output import fields
+                    for address, frame in fields(model):
+                        self.assertTrue(ttl <= address and address + len(frame) <= limit)
+                        planned[address - ttl:address - ttl + len(frame)] = frame
                 self.assertEqual(image[ttl:limit], planned)
                 (blob,) = [value for pos, _, value, _ in patches if pos == start]
                 # S can use the omitted Gr area up to the independent lamp

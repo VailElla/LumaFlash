@@ -25,7 +25,8 @@ sys.path.insert(0, str(ROOT / "keypatch"))
 sys.path.insert(0, str(ROOT / "ble_bridge"))
 import x3pro_led_prog as fw
 
-INDEX = json.loads((ROOT / "studio/official_sources.json").read_text())
+from target_identity import TARGETS
+INDEX = {key: {"version": item.version, "sha256": item.sha256} for key, item in TARGETS.items()}
 BASE = fw.FLASH_BASE
 END = 0x081FFF00
 # push {r4,r5}, cmp r0,#6, bhi, tbb [pc,r0], 已核实的七项跳转表

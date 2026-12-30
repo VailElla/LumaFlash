@@ -6,6 +6,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
+import org.junit.Assert.assertThrows
 import org.junit.Assert.fail
 import org.junit.Test
 import java.io.ByteArrayOutputStream
@@ -15,6 +16,30 @@ import java.util.zip.ZipEntry
 import java.util.zip.ZipOutputStream
 
 class FlashStudioTest {
+
+    @Test
+    fun multiImageZipRequiresAnExplicitFirmwareOrAPinnedInput() {
+        val small = makeValidArmBin(2048)
+        val large = makeValidArmBin(4096)
+        for (files in listOf(listOf(small, large), listOf(large, small))) {
+            val buffer = ByteArrayOutputStream()
+            ZipOutputStream(buffer).use { zip ->
+                files.forEach { data ->
+                    zip.putNextEntry(ZipEntry("versions/${data.size}.bin"))
+                    zip.write(data)
+                    zip.closeEntry()
+                }
+            }
+            val raw = buffer.toByteArray()
+            assertThrows(IllegalArgumentException::class.java) { FirmwareProbe.inspect(raw, "bundle.zip") }
+            val selected = FirmwareProbe.extractFromZip(raw, "bundle.zip", FirmwareProbe.sha256Hex(small))
+            assertArrayEquals(small, selected.first)
+            assertEquals("versions/2048.bin", selected.third)
+            assertThrows(IllegalArgumentException::class.java) {
+                FirmwareProbe.extractFromZip(raw, "bundle.zip", "0".repeat(64))
+            }
+        }
+    }
 
     private fun makeValidArmBin(size: Int): ByteArray {
         val buf = ByteArray(size) { (it and 0xFF).toByte() }
@@ -107,10 +132,10 @@ class FlashStudioTest {
 
     @Test
     fun testG3DeviceIdStrictMatchingAndMockFlashers() {
-        assertTrue(FirmwareProbe.g3DeviceIdMatchesText("X3ProS", "X3pro_S_v1.11_app.bin"))
+        assertTrue(FirmwareProbe.g3DeviceIdMatchesText("X3ProS", "X3pro_S_app.bin"))
         assertTrue(FirmwareProbe.g3DeviceIdMatchesText("iT30ProS", "iT30ProSiT30SV480S_V1.07.bin"))
         assertFalse(FirmwareProbe.g3DeviceIdMatchesText("XR", "XRS_V1.04.bin"))
-        assertFalse(FirmwareProbe.g3DeviceIdMatchesText("X3Pro", "X3pro_S_v1.11_app.bin"))
+        assertFalse(FirmwareProbe.g3DeviceIdMatchesText("X3Pro", "X3pro_S_app.bin"))
         assertFalse(FirmwareProbe.g3DeviceIdMatchesText("AD200", "AD200ProII_V1.05.bin"))
 
         // G2 Bootloader protection

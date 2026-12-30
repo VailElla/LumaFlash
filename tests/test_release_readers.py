@@ -15,7 +15,7 @@ from flasher import release_contract as c
 from flasher.firmware_probe import pack_g3_v2_container
 from scripts import ai_studio, preview_unified_release as preview
 
-VERSION = "2026.12.31"
+VERSION = "26.12.31"
 FW = VERSION
 TAG = c.PREFIX + VERSION
 SOURCE = "a" * 40

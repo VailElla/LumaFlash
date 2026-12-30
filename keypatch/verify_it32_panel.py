@@ -352,7 +352,15 @@ class Panel(unittest.TestCase):
                 body = bytearray(image[:q.s.payload_size])
                 body[offset] ^= 1
                 edited = cm.container.build(bytes(body), q.s.embedded_name)
-                checks = load(d).verify(edited, 0x5261)
+                mod = load(d)
+                self.assertTrue(any(not ok for ok, _ in mod.verify(edited, 0x5261)))
+                # The new layout rejects any unrelated change before the panel
+                # verifier. Exercise its precise diagnostic on the prior layout too.
+                source = cm._resolve_original(mod.DEVICE)
+                previous = mod.apply.__wrapped__(source, 0x5261, options={})[0]
+                body = bytearray(previous[:q.s.payload_size])
+                body[offset] ^= 1
+                checks = mod.verify(cm.container.build(bytes(body), q.s.embedded_name), 0x5261)
                 self.assertTrue(any(not ok and "TTL 接收模式标签" in msg for ok, msg in checks))
 
     def test_rows(self):

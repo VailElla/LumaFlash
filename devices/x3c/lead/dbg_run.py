@@ -2,7 +2,7 @@ import sys, os, struct
 HERE=os.path.dirname(os.path.abspath("trace_xmc.py")); sys.path.insert(0,os.path.abspath('.')); sys.path.insert(0,'../emu')
 from machine import Machine
 from boot6 import patch_option_bytes, patch_adc, patch_delay, map_xmc
-m=Machine(image='../firmware/X3_C_v1.38_app.bin', log_fn=lambda s: None, trace=True)
+m=Machine(image='../firmware/X3_C_app.bin', log_fn=lambda s: None, trace=True)
 patch_option_bytes(m); patch_adc(m); patch_delay(m); map_xmc(m)
 m.boot()
 trace=[]

@@ -96,11 +96,16 @@ internal class FirmwareArchive private constructor(
     private val markers = mutableMapOf<String, String>()
     private val patches = mutableMapOf<String, LocalPatch>()
     private val panels = mutableMapOf<String, PanelVariant>()
-    val members: List<String>
+    private val choices = mutableListOf<String>()
+    val members: List<String> get() = choices
+    private var single: V100Edition? = null
 
     init {
         require(zip.size() > 0) { "ZIP 为空" }
-        require(zip.size() <= MAX_ENTRIES) {
+        // Full libraries have one info.json per image. Only a complete,
+        // checksummed manifest may exceed the generic ZIP entry limit.
+        require(zip.size() <= MAX_ENTRIES || (zip.size() <= 512 &&
+            zip.getEntry("manifest.json") != null && zip.getEntry("SHA256SUMS") != null)) {
             "本机导入最多支持 $MAX_ENTRIES 项。完整固件整包请先解压，再选择对应的 .bin、.dfu 或 .fri 文件。"
         }
         var total = 0L
@@ -118,7 +123,7 @@ internal class FirmwareArchive private constructor(
             files[path] = entry
         }
         val hasPatches = files.keys.any { it.startsWith("patches/") && it.endsWith(".lfp") }
-        members = files.keys.filter {
+        choices += files.keys.filter {
             it.substringAfterLast('.', "").lowercase(Locale.ROOT) in fileTypes ||
                 (it.startsWith("patches/") && it.endsWith(".lfp"))
         }
@@ -144,7 +149,8 @@ internal class FirmwareArchive private constructor(
             members.any { it.startsWith("firmware/") && "_LumaFlash_" in it }) {
             readReleaseManifest()
         }
-        require(!hasPatches || (patches.size == members.size && files.size == members.size + 2)) {
+        require(!hasPatches || (patches.size == members.size &&
+            files.size == members.size + if (single == null) 2 else 1)) {
             "变更包包含非预期文件"
         }
     }
@@ -168,8 +174,14 @@ internal class FirmwareArchive private constructor(
         val version = root.getString("version")
         val local = root.opt("distribution") == PATCH_DISTRIBUTION
         require(root.isNull("distribution") || local) { "未知发布格式" }
-        require(root.opt("schema") == 1 && root.opt("count") == members.size &&
-            rows.length() == members.size && releaseVersion.matches(version) &&
+        val edition = V100Edition.parse(root)
+        single = edition
+        val full = !local && root.opt("profile") == "author-default"
+        if (zip.size() > MAX_ENTRIES) {
+            require(full && members.size <= MAX_ENTRIES && checksums.keys == files.keys - "SHA256SUMS")
+        }
+        require(root.opt("schema") == 1 && root.opt("count") == rows.length() &&
+            rows.length() + (if (!local && edition != null) 1 else 0) == members.size && releaseVersion.matches(version) &&
             ".." !in version && !version.endsWith('.')) { "LumaFlash 清单版本或目标数量错误" }
         val ids = mutableSetOf<String>()
         for (i in 0 until rows.length()) {
@@ -177,7 +189,9 @@ internal class FirmwareArchive private constructor(
             val filename = row.getString("filename")
             require(row.has("patch") == local) { "变更文件定义不完整" }
             val spec = if (local) LocalPatch.parse(row) else null
-            val name = spec?.let { "patches/" + it.filename } ?: "firmware/$filename"
+            val name = spec?.let { "patches/" + it.filename } ?: if (full) {
+                row.getString("path").also { require(it.endsWith("/$filename")) }
+            } else "firmware/$filename"
             // Earlier manifests can explicitly mark an uncatalogued target (e.g. P2400)
             // and have null version/mount fields. Never invent a version or inherit consent.
             val matched = row.opt("catalog_matched") as? Boolean ?: false
@@ -199,6 +213,19 @@ internal class FirmwareArchive private constructor(
             row.optString("board").takeIf { it.isNotBlank() && it.safeDisplayText() }?.let { markers[name] = it }
             if (spec != null) patches[name] = spec
             PanelVariant.parse(row, spec)?.let { panels[name] = it }
+        }
+        if (edition != null) {
+            val name = edition.path
+            require(name !in targets)
+            if (local) {
+                require(name !in files)
+                choices += name
+                patches[name] = patches.getValue("patches/" + V100Edition.REFERENCE + ".lfp")
+            } else {
+                require(full && name in members && checksums[name] == edition.patch.resultDigest &&
+                    files.getValue(name).size == edition.patch.resultSize.toLong())
+            }
+            targets[name] = edition.target
         }
     }
 
@@ -229,9 +256,11 @@ internal class FirmwareArchive private constructor(
             val choice = requireNotNull(panels[name]) { "历史包缺少联动记录。" }
             throw LocalInputRequired(choice.patch, targets.getValue(name).copy(panel = true), choice.changes, name)
         }
-        val data = readEntry(name, MAX_FIRMWARE_BYTES)
-        patches[name]?.let { throw LocalInputRequired(it, targets.getValue(name), data, name) }
+        val edition = single?.takeIf { it.path == name }
+        val data = readEntry(patches[name]?.let { "patches/" + it.filename } ?: name, MAX_FIRMWARE_BYTES)
+        patches[name]?.let { throw LocalInputRequired(it, targets.getValue(name), data, name, edition) }
         val result = FirmwareProbe.inspect(data, name.substringAfterLast('/'))
+        if (edition != null) require(result.valid && result.v100Single)
         val target = targets[name]
         checksums[name]?.let { require(it == result.sha256) { "所选固件 SHA-256 与压缩包清单不符" } }
         require(target == null || target.generation == result.protocol) { "清单目标与所选固件的协议不符" }

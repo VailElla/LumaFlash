@@ -1,6 +1,6 @@
 import struct
 from capstone import *
-b=open(r'devices/x3c/firmware/X3_C_v1.38_app.bin','rb').read(); B=0x08004800
+b=open(r'devices/x3c/firmware/X3_C_app.bin','rb').read(); B=0x08004800
 md=Cs(CS_ARCH_ARM,CS_MODE_THUMB); md.detail=True
 targets={0x080334EC:set(),0x080334D8:set(),0x080334C0:set(),0x080354EC:set(),0x080354E4:set(),0x080353A0:set()}
 off=0

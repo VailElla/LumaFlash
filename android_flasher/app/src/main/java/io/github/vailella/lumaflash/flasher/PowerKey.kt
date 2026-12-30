@@ -28,7 +28,7 @@ internal class PowerKey(
         addView(progress, LayoutParams(MATCH_PARENT, context.dp(3), Gravity.BOTTOM))
         setOnClickListener {
             if (powered && test != null) test.invoke()
-            else Toast.makeText(context, if (powered) "长按关机" else "长按开机", Toast.LENGTH_SHORT).show()
+            else Toast.makeText(context, Language.text(if (powered) "长按关机" else "长按开机"), Toast.LENGTH_SHORT).show()
         }
         setOnLongClickListener {
             stopProgress()
@@ -43,12 +43,12 @@ internal class PowerKey(
         if (on && test != null) {
             background = context.clickSurface(Color.rgb(255, 173, 83))
             symbol.tint(StudioColors.onOrange)
-            contentDescription = "$label，轻点本机试闪，长按关机"
+            localizedDescription = "$label，轻点本机试闪，长按关机"
             return
         }
         background = context.clickSurface(if (on) StudioColors.mint else StudioColors.soft)
         symbol.tint(if (on) StudioColors.green else StudioColors.muted)
-        contentDescription = label + if (on) "，长按关机" else "，长按开机"
+        localizedDescription = label + if (on) "，长按关机" else "，长按开机"
     }
 
     private fun stopProgress() {

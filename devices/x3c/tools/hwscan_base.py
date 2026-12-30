@@ -6,7 +6,7 @@ import struct, sys, os
 
 _REPO = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)),
                                      '..', '..', '..'))
-FW = os.path.join(_REPO, 'devices', 'x3c', 'firmware', 'X3_C_v1.38_app.bin')
+FW = os.path.join(_REPO, 'devices', 'x3c', 'firmware', 'X3_C_app.bin')
 BASE = 0x08000000
 
 def load(path=FW):

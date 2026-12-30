@@ -1,7 +1,7 @@
 # Godox V480 S (V1.03) Sony MI 原版协议补齐、相机待机唤醒修复与机内色温开关
 
 > 补丁模块：[`keypatch/v480s_sony_oem_patch.py`](../../../keypatch/v480s_sony_oem_patch.py)（已集成至 [`keypatch/devices/v480s.py`](../../../keypatch/devices/v480s.py) 的 `sony_oem_fix` 选项，默认开启，可用 `--opt sony_oem_fix=false` 关闭）
-> 目标固件：`devices/v480s/firmware/V480S_V1.03.bin`（G3 V2.0 容器，753,705 B；主控 STM32F4 `0x000000..0x0AFFFF` + 内置热靴子 MCU STM32F0 `0x0B0000..0x0B7FFF`）
+> 目标固件：`devices/v480s/firmware/V480S_app.bin`（G3 V2.0 容器，753,705 B；主控 STM32F4 `0x000000..0x0AFFFF` + 内置热靴子 MCU STM32F0 `0x0B0000..0x0B7FFF`）
 
 ---
 
@@ -44,7 +44,7 @@ python keypatch/v480s_sony_oem_patch.py \
 
 # 对官方原版 V480S_V1.03.bin 仅打热靴 5 层（主控 STM32F4 0 字节改动）
 python keypatch/v480s_sony_oem_patch.py \
-  --in devices/v480s/firmware/V480S_V1.03.bin \
+  --in devices/v480s/firmware/V480S_app.bin \
   --no-ct-menu \
   --verify
 ```

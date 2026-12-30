@@ -3,12 +3,15 @@
 from __future__ import annotations
 
 import argparse
+from concurrent.futures import ProcessPoolExecutor
+import multiprocessing
 import json
 from pathlib import Path
 import re
 import subprocess
 
-from firmware import archive
+import firmware_release as release
+from firmware import archive, build
 from firmware.versions import bump, source_day
 from publish_firmware import REPO, affected, record, validate_increment, validate_pairing, verify
 
@@ -16,9 +19,75 @@ RECORD = Path("scripts/firmware/release.json")
 FIX = "python scripts/firmware_ci.py .artifacts/snapshot/full --record"
 
 
-def proposal(previous, current, commit, directory, day):
+def _candidate_target(job):
+    # Always run in a fresh interpreter. The caller already imported the
+    # current catalog while verifying the snapshot.
+    import common
+    import devices
+    import display_version
+    from firmware.pairing_plan import build_image
+    from flasher.firmware_probe import inspect_firmware
+
+    root, version, offset, row = job
+    name = row["id"]
+    if (display_version.RELEASE != version or display_version.SEGMENT_OFFSET != offset
+            or "linked" in row):
+        raise ValueError(f"{name}: unexpected release source or edition")
+    mod = devices.load(name)
+    raw = common.checked_source(mod.DEVICE, (root / mod.DEVICE["image"]).read_bytes())
+    options = common.normalize_options(mod.DEVICE, {})
+    image, _ = mod.apply(raw, build.PUBLIC_KEY, options=options)
+    build.display_check.verify(name, mod, build.call_sites.payload(mod, image))
+    reference = inspect_firmware(image, filename=row["filename"])
+    fw, plan = build_image(reference, name, root)
+    if not fw.valid or fw.format_id != row["format"] or not fw.flash_segments(row["generation"]):
+        raise ValueError(f"{name}: invalid candidate image")
+    if name == "v100o":
+        # The shared edition is encoded against the newly built O image.
+        (root / "firmware").mkdir(exist_ok=True)
+        (root / "firmware" / Path(row["filename"]).name).write_bytes(image)
+    return dict(row, sha256=fw.sha256, size=len(image), pairing_plan=plan)
+
+
+def _candidate_single(root, candidate):
+    from firmware import v100_single
+    v100_single.build(candidate, root, root)
+    return candidate["v100_single"]
+
+
+def candidate_record(doc, version, inputs, jobs):
+    """Recompute image and pairing digests with the next record in an isolated checkout."""
+    inputs = inputs.resolve()
+    with release.snapshot() as (root, commit, _):
+        if commit != doc["commit"]:
+            raise ValueError("Source changed during proposal")
+        import display_version
+        saved = record(doc)
+        next_doc = dict(doc, version=version)
+        next_doc.pop("segment_offset", None)
+        offset = display_version.next_offset(saved, version)
+        if offset:
+            next_doc["segment_offset"] = offset
+        (root / RECORD).write_bytes(archive.json_bytes(record(next_doc)))
+        build.check_inputs(inputs, build.expected(), root)
+        with ProcessPoolExecutor(max_workers=jobs, mp_context=multiprocessing.get_context("spawn"),
+                                 initializer=build.configure, initargs=(root,)) as workers:
+            targets = list(workers.map(_candidate_target, ((root, version, offset, row) for row in doc["targets"])))
+            next_doc["targets"] = targets
+            if "v100_single" in next_doc:
+                next_doc["v100_single"] = workers.submit(_candidate_single, root, next_doc).result()
+        candidate = record(next_doc)
+        unchanged = saved["targets"].keys() - affected(saved, candidate).keys()
+        if unchanged:
+            raise ValueError(f"Release does not change the display for {sorted(unchanged)}")
+        return candidate
+
+
+def proposal(previous, current, commit, directory, day, *, candidate):
     changed = affected(previous, current)
     version = bump(previous["version"], day)
+    if candidate["version"] != version or candidate["targets"].keys() != current["targets"].keys():
+        raise ValueError("Unexpected firmware candidate")
     if not changed:
         raise ValueError("No firmware changes")
     labels = sorted({r["category"] + " / " + r["family"] for r in changed.values()})
@@ -32,7 +101,7 @@ def proposal(previous, current, commit, directory, day):
     directory.mkdir()
     (directory / "title").write_text(title)
     (directory / "body").write_text("\n".join(lines) + "\n")
-    (directory / "release.json").write_bytes(archive.json_bytes(dict(current, version=version)))
+    (directory / "release.json").write_bytes(archive.json_bytes(candidate))
     print(title)
     print("\n".join(lines))
 
@@ -50,6 +119,14 @@ def check_record(previous, current, saved, *, version_pr=False, changed_files=No
     action = decide(previous, current, source_date=source_date)
     if version_pr and action != "publish":
         raise ValueError("Version PR must contain exactly the next calendar version")
+    # Carry only the collision correction explicitly computed from the
+    # preceding release, regardless of the historical year width.
+    if all(re.match(r"^(?:20)?[0-9]{2}\.", d["version"]) for d in (previous, current)):
+        import display_version
+        expected = (display_version.next_offset(previous, current["version"])
+                    if action == "publish" else previous.get("segment_offset", 0))
+        if current.get("segment_offset", 0) != expected:
+            raise ValueError("Unexpected segment mapping for release")
     # Both the source PR and the subsequent version-only PR must match their rebuild.
     if saved != archive.json_bytes(current):
         raise ValueError(f"Outdated firmware record. Rebuild the snapshot, then run {FIX}")
@@ -64,6 +141,8 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("full", type=Path)
     parser.add_argument("--record", action="store_true")
+    parser.add_argument("--inputs", type=Path, default=release.DEFAULT_INPUTS)
+    parser.add_argument("--jobs", type=int, default=4)
     parser.add_argument("--simulate", action="store_true")
     parser.add_argument("--previous", type=Path)
     parser.add_argument("--base-record", type=Path)
@@ -102,7 +181,8 @@ def main():
     if action == "unchanged" and published == doc:
         action = "resume"
     if action == "propose":
-        proposal(previous, current, doc["commit"], args.full.parent / "proposal", day)
+        candidate = candidate_record(doc, bump(previous["version"], day), args.inputs, args.jobs)
+        proposal(previous, current, doc["commit"], args.full.parent / "proposal", day, candidate=candidate)
     print(f"Firmware action: {action}")
     if args.output:
         with args.output.open("a") as out:

@@ -27,7 +27,7 @@ SPEC = {
     "kind": 'flash',
     "model": 'AD600M/AD600BM',
     "firmware_version": 'V9.1.2',
-    "filename": 'AD600M_V1.9.fri',
+    "filename": 'AD600M_app.fri',
     "fri_size": 0x1F26C,
     "fri_sha256": '1676a2008487bd7260e7eb728087982a698911c6f2a806c7249d984fd0c2daba',
     "fri_model": 'AD600M',

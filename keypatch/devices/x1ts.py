@@ -27,7 +27,7 @@ SPEC = {
     "kind": 'trigger',
     "model": 'X1T-S',
     "firmware_version": 'V9.1.2',
-    "filename": 'X1T-S_V19.fri',
+    "filename": 'X1T-S_app.fri',
     "fri_size": 0x1BF6E,
     "fri_sha256": '133ae9603a415bfd85f312c22636fd513c5b689a5406618921795edfd733d0de',
     "fri_model": 'X1T-S',

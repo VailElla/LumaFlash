@@ -3,13 +3,13 @@
 """生成 Android 端离线 124 机型固件补丁蓝图包 (openflash_blueprints.zip) 并执行 100% 逐字节验证。
 
 设计原则：
-1. 蓝图包内 **零原版版权字节**（仅包含开源补丁块与参数槽位描述，依赖用户在手机端从官网下载或导入原版固件）；
+1. 蓝图包内 **零原版版权字节**（仅包含开源补丁块与参数槽位描述，由用户选择匹配的本机输入）；
 2. 对全系 124 款设备自动提取：
    - 稀疏补丁块 (offset, patched_bytes) 与目标长度；
    - 16-bit KEY 槽位（u16le / ascii4 / Thumb-2 MOVW / AVR LDI_LO / AVR LDI_HI）；
    - 128-bit AR 主密钥槽位（16B SPECK-64/128 master key）；
    - CC2500 频偏槽位（仅 12 种步进 -6..-1, +1..+6 -> 精确 12 项查表，100% 兼容 CM0/CM4/CM33/AVR 全架构）；
-   - 容器封装类型（raw / g3_v2 / dfu / fri）与官网直链元数据。
+   - 容器封装类型（raw / g3_v2 / dfu / fri）与本机存储名。
 3. 生成后对全部设备使用随机新密钥 + 随机 128-bit AR 密钥 + 兼容空 AR 密钥三轮逐字节回验，确保与 PC 端 100.00% 一致！
 """
 from __future__ import annotations
@@ -391,7 +391,6 @@ def _build_one_device(did: str) -> dict[str, Any] | None:
 
 
 def main() -> int:
-    official = json.loads((REPO / "studio" / "official_sources.json").read_text(encoding="utf-8"))
     catalog_rows = server._device_rows()
     out_zip = REPO / "android_trigger" / "app" / "src" / "main" / "assets" / "openflash_blueprints.zip"
     out_zip.parent.mkdir(parents=True, exist_ok=True)
@@ -407,10 +406,9 @@ def main() -> int:
             if bp is None:
                 missing.append(did)
                 continue
-            src = official.get(did) or {}
-            bp["urls"] = src.get("urls", [])
-            bp["expected_filename"] = src.get("expected_filename", os.path.basename(row.get("image", "")))
-            bp["version"] = src.get("version", "")
+            bp["urls"] = []
+            bp["expected_filename"] = Path(server._load_device(did).DEVICE["image"]).name
+            bp["version"] = row["identity"]["input_version"]
             zf.writestr(f"bp/{did}.json", json.dumps(bp, separators=(",", ":"), ensure_ascii=False).encode("utf-8"))
             index.append({
                 "id": did,
@@ -433,9 +431,12 @@ def main() -> int:
 
     sz_kb = out_zip.stat().st_size / 1024.0
     print(f"DONE: {ok_count}/{len(catalog_rows)} devices verified 100% byte-exact! Missing stock: {missing}")
-    print(f"Output: {out_zip} ({sz_kb:.1f} KB)")
+    print(f"Output: {out_zip.name} ({sz_kb:.1f} KB)")
     return 0
 
 
 if __name__ == "__main__":
-    raise SystemExit(main())
+    try:
+        raise SystemExit(main())
+    except Exception as exc:
+        sys.exit(f"Blueprint build failed ({type(exc).__name__})")

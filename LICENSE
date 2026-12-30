@@ -251,12 +251,10 @@ tooling authored in this repository.
 
 It does NOT grant any rights to:
   * the vendor firmware images (e.g. *.bin) that this project analyzes or
-    patches - those are copyrighted by Godox / their respective owners and are
-    intentionally NOT distributed in this repository;
+    patches - those are copyrighted by Godox / their respective owners.
   * decompiled / disassembled output derived from vendor firmware, when such
     output is used other than for personal interoperability research;
   * third-party components, which keep their own licenses (see NOTICE sections).
 
 上面这份 GNU GPL v3 许可仅覆盖本仓库中由作者原创的代码、文档与工具。
-它不授予任何厂商固件（*.bin）或第三方组件的权利；相关固件版权归 Godox 及各自权利人所有，
-本仓库不收录、不再分发原版固件。
+它不授予任何厂商固件（*.bin）或第三方组件的权利；相关固件版权归 Godox 及各自权利人所有。

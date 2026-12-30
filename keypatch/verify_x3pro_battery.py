@@ -20,6 +20,7 @@ from unicorn.arm_const import (
     UC_ARM_REG_R2,
 )
 
+import display_version
 from devices import load
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -165,6 +166,12 @@ class Battery(unittest.TestCase):
                     q, old = info(d, en), info(d, en, False)
                     q.draw()
                     old.draw()
+                    for screen in (q, old):
+                        widget = screen.VIEW + (0x718 if d == "x3pro" else 0x79C)
+                        ptr = screen.read(widget + 0x40, 4)
+                        expected = (display_version.TEXT + "\0").encode("utf-16le")
+                        self.assertEqual(screen.cpu.mem_read(ptr, len(expected)), expected)
+                        self.assertEqual(screen.read(widget, 2), 232)
                     self.assertEqual(q.pixels()[:ROW_TOP], old.pixels()[:ROW_TOP])
                     self.assertEqual(q.pixels()[ROW_END:], old.pixels()[ROW_END:])
                     initial = row(q)

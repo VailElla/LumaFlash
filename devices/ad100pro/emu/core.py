@@ -2,7 +2,7 @@
 
 Builds on Unicorn 2.1.4.  Design notes / discovered facts:
 
-* The vendor image ``firmware/AD100pro_V1.2.bin`` (50248 bytes) is the *application*
+* The vendor image ``firmware/AD100pro_app.bin`` (50248 bytes) is the *application*
   image and is linked at **0x08003000** (flash 0x08000000..0x08010000 is 64 KiB;
   0x08000000..0x08002FFF is the (absent) bootloader).
 * Application vector table lives at 0x08003000, Reset_Handler = 0x080030D5.
@@ -38,7 +38,7 @@ except Exception:  # pragma: no cover - optional module
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 PROJECT_ROOT = os.path.dirname(HERE)
-DEFAULT_FIRMWARE = os.path.join(PROJECT_ROOT, 'firmware', 'AD100pro_V1.2.bin')
+DEFAULT_FIRMWARE = os.path.join(PROJECT_ROOT, 'firmware', 'AD100pro_app.bin')
 DEFAULT_FUNCTIONS = os.path.join(PROJECT_ROOT, 'out', 'functions.json')
 
 # ---------------------------------------------------------------------------

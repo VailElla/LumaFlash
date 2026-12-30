@@ -1,4 +1,5 @@
 #include "../../shared/scene_fields.h"
+#include "../../shared/scene_capture.h"
 /* iT30Pro. The native settings scan uses the final 25 x 80
  * bytes at 0x0800b800 in erase sector 2. Nothing below is an erase-on-save
  * path. Never write the application, native settings, or the board word at
@@ -191,7 +192,9 @@ static void capture_scene(Scene *r, unsigned slot, int remove) {
             struct saved_row *v = r->rows + k;
             v->flags = S->mode[i] | (l->mode << 2);
             v->mm = l->zoom;
-            v->power = output(i) == BOOST && S->mode[i] != MANUAL ? 0 : output(i);
+            unsigned power = output(i);
+            v->power = lf_scene_power(power, S->mode[i] == MANUAL,
+                                      power != BOOST && allowed(power), limit());
             v->fec = S->fec[i];
             v->pct = l->pct;
             v->cct = l->cct;

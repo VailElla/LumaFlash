@@ -5,7 +5,7 @@
 - 100% 保留原版「引闪距离 / Trigger Dist」，设置页新增独立第 15 项「锁频模式 / KEY Mode」（cid=17, y=1422）
   与独立第 16 项「TTL 发射 / TTL TX」（cid=18, y=1522，原版协议 / 增强协议实时切换 + 掉电持久化 `0x20000E11` + 异步热推 `0xA0`）；
 - 内存严格分区零重叠：keypatch `0x081C0000..0x081C5FFF`、led_prog `0x081D0000..0x081E7FFF`、
-  native_ttl 主控引擎 `0x081E8000..0x081EBFFF`（Proto `0x30` 21B `0xBA` + 高 ISO>0x60 不归零 + 根除 HSS 8-bit 回绕 + `eshutter_fp` + `0xB1` 预闪 + 线性 TCM）、
+  native_ttl 主控引擎 `0x081E8000..0x081EBFFF`（Proto `0x30` 21B `0xBA` + 高 ISO>0x60 不归零 + 根除 HSS 8-bit 回绕 + 按当前帧同步 + `0xB1` 预闪 + 线性 TCM）、
   Shadow Flash 保护区 `0x081EC000..0x081F3FFF`（0 差异）、内嵌热靴 STM32F0 `0x081F4000+`（94B SPI/Delay 去重双洞桩，`raw_base=0x20000028`，
   `native_ttl=False` 时热靴 0 改动）；
 - 注意本版按键扫描位于 `0x080290D0`（与 C/F/O 的 `0x08027Exx` 不同），序言为 `2d e9 f0 4f`（`push.w {r4..r11,lr}`）。
@@ -27,10 +27,10 @@ SPEC = x3pro_family.X3ProSpec(
     name="Godox X3 Pro-N",
     model="X3 Pro-N",
     firmware_version="V9.1.2",
-    image="devices/x3pron/firmware/X3pro_N_v1.14_app.bin",
+    image="devices/x3pron/firmware/X3pro_N_app.bin",
     sha256="3ecbd50941f218c28969904ad587616ad99e7d0386b7b2feeb0c138be29ba0e5",
-    out_name="X3pro_N_v1.14_app_key{key:04X}.bin",
-    container_name="X3pro_N_v1.14_app_key{key:04X}_container.bin",
+    out_name="X3pro_N_app_key{key:04X}.bin",
+    container_name="X3pro_N_app_key{key:04X}_container.bin",
     image_size=1_939_048,
     sync_fn=0x0802F01C,
     sync_patch_addr=0x0802F022,

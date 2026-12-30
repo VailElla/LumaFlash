@@ -31,7 +31,7 @@ internal class PracticePage(context: Context) : LinearLayout(context) {
     }
     private val modeLink = SwitchCompat(context).apply {
         minimumHeight = context.dp(48)
-        text = "模式联动"
+        localizedText = "模式联动"
         inset(0, 10)
         setTextColor(StudioColors.ink)
         setOnClickListener { rig.link(isChecked); render() }
@@ -78,7 +78,7 @@ internal class PracticePage(context: Context) : LinearLayout(context) {
         slot(lamps)
         slot(align, top = 8)
         controls.max = 7
-        controls.contentDescription = "手动功率"
+        controls.localizedDescription = "手动功率"
         controls.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
             override fun onProgressChanged(view: SeekBar, progress: Int, fromUser: Boolean) {
                 if (fromUser) { rig.power(progress); render() }
@@ -167,13 +167,13 @@ internal class PracticePage(context: Context) : LinearLayout(context) {
 
     private fun render(message: String? = null) {
         val state = rig.state
-        level.text = if (rig.masterOn) state.level else "已关机"
-        hint.text = if (rig.masterOn) "转动调节，按 OK 选功率" else "长按电源键开机"
+        level.localizedText = if (rig.masterOn) state.level else "已关机"
+        hint.localizedText = if (rig.masterOn) "转动调节，按 OK 选功率" else "长按电源键开机"
         masterPower.reflect(rig.masterOn)
         masterTest.available(rig.masterOn)
         powerDial.available(rig.masterOn)
         controls.available(rig.masterOn)
-        transmitter.text = "主控 · CH ${state.sender} · ${state.group} 组\n${radioLabel(state.radioId, state.radioMode)}"
+        transmitter.localizedText = "主控 · CH ${state.sender} · ${state.group} 组\n${radioLabel(state.radioId, state.radioMode)}"
         controls.progress = state.power
         powerDial.power = state.power
         channel.show(state.sender, rig.masterOn)
@@ -185,7 +185,7 @@ internal class PracticePage(context: Context) : LinearLayout(context) {
         add.shown(rig.canAdd)
         val canAlign = rig.lamps.any { it.on && (it.channel != state.sender || it.group != state.group) }
         align.shown(rig.masterOn && canAlign)
-        result.text = message ?: when {
+        result.localizedText = message ?: when {
             !rig.masterOn -> "灯具仍可单独试闪。"
             rig.lamps.none { it.on } -> "请先打开接收灯具。"
             else -> "按闪电键试闪"
@@ -238,8 +238,8 @@ private class AddressPicker(
         orientation = HORIZONTAL
         gravity = Gravity.CENTER_VERTICAL
         isBaselineAligned = false
-        minus.contentDescription = "降低$title"
-        plus.contentDescription = "提高$title"
+        minus.localizedDescription = "降低$title"
+        plus.localizedDescription = "提高$title"
         number.inset(3, 8)
         slot(context.label(title, 14), weight = 1f)
         slot(minus, width = context.dp(48))
@@ -255,8 +255,8 @@ private class AddressPicker(
 
     fun show(channel: Int, enabled: Boolean = true) {
         value = channel
-        number.text = label(channel)
-        number.contentDescription = "$title ${number.text}"
+        number.localizedText = label(channel)
+        number.localizedDescription = "$title ${number.localizedText}"
         minus.available(enabled && channel > range.first)
         number.available(enabled)
         plus.available(enabled && channel < range.last)
@@ -269,7 +269,7 @@ private class ModePicker(context: Context, current: PracticeMode, change: (Pract
         private set
     private val buttons = PracticeMode.entries.map { mode ->
         context.action(mode.name) { show(mode); change(mode) }.apply {
-            contentDescription = "无线模式 $mode"
+            localizedDescription = "无线模式 $mode"
             inset(3, 8)
         }
     }
@@ -320,7 +320,7 @@ private class GroupPicker(context: Context, title: String, current: Char, change
         slot(context.row().apply {
             for (group in 'A'..'E') {
                 val button = context.action(group.toString()) { show(group); change(group) }
-                button.contentDescription = "$group 组"
+                button.localizedDescription = "$group 组"
                 button.inset(3, 8)
                 buttons += button
                 slot(button, weight = 1f, start = if (group == 'A') 0 else 5)
@@ -333,7 +333,7 @@ private class GroupPicker(context: Context, title: String, current: Char, change
         value = group
         more.available(enabled)
         val extended = group !in 'A'..'E'
-        more.text = if (extended) "已选 $group 组" else "F 和数字组"
+        more.localizedText = if (extended) "已选 $group 组" else "F 和数字组"
         more.isSelected = extended
         more.background = context.clickSurface(if (extended) StudioColors.primary else StudioColors.soft)
         more.setTextColor(if (extended) Color.WHITE else StudioColors.ink)
@@ -399,7 +399,7 @@ private class LampControl(
         // would wrap. This also keeps the two sets of physical controls aligned.
         val separator = if (status.paint.measureText("CH 32 · 频道不同") <= room) " · " else "\n"
         val line = channelText + separator + responseText
-        if (status.text != line) status.text = line
+        if (status.localizedText != line) status.localizedText = line
         super.onMeasure(widthMeasureSpec, heightMeasureSpec)
     }
 
@@ -408,7 +408,7 @@ private class LampControl(
         burst.alpha = 0
         val lit = lamp.response == PracticeRig.Response.FLASH
         val response = if (lamp.on) lamp.response else PracticeRig.Response.OFF
-        radio.text = radioLabel(lamp.id, lamp.mode)
+        radio.localizedText = radioLabel(lamp.id, lamp.mode)
         val tone = when (response) {
             PracticeRig.Response.FLASH -> StudioColors.copper
             PracticeRig.Response.WAITING, PracticeRig.Response.OFF -> StudioColors.muted
@@ -416,7 +416,7 @@ private class LampControl(
         }
         channelText = "CH ${lamp.channel}"
         responseText = response.label
-        name.text = "灯${index + 1} · ${lamp.group}组"
+        name.localizedText = "灯${index + 1} · ${lamp.group}组"
         power.reflect(lamp.on)
         isClickable = lamp.on
         requestLayout()
@@ -424,7 +424,7 @@ private class LampControl(
         symbol.tint(tone)
         background = context.clickSurface(if (lit) StudioColors.warm else StudioColors.paper, 14,
             if (lit) StudioColors.orange else StudioColors.line)
-        contentDescription = "${name.text}，$channelText，${radio.text}，$responseText，接收设置"
+        localizedDescription = "${name.localizedText}，$channelText，${radio.localizedText}，$responseText，接收设置"
     }
 
     fun light() {

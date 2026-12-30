@@ -21,7 +21,7 @@ ROOT = Path(__file__).resolve().parents[2]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-from flasher import DeviceInfo, flash_firmware, inspect_firmware, proto_g1, proto_g2, proto_g3
+from flasher import DeviceInfo, flash_firmware, inspect_firmware, proto_g1, proto_g2, proto_g3, release_contract
 from flasher.tests.test_flasher import MockG1XmegaDevice, MockG2Stm32DfuSeDevice, MockG3HidDevice
 from scripts.firmware.build import EXTENSIONS, registry
 
@@ -78,6 +78,12 @@ class TestCatalogFlash(unittest.TestCase):
                 raw = path.read_bytes()
                 self.assertEqual(hashlib.sha256(raw).hexdigest(), expected)
                 data = base64.b64encode(raw).decode("ascii")
+                default, _, _ = guide.prepare(dict(id="x3pron", mode="local", data=data))
+                self.assertEqual(guide._n_digest(default.raw_bytes, True, True),
+                                 guide._N_TTL_OUTPUTS[expected][True])
+                with patch.object(guide, "_practice_original", return_value=raw):
+                    sim = guide.practice_selection("x3pron", "patched", download=False)
+                    self.assertEqual(sim.image, default.raw_bytes)
                 for ttl in (False, True):
                     for panel in (False, True):
                         with self.subTest(size=len(raw), ttl=ttl, panel=panel):
@@ -90,6 +96,8 @@ class TestCatalogFlash(unittest.TestCase):
                                 # Only the custom builder can still opt out of the standard panel.
                                 fw = guide._build(guide.target("x3pron"), raw, panel=False, ttl=ttl)
                                 label = "普通版 · 本机制作的增强固件" + guide._n_label(ttl)
+                            outputs = guide._N_TTL_OUTPUTS if ttl else guide._N_OUTPUTS
+                            self.assertEqual(guide._n_digest(fw.raw_bytes, ttl, panel), outputs[expected][panel])
                             self.assertEqual(len(fw.raw_bytes), len(raw))
                             self.assertEqual(fw.raw_bytes[guide._N_SHOE:] != raw[guide._N_SHOE:], ttl)
                             self.replay(0, "x3pron", meta, fw)
@@ -106,7 +114,8 @@ class TestCatalogFlash(unittest.TestCase):
                             published = release["targets"]["x3pron"]["sha256"]
                             self.assertEqual(fw.sha256 == published, panel and ttl and path == source)
                             if fw.sha256 == published:
-                                label = f"标准版 · LumaSync · {release['version']} · 默认配置 D789 · 双芯片 TTL 试用（含热靴改动）"
+                                display = release_contract.normalized(release["version"])
+                                label = f"标准版 · LumaSync · {display} · 默认配置 D789 · 双芯片 TTL 试用（含热靴改动）"
                             self.assertEqual(profile["label"], label)
                             selected = selections.lookup(profile["imageToken"], "x3pron", "patched")
                             self.assertEqual(selected.image, fw.raw_bytes)
@@ -128,6 +137,42 @@ class TestCatalogFlash(unittest.TestCase):
                 self.assertEqual(hashlib.sha256(raw).hexdigest(), meta["sha256"])
                 fw = inspect_firmware(raw, filename=path.name)
                 self.replay(index, target_id, meta, fw)
+
+    def test_optional_usb_labels_do_not_identify_a_target(self):
+        from dataclasses import replace
+        from flasher.auto_match import match_connected_device
+        from flasher.firmware_probe import check_compatibility
+        from flasher.usb_transport import _g3_scan_keys, TransportError
+
+        inputs = Path(os.environ.get("GODOX_DATA_DIR") or ROOT / ".local/inputs")
+        targets = registry()
+        if not any((inputs / d["image"]).is_file() for d in targets.values()):
+            self.skipTest("Local registered inputs required")
+        catalog = [dict(meta, firmware=dict(path=meta["image"])) for meta in targets.values()]
+        for target, meta in targets.items():
+            with self.subTest(target=target):
+                path = inputs / meta["image"]
+                fw = inspect_firmware(path.read_bytes(), filename=path.name)
+                self.assertEqual(fw.sha256, meta["sha256"])
+                v2 = fw.g3_is_v2_container
+                model = re.sub("[^A-Za-z0-9]", "", meta["model"]) if v2 else ""
+                for label, serial in (("Godox_IAP", "old"), ("", ""), ("Neutral", ""), ("Other model", "")):
+                    dev = DeviceInfo(target, fw.protocol, fw.expected_vid, fw.expected_pid, "mock",
+                                     "mock://" + target, label, g3_v2=v2, g3_device_id=model,
+                                     product_string=label, manufacturer=label, serial_number=serial)
+                    match = match_connected_device(dev.to_dict(), catalog, queue_ids=[target], repo_root=str(inputs))
+                    self.assertEqual(match["matched_device_id"], target)
+                    self.assertEqual(match["auto_flash_safe"], v2)
+                    self.assertTrue(check_compatibility(fw, dev)["compatible"])
+                    self.assertFalse(check_compatibility(fw, replace(dev, vid=0x0483, pid=0x672D), force=True)["compatible"])
+                    if fw.protocol == "G3":
+                        keys = _g3_scan_keys(dev.path, serial, v2, model, label, 0)
+                        selected = replace(dev, backend="hidapi", id=keys[0], hardware_key=keys[1])
+                        self.assertEqual(selected.g3_selection(), (v2, model))
+                        with self.assertRaises(TransportError):
+                            replace(selected, path=dev.path + "/replug").g3_selection()
+                    if v2:
+                        self.assertFalse(check_compatibility(fw, replace(dev, g3_device_id=""))["compatible"])
 
     def test_prepared_desktop_outputs(self):
         # The six external baselines use the separate distribution replay.

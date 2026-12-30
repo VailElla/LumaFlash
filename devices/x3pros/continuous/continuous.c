@@ -1,4 +1,4 @@
-/* Independent L1..L4 controller. No group, preset, master or RF writes.
+/* Mixed group list with independent LED slots L1..L6. No group, preset, master or RF writes.
  * Only the GUI thread edits snapshots. Encoder callbacks post detents. */
 #include <stdint.h>
 typedef uint8_t u8;
@@ -10,12 +10,15 @@ typedef uint32_t u32;
 #define FN(p, result, ...) ((result (*)(__VA_ARGS__))((p) | 1u))
 typedef struct {
     u32 draw, hal, text, invalidate, modal, drawer, click, drag, setup, tick, shift;
+    u32 grid_draw, grid_setup, grid_click, grid_drag;
 } Profile;
 #define P ((const Profile *)0x081d4000u)
+#define SCREEN_MULTIPLE_FONTS
 #include "../scenes/screen.h"
 
-enum { CLOSED, SETTINGS, LIST, DETAIL };
-enum { NONE, OPEN, BACK, ENABLE, BIND, SELECT, POWER, DIM, MODE, CCT, HUE, SAT, CONFIG, CANCEL };
+enum { CLOSED, DETAIL };
+enum { NONE, BACK, BIND, POWER, MINUS, PLUS, DIM, MODE, CCT, HUE, SAT, CANCEL };
+enum { SLOTS = 6, ROW = 115, TILE = 155, RAIL_WIDTH = 400 };
 typedef struct {
     u8 power, dim, cct, mode;
     u16 hue;
@@ -23,14 +26,15 @@ typedef struct {
 } Light;
 typedef struct {
     volatile u8 page;
-    u8 enabled, bound, slot;
+    u8 bound, slot;
     volatile u8 key;
     u8 row, axis, moved;
-    s16 x, y, origin;
+    s16 x, origin;
     volatile s16 steps;
     volatile u8 press;
     u32 epoch;
     volatile u32 dial_epoch;
+    Event down;
 } Ui;
 _Static_assert(sizeof(Light) == 8 && sizeof(Ui) <= 64, "Panel mailbox layout");
 #define L ((volatile Light *)0x20180400u)
@@ -38,6 +42,7 @@ _Static_assert(sizeof(Light) == 8 && sizeof(Ui) <= 64, "Panel mailbox layout");
 #define EPOCH (*(volatile u32 *)0x20180444u)
 #define S ((Ui *)0x2018044cu)
 #define FOCUS B(0x20000faeu + P->shift)
+#define MENU_FOCUS 18
 #define LOCK B(0x2000113au + P->shift)
 #define PAGE B(0x20000087u)
 #define BIT(i) (1u << (i))
@@ -54,7 +59,7 @@ static void leave(u32 n) {
     __asm volatile("msr primask,%0" ::"r"(n) : "memory");
 }
 static int available(u8 *v) {
-    return !PAGE && !LOCK && !v[P->modal] && *(s16 *)(v + P->drawer) <= -640 &&
+    return !PAGE && !LOCK && FOCUS != MENU_FOCUS && !v[P->modal] && *(s16 *)(v + P->drawer) <= -640 &&
            *(u32 *)(v + 0x7394) == (FOCUS ? 0u : 480u) && !*(u16 *)(0x20000faau + P->shift);
 }
 static void repaint(u8 *v, int y, int height) {
@@ -72,7 +77,7 @@ static int value(const volatile Light *l, int axis) {
     return axis == HUE ? l->hue : axis == SAT ? l->sat : axis == CCT ? l->cct : l->dim;
 }
 static void change(unsigned i, int key, int val, u32 epoch) {
-    if (i >= 4 || !S->enabled || !(S->bound & BIT(i)))
+    if (i >= SLOTS || !(S->bound & BIT(i)))
         return;
     volatile Light *l = L + i;
     u32 irq = enter();
@@ -122,114 +127,166 @@ static void change(unsigned i, int key, int val, u32 epoch) {
     leave(irq);
 }
 
-static Rect entry(void) {
-    return FOCUS ? (Rect){356, 602, 112, 36} : (Rect){104, 541, 92, 68};
+/* ScrollableContainer moves each child. Anchor paint and hit testing to the
+ * same native children, including during kinetic scrolling and overscroll. */
+#define Y(v, offset) (*(s16 *)((v) + (offset) + 6))
+enum { GRID_SCROLL = 0x98, GRID_END = 0x4094, GRID_TOP = 0x40c0,
+       LIST_SCROLL = 0x10c, LIST_END = 0x6c74, ADD_GROUP = 0x6ca0 };
+
+static int near(int delta) {
+    return delta > -12 && delta < 12;
 }
-static int inside(Rect r, int x, int y) {
-    return x >= r.x && x < r.x + r.w && y >= r.y && y < r.y + r.h;
+static int count(void) {
+    int n = 0;
+    for (unsigned i = 0; i < SLOTS; i++)
+        n += !!(S->bound & BIT(i));
+    return n;
 }
-static int hit(int x, int y, u8 *row) {
+static void close_panel(void) {
+    u32 irq = enter();
+    S->page = CLOSED;
+    S->key = S->press = S->steps = 0;
+    leave(irq);
+}
+void light_setup(u8 *v) {
+    close_panel();
+    FN(P->setup, void, u8 *)(v);
+    int extra = count() * ROW;
+    Y(v, ADD_GROUP) += extra;
+    Y(v, LIST_END) += extra;
+}
+
+void light_grid_setup(u8 *v) {
+    close_panel();
+    FN(P->grid_setup, void, u8 *)(v);
+    /* Keep all 16 flash tiles and the colour wheel at stock coordinates.
+     * Only move the two bilingual notes, warning icon and trailing spacer. */
+    static const u16 footer[] = {0x3f48, 0x3f90, 0x3fd8, 0x4020, 0x4068, GRID_END};
+    for (unsigned i = 0; i < sizeof(footer) / sizeof(*footer); i++)
+        Y(v, footer[i]) += 2 * TILE;
+}
+static Rect tile(u8 *v, int i) {
+    static const u16 columns[] = {15, 169, 322};
+    return (Rect){columns[i % 3], Y(v, GRID_SCROLL) + Y(v, GRID_TOP) + 950 + i / 3 * TILE, 143, 143};
+}
+static int grid_hit(u8 *v, int x, int y) {
+    if (y >= Y(v, GRID_SCROLL) && !LOCK)
+        for (int i = 0; i < SLOTS; i++) {
+            Rect r = tile(v, i);
+            if (x >= r.x && x < r.x + r.w && y >= r.y && y < r.y + r.h)
+                return i;
+        }
+    return -1;
+}
+void light_grid_click(u8 *v, const Event *e) {
+    int i = grid_hit(v, e->x, e->y);
+    if (!e->kind && i >= 0) {
+        S->key = BIND;
+        S->row = i;
+        S->down = *e;
+        return;
+    }
+    if (S->key == BIND) {
+        S->key = NONE;
+        if (e->kind == 1 && i == S->row && near(e->x - S->down.x) && near(e->y - S->down.y)) {
+            u32 irq = enter();
+            S->bound ^= BIT(i);
+            PENDING &= ~BIT(i);
+            L[i] = (Light){.cct = 56, .mode = 1, .sat = 100};
+            ++EPOCH;
+            leave(irq);
+            repaint(v, 10, 630);
+        }
+        return;
+    }
+    FN(P->grid_click, void, u8 *, const Event *)(v, e);
+}
+void light_grid_drag(u8 *v, const Event *e) {
+    if (S->key == BIND) {
+        if (near(e->x2 - S->down.x) && near(e->y2 - S->down.y))
+            return;
+        S->key = NONE;
+        FN(P->grid_click, void, u8 *, const Event *)(v, &S->down);
+    }
+    FN(P->grid_drag, void, u8 *, const Event *)(v, e);
+}
+static int list_y(u8 *v) {
+    return Y(v, LIST_SCROLL) + Y(v, ADD_GROUP) - count() * ROW;
+}
+static int hit(u8 *v, int x, int y, u8 *row) {
     *row = S->slot;
-    if (S->page == CLOSED)
-        return inside(entry(), x, y) ? OPEN : NONE;
+    if (!S->page) {
+        if (FOCUS || x < 10 || x >= 470 || y < 52 || y >= 517)
+            return NONE;
+        int dy = y - list_y(v);
+        for (int i = 0; i < SLOTS; i++)
+            if (S->bound & BIT(i)) {
+                if (dy >= 0 && dy < 105) {
+                    *row = i;
+                    return x < 74 ? POWER : x < 140 ? MINUS : x >= 390 ? PLUS : DIM;
+                }
+                dy -= ROW;
+            }
+        return NONE;
+    }
     if (x < 10 || x >= 470)
         return CANCEL;
-    if (y >= 549 && y < 629) {
-        if (x < 225)
-            return BACK;
-        if (x > 255)
-            return S->page == LIST ? CONFIG : S->page == DETAIL ? MODE : ENABLE;
-    }
-    if (S->page == DETAIL) {
-        if (y >= 57 && y < 129 && x >= 330)
-            return POWER;
-        if (y >= 141 && y < 272)
-            return DIM;
-        if (y >= 286 && y < 407)
-            return L[S->slot].mode == 1 ? CCT : HUE;
-        if (y >= 420 && y < 538 && L[S->slot].mode == 2)
-            return SAT;
-    } else if (y >= 62 && y < 522 && (y - 62) % 115 < 105) {
-        *row = (y - 62) / 115;
-        if (!S->enabled)
-            return CANCEL;
-        if (S->page == SETTINGS)
-            return BIND;
-        if (!(S->bound & BIT(*row)))
-            return CANCEL;
-        if ((y - 62) % 115 >= 66)
-            return DIM;
-        return x < 87 ? SELECT : x >= 385 ? POWER : DIM;
-    }
+    if (y >= 549 && y < 629)
+        return x < 225 ? BACK : x > 255 ? MODE : CANCEL;
+    if (y >= 57 && y < 129 && x >= 330)
+        return POWER;
+    if (y >= 141 && y < 272)
+        return DIM;
+    if (y >= 286 && y < 407)
+        return L[S->slot].mode == 1 ? CCT : HUE;
+    if (y >= 420 && y < 538 && L[S->slot].mode == 2)
+        return SAT;
     return CANCEL;
 }
 static int slider(int key) {
     return key == DIM || key == CCT || key == HUE || key == SAT;
 }
-enum { RAIL_WIDTH = 400 };
-
 static void tap(int key, unsigned row) {
-    if (key == OPEN)
-        S->page = S->enabled && S->bound ? LIST : SETTINGS;
-    if (key == BACK) {
-        if (S->page == DETAIL || (S->page == SETTINGS && S->enabled && S->bound))
-            S->page = LIST;
-        else
-            S->page = CLOSED;
-    }
-    if (key == CONFIG)
-        S->page = SETTINGS;
-    if (key == ENABLE || key == BIND) {
-        u32 irq = enter();
-        if (key == ENABLE) {
-            S->enabled ^= 1;
-            PENDING = 0;
-        } else {
-            S->bound ^= BIT(row);
-            PENDING &= ~BIT(row);
-            L[row] = (Light){.cct = 56, .mode = 1, .sat = 100};
-        }
-        ++EPOCH; /* cancel any snapshot claimed before changing the binding */
-        leave(irq);
-    }
-    if (key == SELECT || (key == DIM && S->page == LIST)) {
-        S->page = DETAIL;
+    if (key == BACK)
+        close_panel();
+    else if (key == DIM && !S->page) {
         S->slot = row;
         S->axis = DIM;
+        S->page = DETAIL;
     } else if (slider(key))
         S->axis = key;
-    if (key == POWER || key == MODE) {
+    else if (key == MINUS || key == PLUS)
+        change(row, DIM, L[row].dim + (key == PLUS ? 1 : -1), S->epoch);
+    else if (key == POWER || key == MODE) {
         change(row, key, 0, S->epoch);
         if (key == MODE)
             S->axis = L[row].mode == 1 ? CCT : HUE;
     }
 }
-
-void light_setup(u8 *v) {
-    S->key = S->page = S->press = S->steps = 0;
-    FN(P->setup, void, u8 *)(v);
-}
-
 void light_click(u8 *v, const Event *e) {
     if (!e->kind) {
-        S->key = available(v) ? hit(e->x, e->y, &S->row) : NONE;
-        if (S->key) {
-            S->x = e->x;
-            S->y = e->y;
-            S->moved = 0;
-            S->epoch = EPOCH;
-            if (slider(S->key)) {
-                int k = S->key;
-                S->origin = (value(L + S->row, k) - low(k)) * RAIL_WIDTH / (limit(k) - low(k));
-                S->axis = k;
+        if (!available(v))
+            close_panel();
+        else {
+            S->key = hit(v, e->x, e->y, &S->row);
+            if (S->key) {
+                S->down = *e;
+                S->x = e->x;
+                S->moved = 0;
+                S->epoch = EPOCH;
+                int k = S->page ? S->key : DIM;
+                if (slider(k)) {
+                    S->origin = (value(L + S->row, k) - low(k)) * RAIL_WIDTH / (limit(k) - low(k));
+                    S->axis = k;
+                }
+                return;
             }
-            return;
         }
     } else if (S->key) {
         u8 row;
-        if (e->kind == 1 && !S->moved && available(v) && S->epoch == EPOCH && e->x - S->x < 14 &&
-            S->x - e->x < 14 && e->y - S->y < 14 && S->y - e->y < 14 &&
-            hit(e->x, e->y, &row) == S->key && row == S->row)
+        if (e->kind == 1 && !S->moved && available(v) && S->epoch == EPOCH &&
+            near(e->x - S->down.x) && near(e->y - S->down.y) &&
+            hit(v, e->x, e->y, &row) == S->key && row == S->row)
             tap(S->key, row);
         S->key = NONE;
         repaint(v, 50, 590);
@@ -239,18 +296,25 @@ void light_click(u8 *v, const Event *e) {
         FN(P->click, void, u8 *, const Event *)(v, e);
 }
 void light_drag(u8 *v, const Event *e) {
+    int dx = e->x2 - S->x, dy = e->y2 - S->down.y;
+    if (S->key && (S->key == CANCEL || !available(v) || S->epoch != EPOCH)) {
+        S->key = CANCEL;
+        return;
+    }
+    if (S->key && !S->page && !S->moved && max(dy, -dy) > max(dx, -dx)) {
+        if (near(dy))
+            return;
+        /* Vertical swipes belong to the same native scroll container. */
+        S->key = NONE;
+        FN(P->click, void, u8 *, const Event *)(v, &S->down);
+    }
     if (!S->key && !S->page) {
         FN(P->drag, void, u8 *, const Event *)(v, e);
         return;
     }
-    int dx = e->x2 - S->x, dy = e->y2 - S->y;
-    int k = S->key;
-    if (!available(v) || S->epoch != EPOCH) {
-        S->key = CANCEL;
-        return;
-    }
+    int k = S->page ? S->key : DIM;
     if (!S->moved) {
-        if (dy > 14 || dy < -14) {
+        if (S->page && !near(dy)) {
             S->key = CANCEL;
             return;
         }
@@ -266,16 +330,17 @@ void light_drag(u8 *v, const Event *e) {
         S->x = e->x2;
     }
     change(S->row, k, low(k) + (pos * (limit(k) - low(k)) + w / 2) / w, S->epoch);
-    if (S->page == LIST)
-        repaint(v, 62 + 115 * S->row, 105);
-    else
+    if (!S->page) {
+        int start = list_y(v), y = start + (S->down.y - start) / ROW * ROW;
+        repaint(v, max(52, y), min(517, y + 105) - max(52, y));
+    } else
         repaint(v, 141, 397);
 }
 
 /* Do not let the physical dial edit a hidden flash group. Defer GUI work
  * to handleTickEvent. A detent changes the last touched detail rail. */
 int light_wheel(int button) {
-    if (PAGE || !S->page)
+    if (PAGE || FOCUS == MENU_FOCUS || !S->page)
         return 0;
     if (!LOCK && !S->key && S->page == DETAIL) {
         if (S->dial_epoch != EPOCH) {
@@ -291,13 +356,22 @@ int light_wheel(int button) {
 }
 void light_tick(u8 *v) {
     FN(P->tick, void, u8 *)(v);
-    if (!S->page)
+    if (!S->page && (!S->key || S->key == CANCEL))
         return;
+    /* PA6 opens the native drawer without a screen setup. Hand input
+     * back with the pixels. Consume the end of any existing LED drag. */
+    if (!available(v)) {
+        int captured = S->key;
+        close_panel();
+        if (captured) S->key = CANCEL;
+        repaint(v, 50, 590);
+        return;
+    }
     u32 irq = enter(), epoch = EPOCH;
     int n = S->steps, press = S->press;
     S->press = S->steps = 0;
     leave(irq);
-    if (!available(v) || S->key || S->page != DETAIL || epoch != S->dial_epoch || (!n && !press))
+    if (S->key || S->page != DETAIL || epoch != S->dial_epoch || (!n && !press))
         return;
     int axis = S->axis;
     if (n)
@@ -308,7 +382,7 @@ void light_tick(u8 *v) {
 }
 
 static const u16 *slot_name(int i) {
-    static const u16 names[4][3] = {u"L1", u"L2", u"L3", u"L4"};
+    static const u16 names[SLOTS][3] = {u"L1", u"L2", u"L3", u"L4", u"L5", u"L6"};
     return names[i];
 }
 static void button(const Rect *clip, Rect r, const u16 *name, int on) {
@@ -327,7 +401,7 @@ static void rail(const Rect *clip, int x, int y, int w, const volatile Light *l,
     if (axis != HUE)
         *end++ = axis == CCT ? 'K' : '%';
     *end = 0;
-    text(clip, x + w / 2, y - (S->page == LIST ? 48 : 31), 180, WHITE, at);
+    text(clip, x + w / 2, y - 31, 180, WHITE, at);
     rect(clip, (Rect){x - 5, y, w + 10, 10}, 0x4208);
     if (axis == HUE || axis == CCT) {
         static const u16 rgb[] = {0xf800, 0xffe0, 0x07e0, 0x07ff, 0x001f, 0xf81f, 0xf800};
@@ -359,52 +433,73 @@ static void detail(const Rect *clip, int y, int h, int axis, const u16 *name) {
     text(clip, 82, y + 38, 132, S->axis == axis ? GREEN : GREY, name);
     rail(clip, 40, y + h - 32, RAIL_WIDTH, L + S->slot, axis);
 }
+static Rect viewport(const Rect *clip, int top, int bottom) {
+    int y = max(clip->y, top);
+    return (Rect){clip->x, y, clip->w, max(0, min(clip->y + clip->h, bottom) - y)};
+}
+void light_grid_draw(u8 *v, const Rect *clip) {
+    FN(P->grid_draw, void, u8 *, const Rect *)(v, clip);
+    Rect area = viewport(clip, Y(v, GRID_SCROLL), 640);
+    for (int i = 0; i < SLOTS; i++) {
+        Rect r = tile(v, i);
+        int on = S->bound & BIT(i);
+        rect(&area, r, CARD);
+        text_font(&area, r.x + 71, r.y + 73, 140, on ? WHITE : 0xff707070, slot_name(i), 16);
+        text(&area, r.x + 71, r.y + 24, 120, on ? GREEN : GREY, u"LED");
+        rect(&area, (Rect){r.x + 46, r.y + 110, 52, 10}, on ? 0x578f : 0);
+    }
+}
+static void list(u8 *v, const Rect *clip) {
+    if (FOCUS || !S->bound)
+        return;
+    Rect area = viewport(clip, 52, 517);
+    int y = list_y(v);
+    for (int i = 0; i < SLOTS; i++) {
+        if (!(S->bound & BIT(i)))
+            continue;
+        const volatile Light *l = L + i;
+        int dim = l->dim;
+        u16 buf[5] = {0, 0, '0' + dim % 10, '%', 0};
+        if (dim >= 10)
+            buf[1] = '0' + dim / 10 % 10;
+        if (dim == 100)
+            buf[0] = '1';
+        rect(&area, (Rect){10, y, 460, 105}, CARD);
+        rect(&area, (Rect){10, y, 64, 105}, l->power ? ACTIVE : 0x2945);
+        text_font(&area, 42, y + 47, 64, WHITE, slot_name(i), 25);
+        rect(&area, (Rect){28, y + 82, 28, 4}, l->power ? 0x578f : 0);
+        text(&area, 105, y + 52, 56, WHITE, u"-");
+        text_font(&area, 226, y + 50, 170, l->power ? WHITE : GREY,
+                  l->power ? buf + (dim == 100 ? 0 : dim >= 10 ? 1 : 2) : u"OFF", 25);
+        text(&area, 344, y + 52, 90, l->power ? GREEN : GREY, l->mode == 1 ? u"CCT" : u"RGB");
+        text(&area, 430, y + 52, 60, WHITE, u"+");
+        if (l->power)
+            rect(&area, (Rect){75, y + 94, dim * 390 / 100, 8}, 0x578f);
+        y += ROW;
+    }
+}
 void light_draw(u8 *v, const Rect *clip) {
     FN(P->draw, void, u8 *, const Rect *)(v, clip);
     if (!available(v))
         return;
     if (!S->page) {
-        button(clip, entry(), u"LED", S->enabled);
+        list(v, clip);
         return;
     }
     rect(clip, (Rect){-10, 50, 500, 600}, DARK);
     button(clip, (Rect){10, 549, 215, 80}, u"BACK", 0);
-    if (S->page == DETAIL) {
-        const volatile Light *l = L + S->slot;
-        text(clip, 68, 92, 112, GREEN, slot_name(S->slot));
-        text(clip, 222, 92, 174, WHITE, l->mode == 1 ? u"CCT" : u"RGB");
-        button(clip, (Rect){330, 57, 140, 72}, l->power ? u"ON" : u"OFF", l->power);
-        detail(clip, 141, 131, DIM, u"LED");
-        if (l->mode == 1)
-            detail(clip, 286, 121, CCT, u"CCT");
-        else {
-            detail(clip, 286, 121, HUE, u"HUE");
-            detail(clip, 420, 118, SAT, u"SAT");
-        }
-        button(clip, (Rect){255, 549, 215, 80}, l->mode == 1 ? u"RGB" : u"CCT", 0);
-        return;
+    const volatile Light *l = L + S->slot;
+    text(clip, 68, 92, 112, GREEN, slot_name(S->slot));
+    text(clip, 222, 92, 174, WHITE, l->mode == 1 ? u"CCT" : u"RGB");
+    button(clip, (Rect){330, 57, 140, 72}, l->power ? u"ON" : u"OFF", l->power);
+    detail(clip, 141, 131, DIM, u"LED");
+    if (l->mode == 1)
+        detail(clip, 286, 121, CCT, u"CCT");
+    else {
+        detail(clip, 286, 121, HUE, u"HUE");
+        detail(clip, 420, 118, SAT, u"SAT");
     }
-    int settings = S->page == SETTINGS;
-    for (int i = 0; i < 4; i++) {
-        int y = 62 + 115 * i, bound = S->bound & BIT(i);
-        const volatile Light *l = L + i;
-        rect(clip, (Rect){10, y, 460, 105}, CARD);
-        text(clip, 49, y + (settings ? 52 : 35), 75, bound && S->enabled ? GREEN : GREY, slot_name(i));
-        if (settings) {
-            text(clip, 240, y + 52, 260, S->enabled ? WHITE : GREY,
-                 !S->enabled ? u"OFF"
-                 : bound     ? u"UNLINK"
-                             : u"LINK");
-            if (bound)
-                rect(clip, (Rect){395, y + 44, 42, 16}, ACTIVE);
-        } else if (bound) {
-            rail(clip, 40, y + 83, RAIL_WIDTH, l, DIM);
-            button(clip, (Rect){385, y + 6, 80, 59}, l->power ? u"ON" : u"OFF", l->power);
-        } else
-            text(clip, 240, y + 52, 260, GREY, u"-");
-    }
-    button(clip, (Rect){255, 549, 215, 80}, settings ? (S->enabled ? u"LED ON" : u"LED OFF") : u"SET",
-           settings && S->enabled);
+    button(clip, (Rect){255, 549, 215, 80}, l->mode == 1 ? u"RGB" : u"CCT", 0);
 }
 
 void *memset(void *p, int n, unsigned size) {

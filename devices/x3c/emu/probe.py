@@ -9,7 +9,7 @@ from unicorn.arm_const import *
 from capstone import *
 
 IMG = os.path.join(os.path.dirname(os.path.abspath(__file__)),
-                   "..", "firmware", "X3_C_v1.38_app.bin")
+                   "..", "firmware", "X3_C_app.bin")
 d = open(IMG, "rb").read()
 
 md = Cs(CS_ARCH_ARM, CS_MODE_THUMB)

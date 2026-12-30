@@ -18,8 +18,8 @@ import sys
 import tempfile
 import threading
 import time
-import traceback
 import webbrowser
+from urllib.parse import urlencode
 
 
 def _ensure_std_streams() -> None:
@@ -117,6 +117,19 @@ def _open_desktop_window(url: str, data_dir: str) -> bool:
     return False
 
 
+def _open_external(url: str) -> bool:
+    """Ask the OS to open a Studio-approved project link outside the app window."""
+    if sys.platform == "win32":
+        os.startfile(url)
+        return True
+    if sys.platform == "darwin":
+        try:
+            return subprocess.run(["/usr/bin/open", url], timeout=10).returncode == 0
+        except subprocess.TimeoutExpired:
+            return False
+    return webbrowser.open(url)
+
+
 def _writing(httpd) -> bool:
     manager = getattr(httpd, "_flasher_manager", None)
     active = getattr(manager, "_active_job_id", None)
@@ -132,11 +145,19 @@ def _run_mac(httpd, url: str) -> None:
     library = Path(sys._MEIPASS) / "studio_window.dylib"
     shell = ctypes.CDLL(str(library))
     check = ctypes.CFUNCTYPE(ctypes.c_int)
-    shell.runStudio.argtypes = [ctypes.c_char_p, check]
+    from flasher.language import catalog_path
+    shell.systemLanguage.restype = ctypes.c_char_p
+    language = httpd.desktop_language
+    language.system = (shell.systemLanguage() or b"").decode()
+    shell.changeLanguage.argtypes = [ctypes.c_int]
+    shell.changeLanguage.restype = None
+    language.changed = shell.changeLanguage
+    shell.runStudio.argtypes = [ctypes.c_char_p, check, ctypes.c_char_p, ctypes.c_int]
     shell.runStudio.restype = None
     threading.Thread(target=httpd.serve_forever, daemon=True).start()
     try:
-        shell.runStudio(url.encode(), check(lambda: int(_writing(httpd))))
+        shell.runStudio(url.encode(), check(lambda: int(_writing(httpd))),
+                        os.fsencode(catalog_path()), language.current == "en")
     finally:
         httpd.shutdown()
 
@@ -199,6 +220,13 @@ def main(argv: list[str] | None = None) -> int:
     builds_dir = os.path.join(data_dir, "builds")
     httpd = studio_server.make_server("127.0.0.1", port, builds_dir=builds_dir)
     httpd.app_updates = updates
+    query = {"view": default_view}
+    if open_ui:
+        httpd.open_external = _open_external
+        query["desktop"] = "1"
+    if open_ui and (sys.platform == "win32" or (sys.platform == "darwin" and getattr(sys, "frozen", False))):
+        from flasher.language import DesktopLanguage, windows_language
+        httpd.desktop_language = DesktopLanguage(data_dir, windows_language() if sys.platform == "win32" else "")
     if acknowledge:
         if open_ui:
             httpd.app_started = acknowledge
@@ -217,7 +245,7 @@ def main(argv: list[str] | None = None) -> int:
             # An invalid local package must not block file import or silently use the network.
             pass
     actual_port = httpd.server_address[1]
-    url = f"http://127.0.0.1:{actual_port}/?view={default_view}&desktop=1"
+    url = f"http://127.0.0.1:{actual_port}/?{urlencode(query)}"
 
     # 仅在打开了桌面窗口时启用空闲自动退出看门狗（窗口关闭后 ~5 秒优雅退出；刷写中绝不退出）
     stop_event = threading.Event()
@@ -272,20 +300,21 @@ if __name__ == "__main__":
         raise SystemExit(main())
     except SystemExit:
         raise
-    except Exception:
+    except Exception as exc:
         err_log = os.path.join(tempfile.gettempdir(), "OpenFlashStudio_error.log")
         try:
             with open(err_log, "w", encoding="utf-8") as fh:
-                fh.write(traceback.format_exc())
+                fh.write(f"Startup failed ({type(exc).__name__})\n")
         except OSError:
             pass
         if sys.platform == "win32":
             try:
                 import ctypes
+                from flasher.language import startup_error
+                title, message = startup_error(os.environ.get("GODOX_DATA_DIR") or tempfile.gettempdir(), err_log)
                 ctypes.windll.user32.MessageBoxW(
                     0,
-                    f"LumaFlash 启动异常，日志已保存至\n{err_log}",
-                    "LumaFlash 错误",
+                    message, title,
                     0x10,
                 )
             except Exception:

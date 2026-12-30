@@ -26,7 +26,7 @@ SPEC = {
     "model": "V1Pro-O",
     "mount": "Olympus / Panasonic",
     "firmware_version": "V9.1.2",
-    "fw_filename": "V1Opro_V1.1.bin",
+    "fw_filename": "V1Opro_app.bin",
     "image_size": 78428,
     "sha256": "dbb35727149594c62957659e3d423aa5689eb3517e3b4a2a4d4e5305f9d90e67",
     "sync_fn": 0x08010E20,

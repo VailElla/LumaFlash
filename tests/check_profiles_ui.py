@@ -121,7 +121,7 @@ def main():
         try:
             browser = playwright.chromium.launch(channel="chrome", headless=True)
             for width in (1280, 375):
-                page = browser.new_page(viewport={"width": width, "height": 850})
+                page = browser.new_page(locale="zh-CN", viewport={"width": width, "height": 850})
                 exercise(page, f"http://127.0.0.1:{httpd.server_address[1]}", temp)
                 page.close()
             browser.close()

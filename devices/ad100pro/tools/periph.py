@@ -18,7 +18,7 @@ FLASH_BASE = 0x08000000
 FLASH_SIZE = 0x10000
 RAM_BASE, RAM_SIZE = 0x20000000, 0x2000
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-FW = os.path.join(ROOT, 'firmware', 'AD100pro_V1.2.bin')
+FW = os.path.join(ROOT, 'firmware', 'AD100pro_app.bin')
 OUT = os.path.join(ROOT, 'out')
 
 PERIPH = {

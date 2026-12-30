@@ -42,6 +42,7 @@
 """
 from __future__ import annotations
 
+import display_version as dv
 import hashlib
 import os
 import struct
@@ -620,7 +621,7 @@ def make_device_info(spec: dict) -> dict:
     if dev_id == "ad600m":
         warn = (
             "此 .fri 仅适用于 G1 老主板。2021 年后改版的 AD600BM / AD600M 使用 G3。"
-            "若仅 G3 能识别设备，请改选「Godox AD600BM (G3)」(ad600bm_g3 / AD600BM_V1.3.bin)。"
+            "若仅 G3 能识别设备，请改选「Godox AD600BM (G3)」(ad600bm_g3 / AD600BM_app.bin)。"
         )
         info["danger_warning"] = warn
         info["notes"] = "【G1 老主板，G3 新主板请改选 AD600BM (G3)】" + notes
@@ -1810,17 +1811,8 @@ def _emit_ad600_flash_ext(
     key_max = 3 if use_ar else 2
 
     # 1) 低 64KB 常量表：Ver 9.1.2 (16B) 与 C.Fn KEY + ON/OFF(/AR) (24B/30B)
-    ver_tbl = bytes([
-        0x2E, 0x1F,  # 'V' @x=46
-        0x28, 0x28,  # 'e' @x=40
-        0x23, 0x35,  # 'r' @x=35
-        0x1A, 0x89,  # '9' @x=26 (small_digit)
-        0x14, 0x3F,  # '.' @x=20
-        0x11, 0x81,  # '1' @x=17 (small_digit)
-        0x0B, 0x3F,  # '.' @x=11
-        0x08, 0x82,  # '2' @x=8  (small_digit)
-    ])
-    ver_tbl_addr = pool.alloc_fixed(ver_tbl, "Ver 9.1.2 字符坐标表", prefer="p2i")
+    ver_tbl = dv.table(1, 6, 3, 0x3F, reverse=True, digit_base=0x80)
+    ver_tbl_addr = pool.alloc_fixed(ver_tbl.ljust(24, b"\0"), "版本字符坐标表", prefer="p2i")
 
     key_pg = 5 if fe["cfn_disp_mode"] == "page4" else 1
     cfn_key_rows = [
@@ -1846,7 +1838,7 @@ def _emit_ad600_flash_ext(
     av = _AvrAsm(fe["ver_addr"])
     av.emit(_avr_ldi(28, _avr_lo8(ver_tbl_addr)))
     av.emit(_avr_ldi(29, _avr_hi8(ver_tbl_addr)))
-    av.emit(_avr_ldi(16, 8))
+    av.emit(_avr_ldi(16, len(dv.TEXT)))
     av.label("v_lp")
     av.emit(_avr_movw(30, 28))
     av.emit(_avr_lpm_z_inc(22))
@@ -1866,7 +1858,7 @@ def _emit_ad600_flash_ext(
     ver_b = av.link()
     assert len(ver_b) <= len(ver_orig)
     ver_b += _avr_nop() * ((len(ver_orig) - len(ver_b)) // 2)
-    patches.append((fe["ver_addr"], ver_orig, ver_b, "C.Fn 头部版本显示 -> Ver 9.1.2"))
+    patches.append((fe["ver_addr"], ver_orig, ver_b, f"C.Fn 头部版本 {dv.TEXT}"))
 
     # 3) C.Fn 'SLAVE' -> 'RX'（原位 20B + 30B NOP，零残留像素）
     sl_orig = bytes.fromhex(fe["slave_txt_orig"])
@@ -3150,22 +3142,23 @@ def _emit_famb_flash_ext(
                     "Master TX 拨盘 DN 复用扩展 dial_dn (1/1024..1/1..1.1/1)"))
 
     # 3) Ver 9.1.2（原位 60B 替换为紧凑循环 + 16B 低 64KB 坐标表，Family B '.' = 0x40！）
-    ver_tbl = bytes([
-        0x2E, 0x1F,  # 'V'
-        0x27, 0x28,  # 'e'
-        0x20, 0x35,  # 'r'
-        0x17, 0x09,  # '9'
-        0x11, 0x40,  # '.'
-        0x0E, 0x01,  # '1'
-        0x08, 0x40,  # '.'
-        0x05, 0x02,  # '2'
-    ])
-    ver_tbl_addr = pool.alloc_fixed(ver_tbl, "Family B Ver 9.1.2 字符坐标表", prefer="spd")
+    ver_tbl = dv.table(0, 6, 3, reverse=True)
+    # The 60-byte header fits the loop plus the longest 24-byte table.
+    # Keeping the table inline avoids displacing the other page helpers.
     ver_orig = bytes.fromhex(fe["ver_orig"])
+    ver_end = fe["ver_addr"] + len(ver_orig)
+    if spec["id"] in ("tt685s", "v860iis"):
+        # avr_direct uses bytes 24..59 of these two headers for the TX path.
+        ver_tbl_addr = pool.alloc_fixed(ver_tbl.ljust(24, b"\0"), "版本字符坐标表", prefer="spd")
+        ver_tbl = b""
+    else:
+        ver_tbl_addr = ver_end - len(ver_tbl)
+    if ver_end > 0x10000:
+        raise ValueError("AVR version table outside LPM range")
     av = _AvrAsm(fe["ver_addr"])
     av.emit(_avr_ldi(28, _avr_lo8(ver_tbl_addr)))
     av.emit(_avr_ldi(29, _avr_hi8(ver_tbl_addr)))
-    av.emit(_avr_ldi(16, 8))
+    av.emit(_avr_ldi(16, len(dv.TEXT)))
     av.label("v_lp")
     av.emit(_avr_movw(30, 28))
     av.emit(_avr_lpm_z_inc(22))
@@ -3176,9 +3169,12 @@ def _emit_famb_flash_ext(
     av.emit(_avr_dec(16))
     av.brne("v_lp")
     ver_b = av.link()
-    assert len(ver_b) <= len(ver_orig)
-    ver_b += _avr_nop() * ((len(ver_orig) - len(ver_b)) // 2)
-    patches.append((fe["ver_addr"], ver_orig, ver_b, "C.Fn 头部版本显示 -> Ver 9.1.2"))
+    if ver_tbl:
+        ver_b += _avr_rjmp(fe["ver_addr"] + len(ver_b), ver_end)
+    if len(ver_b) + len(ver_tbl) > len(ver_orig):
+        raise ValueError("AVR version table outside C.Fn header")
+    ver_b = ver_b.ljust(len(ver_orig) - len(ver_tbl), b"\0") + ver_tbl
+    patches.append((fe["ver_addr"], ver_orig, ver_b, f"C.Fn 头部版本 {dv.TEXT}"))
 
     # 4) MASTER -> TX 与 SLAVE -> RX（零残留像素，居中对齐原药丸框）
     for idx_m, ms in enumerate(fe["master_tx_sites"]):
@@ -4093,23 +4089,23 @@ def _collect_x1t_ext_patches(
         av1 = _AvrAsm(xe["ver_v1_addr"])
         av1.emit(_avr_ldi(22, 0x17)); av1.emit(_avr_ldi(24, 0x14)); av1.emit(_avr_call(xe["draw7_v1_fn"]))
         av1.emit(_avr_ldi(22, 0x16)); av1.emit(_avr_ldi(24, 0x00)); av1.emit(_avr_call(xe["set_seg_fn"]))
-        av1.emit(_avr_ldi(22, 0x14)); av1.emit(_avr_ldi(24, 0x09)); av1.emit(_avr_call(xe["draw7_v1_fn"]))
-        av1.emit(_avr_ldi(22, 0x12)); av1.emit(_avr_ldi(24, 0x01)); av1.emit(_avr_call(xe["draw7_v1_fn"]))
+        av1.emit(_avr_ldi(22, 0x14)); av1.emit(_avr_ldi(24, dv.TENS)); av1.emit(_avr_call(xe["draw7_v1_fn"]))
+        av1.emit(_avr_ldi(22, 0x12)); av1.emit(_avr_ldi(24, dv.ONES)); av1.emit(_avr_call(xe["draw7_v1_fn"]))
         v1_b = av1.link()
         v1_orig = bytes.fromhex(xe["ver_v1_orig"])
         assert len(v1_b) == len(v1_orig)
-        patches.append((xe["ver_v1_addr"], v1_orig, v1_b, "X1T V1 LCD 版本显示 -> U 9.1"))
+        patches.append((xe["ver_v1_addr"], v1_orig, v1_b, f"X1T V1 LCD 版本 U {dv.SEGMENT}"))
 
     v2_orig = bytes.fromhex(xe["ver_v2_orig"])
     av2 = _AvrAsm(xe["ver_v2_addr"])
     av2.emit(_avr_ldi(22, 0x14)); av2.emit(_avr_ldi(24, 0x14)); av2.emit(_avr_call(draw7_v2))
     av2.emit(_avr_ldi(22, 0x16)); av2.emit(_avr_ldi(24, 0x12)); av2.emit(_avr_call(draw7_v2))
-    av2.emit(_avr_ldi(22, 0x0E)); av2.emit(_avr_ldi(24, 0x09)); av2.emit(_avr_call(draw7_v2))
-    av2.emit(_avr_ldi(22, 0x10)); av2.emit(_avr_ldi(24, 0x01)); av2.emit(_avr_call(draw7_v2))
+    av2.emit(_avr_ldi(22, 0x0E)); av2.emit(_avr_ldi(24, dv.TENS)); av2.emit(_avr_call(draw7_v2))
+    av2.emit(_avr_ldi(22, 0x10)); av2.emit(_avr_ldi(24, dv.ONES)); av2.emit(_avr_call(draw7_v2))
     v2_b = av2.link()
     assert len(v2_b) <= len(v2_orig)
     v2_b += _avr_nop() * ((len(v2_orig) - len(v2_b)) // 2)
-    patches.append((xe["ver_v2_addr"], v2_orig, v2_b, "X1T V2 LCD 版本显示 -> U- 9.1（完整 7 段数码管）"))
+    patches.append((xe["ver_v2_addr"], v2_orig, v2_b, f"X1T V2 LCD 版本 U- {dv.TENS}{dv.ONES}"))
 
     # 3) C.Fn 项数 N -> N+2（新增 KEY 与 GR 两项）
     patches.append((
@@ -4908,11 +4904,11 @@ def _collect_payload_patches(
         if xe:
             # 版本显示 U91 (9.1)
             patches.append((
-                xe["ver_tens"], bytes.fromhex(xe["ver_tens_orig"]), _avr_ldi(24, 9),
+                xe["ver_tens"], bytes.fromhex(xe["ver_tens_orig"]), _avr_ldi(24, dv.TENS),
                 f"X1R 版本显示十位 @ 0x{xe['ver_tens']:05X} -> 9 (9.1)",
             ))
             patches.append((
-                xe["ver_ones"], bytes.fromhex(xe["ver_ones_orig"]), _avr_ldi(24, 1),
+                xe["ver_ones"], bytes.fromhex(xe["ver_ones_orig"]), _avr_ldi(24, dv.ONES),
                 f"X1R 版本显示个位 @ 0x{xe['ver_ones']:05X} -> 1 (9.1)",
             ))
             # 16 组 (A..F, 0..9) 显示 + 腾出 34B 代码洞放 ID 模式按 TEST 即时保存生效
@@ -5830,7 +5826,7 @@ def _verify_x1t_ext(
         xe["ver_v2_addr"] + len(bytes.fromhex(xe["ver_v2_orig"])): lambda e: "stop",
     })
     ev2.run(xe["ver_v2_addr"], max_insns=100)
-    ok_ver = ver_v2_calls == [(0x14, 0x14), (0x16, 0x12), (0x0E, 9), (0x10, 1)]
+    ok_ver = ver_v2_calls == [(0x14, 0x14), (0x16, 0x12), (0x0E, dv.TENS), (0x10, dv.ONES)]
     if "ver_v1_addr" in xe:
         ver_v1_calls: list[tuple[str, int, int]] = []
         ev1 = AvrEmu(payload, stubs={
@@ -5839,7 +5835,7 @@ def _verify_x1t_ext(
             xe["ver_v1_addr"] + 32: lambda e: "stop",
         })
         ev1.run(xe["ver_v1_addr"], max_insns=100)
-        ok_ver = ok_ver and ver_v1_calls == [("7", 0x17, 0x14), ("s", 0x16, 0), ("7", 0x14, 9), ("7", 0x12, 1)]
+        ok_ver = ok_ver and ver_v1_calls == [("7", 0x17, 0x14), ("s", 0x16, 0), ("7", 0x14, dv.TENS), ("7", 0x12, dv.ONES)]
     # 实跑 V2 版本段缓冲（加载 .data 段，非零断言）
     ev2b = AvrEmu(payload, stubs={
         xe["ver_v2_addr"] + len(bytes.fromhex(xe["ver_v2_orig"])): lambda e: "stop",
@@ -5847,7 +5843,7 @@ def _verify_x1t_ext(
     ev2b.load_data_section(df)
     ev2b.run(xe["ver_v2_addr"], max_insns=2000)
     ok_ver = ok_ver and any(ev2b.sram[lcd_buf:lcd_buf + 20])
-    results.append((ok_ver, "X1T 版本显示 9.1 (V1/V2 完整 7 段数码管真实段缓冲渲染)"))
+    results.append((ok_ver, f"X1T 两位版本码 {dv.TENS}{dv.ONES} 的 V1/V2 段缓冲渲染"))
 
     # 4) C.Fn KEY (OFF/ON[/AR] 即时 SYNC) 与 GR (UP/DN 0..15 循环) + ID 门保留
     sync_hits: list[tuple[int, int]] = []
@@ -7763,7 +7759,7 @@ def verify_spec(
             })
             ev_v.sram[xe["ver_flag"]] = 1
             ev_v.run(xe["ver_entry"], max_insns=60)
-            ok_ver = ver_calls == [("14", 0x10, 0), ("7", 9, 0), ("7", 1, 2)]
+            ok_ver = ver_calls == [("14", 0x10, 0), ("7", dv.TENS, 0), ("7", dv.ONES, 2)]
             results.append((
                 ok_ver,
                 "X1R 版本显示 U91 (9.1): calls=%s" % (ver_calls,),

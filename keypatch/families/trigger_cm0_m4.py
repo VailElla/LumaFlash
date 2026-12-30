@@ -35,6 +35,7 @@
 """
 from __future__ import annotations
 
+import display_version as dv
 from dataclasses import dataclass
 import gc
 import hashlib
@@ -2463,19 +2464,25 @@ def _build_xpro_patches(
         asm.label("draw_ver912")
         asm.push(0x130)                                 # push {r4, r5, lr}
         asm.adr(4, "v912_tbl")
-        asm.movs(5, 3)
+        asm.movs(5, 140 - 7 * len(dv.TEXT))
         asm.label("v9_lp")
-        asm.movs(0, 0x10); asm.ldrb_imm(1, 4, 0); asm.ldrb_imm(2, 4, 1); asm.movs(3, 0)
+        asm.movs(0, 0x10)
+        asm.mov(1, 5)
+        asm.ldrb_imm(2, 4, 0)
+        asm.cmp_imm(2, 0x46)
+        asm.bne("v_digit")
+        asm.movs(3, 0)
         asm.bl(spec.xpro_ver_chr_fn)
-        asm.movs(0, 0x10); asm.ldrb_imm(1, 4, 2); asm.ldrb_imm(2, 4, 3)
+        asm.b("v_next")
+        asm.label("v_digit")
         asm.bl(spec.xpro_ver_dig_fn)
-        asm.adds_imm3(4, 4, 4); asm.subs_imm3(5, 5, 1); asm.bne("v9_lp")
+        asm.label("v_next")
+        asm.adds_imm8(4, 1)
+        asm.adds_imm8(5, 7)
+        asm.cmp_imm(5, 140)
+        asm.blo("v9_lp")
         asm.pop(0x130)
-        asm.data_bytes("v912_tbl", bytes([
-            0x6A, 0x1F, 0x71, 9,
-            0x78, 0x46, 0x7B, 1,
-            0x82, 0x46, 0x85, 2,
-        ]))
+        asm.data_bytes("v912_tbl", dv.glyphs(0x46).ljust(12, b"\0"))
 
     k128 = antireplay.derive_master_key_128(key)
     freq_delta = antireplay.derive_cc2500_freq_delta(key) & 0xFFFFFFFF
@@ -3461,19 +3468,17 @@ def _build_xpro_patches(
     if is_p:
         # 4a) xprop 版本号 Ver 9.1.2 + KEY 菜单字符串表（滚动条保护与拨盘同步桩寄宿于 pack_fn cave）
         va = _Thumb1Asm(spec.xpro_ver_addr)
-        va.movs(4, 0x58); va.adr(5, "vstr")
+        va.movs(4, dv.positions(140, 7, 3)[0]); va.adr(5, "vstr")
         va.label("vlp")
         va.ldrb_imm(2, 5, 0); va.cmp_imm(2, 0xFF); va.beq("vdn")
         va.movs(0, 0x11); va.mov(1, 4); va.movs(3, 0); va.bl(spec.xpro_cfn_chr_fn)
         va.ldrb_imm(2, 5, 0); va.movs(0, 7)
         va.cmp_imm(2, 0x40); va.bne("va1"); va.movs(0, 3)
         va.label("va1")
-        va.cmp_imm(2, 0x35); va.bne("va2"); va.movs(0, 8)
-        va.label("va2")
         va.adds_reg(4, 4, 0); va.adds_imm3(5, 5, 1); va.b("vlp")
         va.label("vdn")
         va.b(spec.xpro_ver_addr + len(ver_orig))
-        va.data_bytes("vstr", bytes([0x1F, 0x28, 0x35, 9, 0x40, 1, 0x40, 2, 0xFF]))
+        va.data_bytes("vstr", dv.glyphs() + b"\xff")
         opts_p = (
             bytes([0x14, 0x0E, 0x22, 0xFF, 0x18, 0x0F, 0x0F, 0xFF, 0x18, 0x17, 0xFF])
             + (bytes([0x0A, 0x1B, 0xFF]) if anti_replay else b"")
@@ -3795,6 +3800,14 @@ _X2T_BOOT_VER_FUNCS: dict[str, tuple[int, int, int, str]] = {
 }
 
 
+def _x2t_version_lines():
+    year, month, day, *revision = dv.TEXT.split(".")
+    lines = [(7, year + "." + month), (5, "." + day)]
+    if revision:
+        lines.append((3, "." + revision[0]))
+    return lines
+
+
 def _build_x2t_patches(
     spec: TriggerSpec,
     key: int,
@@ -4020,17 +4033,35 @@ def _build_x2t_patches(
         c1.bl("ar_apply_phy")
     c1.pop(0x130)
 
-    # 1e. draw_ver_912：绘制 V9.1.2（y=7, x=135..159 < 160，完整不截断）
+    # The native grid later overwrites columns 0..133. Keep the entire
+    # version in the 25px rail and preserve the page counter on row 0.
     c1.label("draw_ver_912")
-    c1.push(0x130)
+    c1.push(0x170)
     c1.adr(4, "ver912_tbl")
-    c1.movs(5, 0)
+    c1.movs(5, 135)
+    c1.movs(6, 7)
     c1.label("v_lp")
-    c1.movs(0, 7); c1.ldrb_reg(1, 4, 5); c1.adds_imm3(5, 5, 1)
-    c1.ldrb_reg(2, 4, 5); c1.adds_imm3(5, 5, 1)
+    c1.ldrb_imm(2, 4, 0)
+    c1.cmp_imm(2, 0xFF)
+    c1.beq("v_done")
+    c1.cmp_imm(2, 0x80)
+    c1.blo("v_emit")
+    c1.subs_imm8(2, 0x80)
+    c1.movs(5, 135)
+    c1.subs_imm8(6, 2)
+    c1.label("v_emit")
+    c1.mov(0, 6)
+    c1.mov(1, 5)
+    c1.cmp_imm(2, 0x45)
+    c1.bne("v_draw")
+    c1.subs_imm8(5, 4)
+    c1.label("v_draw")
     c1.bl(spec.x2t_draw_small)
-    c1.cmp_imm(5, 12); c1.blo("v_lp")
-    c1.pop(0x130)
+    c1.adds_imm8(4, 1)
+    c1.adds_imm8(5, 6)
+    c1.b("v_lp")
+    c1.label("v_done")
+    c1.pop(0x170)
 
     # 数据表 1（pack_tbl + phy_std/phy_ar + ver912_tbl）+ 中段刷新字面量池，保证全部短距寻址
     pack_raw = bytearray()
@@ -4042,7 +4073,13 @@ def _build_x2t_patches(
     if anti_replay:
         c1.data_bytes("phy_std", bytes([6, 4, 8, 0, 0x13, 0x22]))
         c1.data_bytes("phy_ar", bytes([6, 12, 8, 0x40, 0x13, 0x42]))
-    c1.data_bytes("ver912_tbl", bytes([0x87, 0x1F, 0x8D, 0x09, 0x93, 0x45, 0x94, 0x01, 0x99, 0x45, 0x9B, 0x02]))
+    version = bytearray(dv.glyphs(0x45))
+    offset = 0
+    for page, part in _x2t_version_lines():
+        if page != 7:
+            version[offset] |= 0x80
+        offset += len(part)
+    c1.data_bytes("ver912_tbl", bytes(version).ljust(13, b"\xff"))
     c1.flush_lits()
 
     # 1f. dk_puts(r0=y, r5=ptr to [x, glyph, ..., 0xFF])
@@ -4567,13 +4604,13 @@ def _build_x2t_patches(
         spec.x2t_rf_ch_fn, bytes.fromhex(spec.x2t_rf_ch_orig8_hex), ch8,
         "rf_set_ch 前 8 B -> BL rf_ch_body + b tail_helper（同步施加 CC2500 AR 频偏/白化/8B 前导）",
     ))
-    # 3) 版本号段 ver_start..ver_end -> BL draw_ver_912 + NOPs（C.Fn 右上角 + 开机画面同步精确绘制 V9.1.2）
+    # 3) 版本号段 ver_start..ver_end -> BL draw_ver_912 + NOPs（C.Fn 右上角 + 开机画面同步绘制发布版本）
     ver_len = spec.x2t_ver_end - spec.x2t_ver_start
     ver_new = bytearray(_t_bl(spec.x2t_ver_start, c1_lbls["draw_ver_912"]))
     _pad_nop(ver_new, ver_len)
     patches.append((
         spec.x2t_ver_start, (ver_len, bytes.fromhex(spec.x2t_ver_prefix_hex)), bytes(ver_new),
-        "C.Fn 右上角版本号改写为 V9.1.2（y=7, x=135..159，完整无裁切）",
+        "C.Fn 右侧版本栏（x=135..159）",
     ))
     bv_cfg = _X2T_BOOT_VER_FUNCS.get(spec.device_id)
     if bv_cfg is not None:
@@ -4581,7 +4618,7 @@ def _build_x2t_patches(
         bn0_fn = spec.x2t_dpm_helpers[2]
         bv = _Thumb1Asm(bv_addr)
         if bv_clear_fb == 0:
-            # x2tc: draw_boot_ver(r0=y, r1=base_x) -> 绘制 V9.1.2（33px 宽，与原版 32px 基本等宽）
+            # x2tc: draw_boot_ver(r0=y, r1=base_x) -> 以 7/3 像素间距绘制发布版本
             bv.push(0x170)                      # push {r4, r5, r6, lr}
             bv.mov(5, 0)                        # r5 = y
             bv.mov(4, 1)                        # r4 = base_x
@@ -4597,11 +4634,9 @@ def _build_x2t_patches(
             bv.b("bv_lp")
             bv.label("bv_done")
             bv.pop(0x170)                       # pop {r4, r5, r6, pc}
-            bv.data_bytes("bv_tbl", bytes([
-                0, 0x1F, 7, 9, 14, 0x40, 17, 1, 24, 0x40, 27, 2, 0xFF,
-            ]))
+            bv.data_bytes("bv_tbl", dv.table(sum(3 if c == "." else 7 for c in dv.TEXT), 7, 3) + b"\xff")
         else:
-            # 其余 9 款 X2T: draw_boot_ver(void) -> clear_fb(0) + y=5 居中绘制 V9.1.2（x=60..98 / 160px）
+            # 其余 9 款 X2T: draw_boot_ver(void) -> clear_fb(0) + y=5 居中绘制发布版本
             bv.push(0x110)                      # push {r4, lr}
             bv.movs(0, 0)
             bv.bl(bv_clear_fb)
@@ -4616,9 +4651,8 @@ def _build_x2t_patches(
             bv.b("bv_lp")
             bv.label("bv_done")
             bv.pop(0x110)                       # pop {r4, pc}
-            bv.data_bytes("bv_tbl", bytes([
-                0x3C, 0x1F, 0x44, 9, 0x4C, 0x40, 0x50, 1, 0x58, 0x40, 0x5C, 2, 0xFF,
-            ]))
+            width = sum(4 if c == "." else 8 for c in dv.TEXT)
+            bv.data_bytes("bv_tbl", dv.table(80 + width // 2, 8, 4) + b"\xff")
         bv_bytes, _ = bv.finish()
         if len(bv_bytes) > bv_size:
             raise RuntimeError("%s boot_ver 超限：%d > %d" % (spec.device_id, len(bv_bytes), bv_size))
@@ -4626,7 +4660,7 @@ def _build_x2t_patches(
         _pad_nop(bv_pad, bv_size)
         patches.append((
             bv_addr, (bv_size, bytes.fromhex(bv_pref)), bytes(bv_pad),
-            "开机画面版本号原地重写为精确 V9.1.2（0x%08X, %d/%d B）" % (bv_addr, len(bv_bytes), bv_size),
+            "开机画面显示发布版本（0x%08X, %d/%d B）" % (bv_addr, len(bv_bytes), bv_size),
         ))
     # 4) C.Fn 第 5 页页数（仅 16 项机型 4->5）与 x2tf 隐藏页屏蔽
     if spec.x2t_page_cnt_addr:
@@ -5278,6 +5312,21 @@ def _compute_patches(
     if spec.device_id in mode_relay.BOARDS:
         mode_relay.install(spec, patches, key, anti_replay)
 
+    if spec.xr_ver_fn:
+        # The old sprintf buffer is shared by several pages. Skip sprintf
+        # entirely and point the original draw call at a private ROM literal.
+        site = spec.xr_ver_fn
+        old = bytes.fromhex("f0b50d4604240a21b4fbf1f3b4fbf1fc85b001fb1c41dde90a67c4b20091012209a10c48")
+        old += _t_bl(site + 36, spec.xr_sprintf_fn)
+        # Save r4-r7/LR, y, new x, stack frame, caller colors. Branch to +40.
+        new = bytes.fromhex("f0b50d46262485b0dde90a670ce000bf") + dv.cstring(24)
+        patches.extend([
+            (site, old, new, f"Info {dv.TEXT}"),
+            (site + 84, struct.pack("<I", spec.xr_ver_buf), struct.pack("<I", site + 16), "只读版本指针"),
+            (site - 36, b"Version:" + bytes(4), b"Ver" + bytes(9), "缩短 EN 标签"),
+            (site - 20, "固件版本：".encode() + b"\0", "版本".encode().ljust(16, b"\0"), "缩短 CN 标签"),
+        ])
+
     # 通用版本与附加原地补丁（所有架构共用；XPro II 按 min_power/overdrive_level 动态适配功率边界补丁）
     for vaddr, vorig, vnew, vdesc in spec.ver_patches:
         patches.append((vaddr, bytes.fromhex(vorig), bytes.fromhex(vnew), vdesc))
@@ -5768,7 +5817,26 @@ def _run_unicorn_suite(
         fb_k1 = run_cfn_fb(key_idx, 1)
         fb_k2 = run_cfn_fb(key_idx, 2) if anti_replay else b""
         fb_g2 = run_cfn_fb(12, 0, grp_v=2)
-        # 校验不越界写入 1280 B 之外、V9.1.2 区域与 KEY 选项区非空且不同状态像素可区分
+        # Compare the finished menu, after the grid and all other labels
+        # have drawn, against the same glyphs on a clean native framebuffer.
+        golden, _ = make_emu(patched_payload, rf_stubs)
+        golden.mem_write(spec.x2t_fb_addr, bytes(1344))
+        for page, part in _x2t_version_lines():
+            x = 135
+            for char in part:
+                golden.reg_write(UC_ARM_REG_SP, stack_top)
+                golden.reg_write(UC_ARM_REG_LR, sentinel | 1)
+                golden.reg_write(UC_ARM_REG_R0, page)
+                golden.reg_write(UC_ARM_REG_R1, x)
+                golden.reg_write(UC_ARM_REG_R2, 0x45 if char == "." else int(char))
+                golden.emu_start(spec.x2t_draw_small | 1, sentinel, count=10000)
+                x += 2 if char == "." else 6
+            start = page * 160 + 135
+            row = bytes(golden.mem_read(spec.x2t_fb_addr + start, 25))
+            if x > 161 or not any(row) or any(fb[start:start+25] != row for fb in (fb_k0, fb_k1, fb_g2)):
+                cfn_ok = False
+                cfn_det.append(f"version rail row {page}: {part}")
+        # 校验不越界写入 1280 B 之外、KEY 选项区非空且不同状态像素可区分
         if (any(fb_k0[1280:]) or any(fb_g2[1280:])
                 or not any(fb_k0[:1280]) or fb_k0 == fb_k1
                 or (anti_replay and (fb_k2 == fb_k0 or fb_k2 == fb_k1))
@@ -5800,7 +5868,7 @@ def _run_unicorn_suite(
             fb_bv = bytes(m_bv.mem_read(spec.x2t_fb_addr, 1344))
             got_glyphs = [c[2] for c in bv_calls]
             got_xs = [c[1] for c in bv_calls]
-            want_glyphs = [0x1F, 9, 0x40, 1, 0x40, 2]
+            want_glyphs = list(dv.glyphs())
             if (got_glyphs != want_glyphs
                     or any(got_xs[i] >= got_xs[i + 1] for i in range(len(got_xs) - 1))
                     or (got_xs and got_xs[-1] + 6 > 160)
@@ -5809,7 +5877,7 @@ def _run_unicorn_suite(
                 cfn_det.append("boot_ver912 fail glyphs=%s xs=%s oob=%s" % (got_glyphs, got_xs, any(fb_bv[1280:])))
         results.append((
             cfn_ok,
-            "Unicorn 独立 C.Fn KEY(%s) 与开机/C.Fn V9.1.2 / GROUP 16(0-F) 帧缓冲实测（原版 LIGHT/BEEP 100%% 完整保留）%s"
+            "Unicorn 独立 C.Fn KEY(%s) 与开机/C.Fn 版本 / GROUP 16(0-F) 帧缓冲实测（原版 LIGHT/BEEP 100%% 完整保留）%s"
             % ("OFF/ON/AR" if anti_replay else "OFF/ON", "" if cfn_ok else " 失败: " + "; ".join(cfn_det)),
         ))
 
@@ -6508,10 +6576,7 @@ def _run_unicorn_suite(
             ver_end = spec.xpro_ver_addr + len(bytes.fromhex(spec.xpro_ver_orig_hex))
             mu_v.emu_start(spec.xpro_ver_addr | 1, ver_end, count=50000)
             fb_ver_nz = sum(1 for b in mu_v.mem_read(spec.xpro_fb_addr, 3072) if b)
-            want_ver = (
-                [0x1F, 0x28, 0x35, 9, 0x40, 1, 0x40, 2] if is_p
-                else [0x1F, 9, 0x46, 1, 0x46, 2]
-            )
+            want_ver = list(dv.glyphs(0x40 if is_p else 0x46))
             got_ver = [c[3] for c in v_chars]
             if got_ver != want_ver or fb_ver_nz == 0 or any(c[2] + 7 > 144 for c in v_chars):
                 ui_ok = False
@@ -6985,13 +7050,10 @@ def _run_unicorn_suite(
             mu_v.hook_add(UC_HOOK_CODE, on_ver)
             mu_v.reg_write(UC_ARM_REG_SP, stack_top)
             mu_v.emu_start(spec.x1r_ver_entry | 1, spec.x1r_ver_end, count=5000)
-            # x1rs 分支末尾 b 0x08005F86 调用 draw7(r0=1, r1=2)
-            if len(ver_calls) == 2 and (mu_v.reg_read(UC_ARM_REG_R0) & 0xFF) == 1 and (mu_v.reg_read(UC_ARM_REG_R1) & 0xFF) == 2:
-                ver_calls.append(("7seg", 1, 2))
-            v_ok = ver_calls == [("14seg", 0x10), ("7seg", 9, 0), ("7seg", 1, 2)]
+            v_ok = ver_calls == [("14seg", 0x10), ("7seg", dv.TENS, 0), ("7seg", dv.ONES, 2)]
             results.append((
                 v_ok,
-                "Unicorn 版本号显示 9.1（实测段码调用=%r -> 'U 91'）" % (ver_calls,),
+                f"Unicorn 版本号 {dv.for_device(spec.device_id)} 段码调用={ver_calls!r}",
             ))
 
         # 4e) 16 组全量仿真（A..F, 0..9：14 段码显示 + RF 0xA9 组号映射 + 循环边界）
@@ -7148,7 +7210,7 @@ def _run_unicorn_suite(
                 % (max6, want_max6, set6_r0),
             ))
 
-            # 4d) 版本号 V9.1.2 真机 sprintf 实测
+            # 4d) 版本号只读区与两种语言的原生 LCD 窗口
             if spec.xr_ver_fn:
                 mu_v, _ = make_emu(patched_payload, rf_stubs)
                 mu_v.mem_write(spec.xr_draw_str, b"\x70\x47")
@@ -7158,11 +7220,31 @@ def _run_unicorn_suite(
                 mu_v.reg_write(UC_ARM_REG_R1, 40)
                 mu_v.reg_write(UC_ARM_REG_LR, sentinel | 1)
                 mu_v.emu_start(spec.xr_ver_fn | 1, sentinel, count=20000)
-                vstr = bytes(mu_v.mem_read(spec.xr_ver_buf, 12)).split(b"\x00")[0].decode("ascii", "replace")
-                results.append((
-                    vstr == "V9.1.2",
-                    "Unicorn 版本号显示（真机 sprintf 输出=%r，期望 'V9.1.2'）" % (vstr,),
-                ))
+                address = struct.unpack_from("<I", patched_payload, spec.xr_ver_fn + 84 - spec.base)[0]
+                ok = address == spec.xr_ver_fn + 16 and bytes(mu_v.mem_read(address, 24)) == dv.cstring(24)
+                results.append((ok and not any(mu_v.mem_read(spec.xr_ver_buf, 12)), f"Info {dv.TEXT}，不写共享缓冲"))
+
+                # The LCD driver clips windows at x=159. A check of the
+                # maximum coordinate alone would miss a clipped final digit.
+                for english in (0, 1):
+                    board, _ = make_emu(patched_payload, rf_stubs)
+                    for sa in (spec.xr_lcd_win, spec.xr_lcd_wr16, spec.xr_fill_low):
+                        board.mem_write(sa, b"\x70\x47")
+                    windows = []
+                    def window(cpu, _a, _s, _u):
+                        windows.append((cpu.reg_read(UC_ARM_REG_R0), cpu.reg_read(UC_ARM_REG_R1)))
+                    board.hook_add(UC_HOOK_CODE, window, begin=spec.xr_lcd_win, end=spec.xr_lcd_win)
+                    lang = struct.unpack_from("<I", patched_payload, spec.xr_ver_fn - spec.base - 40)[0]
+                    board.mem_write(lang + 3, bytes([english]))
+                    board.reg_write(UC_ARM_REG_SP, stack_top - 16)
+                    board.mem_write(stack_top - 16, struct.pack("<II", 0xFFFF, 0))
+                    board.reg_write(UC_ARM_REG_R1, 40)
+                    board.reg_write(UC_ARM_REG_LR, sentinel | 1)
+                    board.emu_start((spec.xr_ver_fn - 136) | 1, sentinel, count=800000)
+                    label, digits = windows[:-len(dv.TEXT)], windows[-len(dv.TEXT):]
+                    fits = (len(label) == (3 if english else 2) and label[-1][1] < 38
+                            and digits[0][0] == 38 and digits[-1][1] < 159)
+                    results.append((fits, f"Info {dv.TEXT} en={english}, LCD windows={windows}"))
 
             # 4e) 16 组全量验证（gr_str + rf_gr_cave + gr_dec 不破坏 r2=4）
             gr_ok = True
@@ -7291,14 +7373,14 @@ def _run_unicorn_suite(
                 ("EY", spec.xr_font_ascii, 0x4A, 0x1F),
                 ("OFF", spec.xr_font_ascii, 18 if rx_ar_xr else 0x3F, 0x28 if rx_ar_xr else 0x1A),
                 ("ON", spec.xr_font_ascii, 66 if rx_ar_xr else 0x44, 0x28 if rx_ar_xr else 0x37),
-                ("V9.1.2", spec.xr_font_ascii, 4, 40),
+                (dv.TEXT, spec.xr_font_ascii, 38, 40),
                 ("ABCDEF0123456789", spec.xr_font_group, 0, 20),
             ]
             if rx_ar_xr:
                 glyph_checks.append(("AR", spec.xr_font_ascii, 114, 0x28))
             total_fg_px = 0
             for txt, fptr, gx, gy in glyph_checks:
-                for ch in txt:
+                for ch in ([txt] if txt == dv.TEXT else txt):
                     mu_dr, _ = make_emu(patched_payload, rf_stubs)
                     for sa in (spec.xr_lcd_win, spec.xr_lcd_wr16, spec.xr_fill_low):
                         mu_dr.mem_write(sa, b"\x70\x47")
@@ -7327,7 +7409,7 @@ def _run_unicorn_suite(
                     mu_dr.reg_write(UC_ARM_REG_R2, gy)
                     mu_dr.reg_write(UC_ARM_REG_R3, fptr)
                     mu_dr.reg_write(UC_ARM_REG_LR, sentinel | 1)
-                    mu_dr.emu_start(spec.xr_draw_str | 1, sentinel, count=50000)
+                    mu_dr.emu_start(spec.xr_draw_str | 1, sentinel, count=50000 * len(ch))
                     if fg_cnt[0] == 0 or oob[0]:
                         ui_ok = False
                         ui_det.append("glyph %r@0x%X fg=%d oob=%s win=%r" % (ch, fptr, fg_cnt[0], oob[0], win_box))

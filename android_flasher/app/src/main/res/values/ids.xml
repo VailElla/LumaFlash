@@ -1,4 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <item name="studio_text_sp" type="id"/>
+    <item name="studio_text_source" type="id"/>
+    <item name="studio_description_source" type="id"/>
 </resources>

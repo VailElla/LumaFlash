@@ -2,6 +2,8 @@
 
 LumaFlash 与 LumaSync 共用同一套视觉体系。不考虑实机。
 
+所有跨机型功能与缺陷修复必须统一功能代码。按功能入口追查全系同源实现，一次修齐所有受影响机型，并逐版回放验证。设备差异只在适配层登记地址、布局和能力，禁止零散单机型特判。
+
 固件定制与刷写按 [AI 操作指南](AI-HELP.md) 使用 `scripts/ai_studio.py`，另见[刷写与恢复](DISCLAIMER.md)。开发和测试用本地输入与模拟设备。
 
 | 要改的部分 | 入口 |
@@ -10,6 +12,8 @@ LumaFlash 与 LumaSync 共用同一套视觉体系。不考虑实机。
 | Studio 与 CLI | `studio/server.py`、`studio/static/`、`studio/sim/`、`studio/guide.py`、`keypatch/keypatch.py` |
 | 下载、刷写与更新 | `flasher/online.py`、`local_patch.py`、`engine.py` 和 `proto_g*.py`。桌面更新见[签名与回退](docs/APP_UPDATES.md) |
 | Android | `android_flasher/` 是 OTG 刷写器，`android_trigger/` 另含引闪、拍摄和灯光控制 |
+
+发现单机型问题时，先从全量登记和实际调用关系排查共用路径、复制实现和等价逻辑。共性修复统一放在公共层，机型层只保留必要差异，禁止逐型号复制。按各自协议跨型号回归，覆盖受影响设备、正常取消和未受影响的对照设备。
 
 在根目录用 CPython 3.12 运行：
 
@@ -24,8 +28,8 @@ python -m unittest discover -s tests -v
 
 ## 固件版本与发布
 
-- 固件日期显示时去掉年份前两位，如 `26.12.28`。同日首版省略修订号，后续依次加 `.1` 至 `.999`。客户端版本保留四位年份，如 `2026.12.28.1`。设备协议中的 `V1.14` 等硬件字段保持原值。
-- 按[统一发布流程](docs/UNIFIED_RELEASE.md)，以 `scripts/firmware/release.json` 的四位年份版本为准。客户端、完整固件包、差分包、库增量和清单共用一个 `release-<版本>` 发布页。`firmware` 分支的 `manifest.json` 与独立的 `fw-26.x.x` Release 仅供历史回查。
+- 全端与发布版本统一使用两位年份 `YY.MM.DD[.N]`，去掉年份前两位，例如 `26.12.31`。同日首版省略修订号，后续依次加 `.1` 至 `.999`。客户端、更新提示、发布标题与标签、包名及清单都用同一版本。设备协议中的 `V1.14` 等硬件字段保持原值。
+- 按[统一发布流程](docs/UNIFIED_RELEASE.md)，以 `scripts/firmware/release.json` 为准。客户端、完整固件包、差分包、库增量和清单共用 `release-<版本>` 主发布页。历史四位年份只用于读取旧包，比较时按同一天处理，下载和验签保留原文。切换首版用 `--compat-apps` 为旧客户端提供同版本签名更新。历史 `firmware` 分支和独立 `fw-26.x.x` 仅供回查。
 - 同步本轮涉及的固件、构建记录、固件清单、客户端和发布渠道。离线验收版本、清单指向、文件摘要与客户端流程，固件 CI 全部通过后再发布。发布后核对公开的 `LumaFlash-firmware.json`、下载包与构建记录一致。
 
 ## 每轮源码更新的交付

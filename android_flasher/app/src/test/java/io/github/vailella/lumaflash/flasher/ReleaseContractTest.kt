@@ -13,7 +13,7 @@ import java.util.zip.ZipEntry
 import java.util.zip.ZipOutputStream
 
 class ReleaseContractTest {
-    private val version = "2026.12.31"
+    private val version = "26.12.31"
     private val fw = version
     private val unified = "release-$version"
     private val app = "LumaFlash-updates.json"
@@ -39,6 +39,20 @@ class ReleaseContractTest {
         assertEquals("https://github.com/VailElla/LumaFlash/releases/download/$unified/$apk", now.asset(apk))
         assertEquals(fw, firmwareReleaseVersion(now.version))
         assertEquals("00.1.1", firmwareReleaseVersion("2000.1.1"))
+    }
+
+    @Test fun shortYearUpgradePrefersUnifiedAndPreservesHistoricalUrls() {
+        val installed = "2026.12.30.1"
+        assertEquals(appVersionKey(installed), appVersionKey("26.12.30.1"))
+        assertTrue(appVersionKey("26.12.31.1") > appVersionKey(installed))
+        assertEquals("26.12.30.1", displayVersion(installed))
+        assertEquals("V1.14", displayVersion("V1.14"))
+        val compat = row("apps-$version", listOf(app, apk))
+        val index = JSONArray(listOf(compat, row(unified, core)))
+        assertEquals(unified, latestRelease(index, installed, "apps-") { app in it.names }!!.tag)
+        assertNull(latestRelease(index, "20$version", "apps-") { true })
+        val old = "https://github.com/VailElla/LumaFlash/releases/download/release-$installed/$FULL_RELEASE_MANIFEST"
+        assertEquals(installed, unifiedAssetVersion(old, FULL_RELEASE_MANIFEST))
     }
 
     @Test fun publishedLibraryAndLegacyOnlyRequireTheirOwnSignedManifest() {

@@ -54,7 +54,7 @@ internal fun ReleaseTarget.matchesFilename(filename: String, source: String? = n
 
     val fileKey = when (id) {
         "ad200a" -> "ad200pro"
-        "p2400" -> "p2400godox"
+        "p2400" -> if (original == "P2400_V2.7" && inputVersion == "V2.7") "p2400" else "p2400godox"
         "v860iin_g3" -> "v860n2"
         "x1rn_g1" -> "x1rnikon"
         "x2tf" -> "x2fuji"

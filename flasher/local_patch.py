@@ -29,18 +29,26 @@ class X3ProSource(NamedTuple):
 
 # Independent of downloaded metadata. Tests compare both clients with the device registry.
 X3_PRO_SOURCES = {
-    "x3pro": X3ProSource("C", "X3 Pro-C", "V1.22", "X3pro_C_v1.22_app.bin", 1941020,
+    "x3pro": X3ProSource("C", "X3 Pro-C", "V1.22", "X3pro_C_app.bin", 1941020,
             "2e2b8a3b5ff70e62c4acddc406b055ea2625e4833a213e81863f96c0da5a911b"),
-    "x3pros": X3ProSource("S", "X3 Pro S", "V1.11", "X3pro_S_v1.11_app.bin", 1931868,
+    "x3pros": X3ProSource("S", "X3 Pro S", "V1.11", "X3pro_S_app.bin", 1931868,
             "4b3465cab7975749dd3d109aa1b6f60ee065402869aa88d7b007325def90e103"),
-    "x3pron": X3ProSource("N", "X3 Pro-N", "V1.14", "X3pro_N_v1.14_app.bin", 1939048,
+    "x3pron": X3ProSource("N", "X3 Pro-N", "V1.14", "X3pro_N_app.bin", 1939048,
             "3ecbd50941f218c28969904ad587616ad99e7d0386b7b2feeb0c138be29ba0e5"),
-    "x3prof": X3ProSource("F", "X3 Pro-F", "V1.08", "X3pro_F_v1.08_app.bin", 1935892,
+    "x3prof": X3ProSource("F", "X3 Pro-F", "V1.08", "X3pro_F_app.bin", 1935892,
             "182ddff907ed7554492b477da10beb97616ec4d319b4ffe3d0b2de6a5d7cafa8"),
-    "x3proo": X3ProSource("O", "X3 Pro-O", "V1.08", "X3pro_O_v1.08_app.bin", 1931404,
+    "x3proo": X3ProSource("O", "X3 Pro-O", "V1.08", "X3pro_O_app.bin", 1931404,
             "875206b6716e1c3f81b4d6306a3433c4efcea9834b78ca97dd48784e2da1606d"),
 }
 PANEL_MOUNTS = {name: source.mount for name, source in X3_PRO_SOURCES.items()}
+
+
+def _matches_source(source: X3ProSource, name: str) -> bool:
+    if name == source.filename:
+        return True
+    # Pre-migration patches use a versioned label. Check both fields exactly.
+    old = re.fullmatch(r"X3pro_([A-Z])_(v[0-9]+\.[0-9]+)_app\.bin", name)
+    return bool(old and old.groups() == (source.mount, source.version.lower()))
 
 
 def _check_x3_pro(row: dict, spec: dict) -> None:
@@ -53,7 +61,7 @@ def _check_x3_pro(row: dict, spec: dict) -> None:
     elif (row.get("mount") == source.mount and row.get("model") == source.model
           and row.get("generation") == "G3" and row.get("input_version") == source.version
           and row.get("catalog_matched") is True and spec["base_kind"] == "device"
-          and row.get("source") == spec["base_name"] == source.filename
+          and row.get("source") == spec["base_name"] and _matches_source(source, spec["base_name"])
           and row["size"] == spec["base_size"] == source.size
           and spec["base_sha256"] == row["input_sha256"] == source.digest):
         return
@@ -69,7 +77,11 @@ class LocalBaseRequired(ValueError):
 
     def __init__(self, patch: dict):
         self.expected = {key: patch[key] for key in ("base_name", "base_size", "base_sha256", "base_kind")}
-        super().__init__(f"请选择匹配的本地输入文件 {patch['base_name']}，SHA-256 {patch['base_sha256']}")
+        super().__init__(f"请选择匹配的本地输入文件，长度为 {patch['base_size']} 字节，应用将核对摘要。")
+
+    def prompt(self):
+        """Give the picker a size filter and the selected output revision only."""
+        return {k: v for k, v in self.expected.items() if k in ("base_kind", "base_size", "revision")}
 
 
 def validate(row: dict) -> dict:

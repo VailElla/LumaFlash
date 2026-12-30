@@ -1,7 +1,7 @@
 # devices/x3c/emu — X3-C firmware debug simulator (findings log, append-only)
 
 Append-only notes made while building/running the Unicorn emulator for
-`devices/x3c/firmware/X3_C_v1.38_app.bin` (Godox X3-C trigger, v1.38).
+`devices/x3c/firmware/X3_C_app.bin` (Godox X3-C trigger, v1.38).
 Maintained by emulator-dev (task-3).
 
 ---

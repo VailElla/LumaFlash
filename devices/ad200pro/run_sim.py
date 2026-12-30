@@ -8,7 +8,7 @@
 本脚本把设备目录（本文件所在目录）加入 sys.path 后再按模块运行，例如：
 
     # 在 devices/ad200pro 目录下
-    ..\\..\\tools\\python\\python.exe run_sim.py sim.server firmware\\AD200pro_V1.60.bin --port 8899
+    ..\\..\\tools\\python\\python.exe run_sim.py sim.server firmware\\AD200pro_app.bin --port 8899
     ..\\..\\tools\\python\\python.exe run_sim.py sim.cli
     ..\\..\\tools\\python\\python.exe run_sim.py sim.boot_trace 4000000
 

@@ -1,6 +1,6 @@
 import struct
-a=open('devices/ad100pro/firmware/AD100pro_V1.2.bin','rb').read()
-b=open(r'devices/ad200pro/firmware/AD200pro_V1.60.bin','rb').read()
+a=open('devices/ad100pro/firmware/AD100pro_app.bin','rb').read()
+b=open(r'devices/ad200pro/firmware/AD200pro_app.bin','rb').read()
 print('AD100 size 0x%x, AD200 size 0x%x'%(len(a),len(b)))
 print('AD100 first 0x140 words:')
 for i in range(0,0x140,16):

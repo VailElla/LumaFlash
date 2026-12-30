@@ -3,7 +3,7 @@
 
 固件格式
 --------
-* 原版文件：``devices/tt350c/firmware/TT350C_V1.7.dfu``（52,293 B，ST DfuSe v1.1a 容器，
+* 原版文件：``devices/tt350c/firmware/TT350C_app.dfu``（52,293 B，ST DfuSe v1.1a 容器，
   裸 Cortex-M0 payload 51,984 B，加载基址 ``0x08003000``）。
 * 保留 ST DfuSe v1.1a 格式，扩展 800 字节并更新长度和 CRC32。
 
@@ -38,7 +38,7 @@ DEVICE = {
     "kind": "flash",
     "model": "TT350C",
     "firmware_version": "V9.1.2",
-    "image": "devices/tt350c/firmware/TT350C_V1.7.dfu",
+    "image": "devices/tt350c/firmware/TT350C_app.dfu",
     "base": 0x08003000,
     "sha256": "ddc838dd34aecccd45c2717bc89196c03757fedfdfce29c3150b832703bc8d14",
     "out_name": "TT350C_V1.7_key{key:04X}.dfu",

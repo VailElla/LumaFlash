@@ -1,4 +1,4 @@
-"""Calibration of *repaired* B9 bytes. Raw shoe readings use x3_meter instead."""
+"""Calibrated B9 and compensated local head scales. Raw X3 data uses x3_meter."""
 from dataclasses import dataclass
 from fractions import Fraction
 
@@ -45,6 +45,53 @@ PROTO = {0x10: "C", 0x20: "S", 0x30: "N", 0x40: "F", 0x50: "O", 0x60: "L"}
 # Trigger OM and Leica include board-specific corrections. 0x60 is also
 # used for Pentax, so select by the physical mount, never the wire ID alone.
 TRIGGER = dict(COMPACT, O=B9(10, 10, 3), L=B9(10, 10, 3))
+
+
+@dataclass(frozen=True)
+class HeadScale:
+    """Camera corrections have run. Zero is the bottom of the selected LUT."""
+    units: int
+    steps: int
+    stops: int
+
+    @property
+    def scale(self):
+        ratio = Fraction(8, self.units)
+        return ratio.numerator, ratio.denominator
+
+    @property
+    def zero(self):
+        return 192 - 8 * self.stops
+
+    def e5(self, delta):
+        n, den = self.scale
+        x = max(0, min(delta, self.units * self.stops))
+        return self.zero + (x * n + den // 2) // den
+
+    def index(self, delta):
+        # Direct EV rounds an exact half toward the lower optical output.
+        return ((self.e5(delta) - self.zero) * self.steps + 3) // 8
+
+    def effective(self, ev):
+        # Studio receives a final, compensated EV instead of a camera byte.
+        delta = int((ev + self.stops) * self.units + Fraction(1, 2))
+        return Fraction(self.index(delta), self.steps) - self.stops
+
+    def correction(self):
+        """Fuse eighths into a native index or the input to AVR's /12.
+
+        Multiplication by the inverse modulo 256 tests one residue with
+        a single unsigned comparison. This avoids data-dependent loops
+        in the release interrupt. The byte ranges are at most 0..132.
+        """
+        period, residue, change = {
+            (10, 10): (5, 3, -1),
+            (12, 12): (3, 2, -1),
+            (12, 10): (3, 1, 1),
+        }[self.units, self.steps]
+        inv = pow(period, -1, 256)
+        count = (self.stops * self.units - residue) // period + 1
+        return inv, (inv * residue) & 255, count, change
 
 
 def trigger_profile(spec):

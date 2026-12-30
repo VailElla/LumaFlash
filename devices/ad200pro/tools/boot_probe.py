@@ -12,7 +12,7 @@ from unicorn import *
 from unicorn.arm_const import *
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-data = open(os.path.join(ROOT, 'firmware', 'AD200pro_V1.60.bin'), 'rb').read()
+data = open(os.path.join(ROOT, 'firmware', 'AD200pro_app.bin'), 'rb').read()
 BASE = 0x08003000
 MAIN_LO, MAIN_HI = 0x0800CE40, 0x0800CEB0
 TICK = 0x20000100

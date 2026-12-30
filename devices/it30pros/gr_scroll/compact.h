@@ -109,7 +109,8 @@ static int use_tool(unsigned page, unsigned op, unsigned g) {
             draft.mask |= BIT(i);
             struct saved_row *v = draft.rows + k;
             v->flags = MODE(j) | ((S->on & BIT(k) ? FIXED : 1) << 2);
-            v->power = POWER_AT(j);
+            unsigned power = POWER_AT(j);
+            v->power = lf_scene_power(power, (v->flags & 3) == MANUAL, allowed(power), floor_code());
             v->fec = FEC(j);
             v->pct = S->level[k][0];
             v->cct = S->level[k][1];

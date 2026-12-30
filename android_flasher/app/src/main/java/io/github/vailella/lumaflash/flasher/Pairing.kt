@@ -1,5 +1,7 @@
 package io.github.vailella.lumaflash.flasher
 
+import io.github.vailella.lumaflash.V100Image
+
 import java.nio.ByteBuffer
 import java.nio.ByteOrder.LITTLE_ENDIAN
 import java.security.MessageDigest
@@ -120,6 +122,10 @@ internal object Pairing {
             buf.putInt(limit, buf.getInt(limit) xor checksum(fw.payload) xor checksum(body))
         }
         for ((pos, data) in panel) data.copyInto(body, pos)
+        if (fw.v100Single) {
+            require(V100Image.valid(fw.payload) && FirmwareProbe.sha256Hex(fw.payload) == fw.sha256)
+            V100Image.reseal(body)
+        }
         val raw = when (fw.formatId) {
             "G1_FRI" -> fri(fw, body)
             "G2_DFU" -> fw.rawBytes.copyOf().also { out ->

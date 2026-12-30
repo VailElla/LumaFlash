@@ -23,6 +23,8 @@ _KEYPATCH_DIR = os.path.dirname(_HERE)
 if _KEYPATCH_DIR not in sys.path:
     sys.path.insert(0, _KEYPATCH_DIR)
 
+from identity_review import reviewed_layout, neutral_output  # noqa: E402
+
 import common  # noqa: E402
 from devices import it32_pr3_delta  # noqa: E402
 from families import it32_panel, lighting  # noqa: E402
@@ -53,7 +55,7 @@ DEVICE = {
     "model": 'iT32',
     "firmware_version": 'V9.1.2',
     "contributor": "T.hiery",
-    "image": "devices/it32/firmware/iT32_V1.18.bin",
+    "image": "devices/it32/firmware/iT32_app.bin",
     "base": BASE,
     "sha256": '34667d1b2b9dabad7b368cd8c711ad56520b327eddf34e76273cef9985705dc2',
     "out_name": 'iT32_V9.1.2_key{key:04X}.bin',
@@ -315,6 +317,7 @@ def _effective_opts(options: dict | None) -> dict:
     return norm
 
 
+@neutral_output(DEVICE)
 def apply(data: bytes, key: int, options: dict | None = None) -> tuple[bytes, list[dict]]:
     pr3_img = it32_pr3_delta.apply_pr3_baseline(data)
     patched, log = apply_spec(SPEC, _APPLY_DEVICE, pr3_img, key, options=_effective_opts(options))
@@ -331,6 +334,7 @@ def apply(data: bytes, key: int, options: dict | None = None) -> tuple[bytes, li
     return patched, pr3_entry + log + controls
 
 
+@reviewed_layout(DEVICE, apply)
 def verify(patched: bytes, key: int, options: dict | None = None) -> list[tuple[bool, str]]:
     from families import cm4_proii
     eff = _effective_opts(options) if options is not None else _effective_opts({})

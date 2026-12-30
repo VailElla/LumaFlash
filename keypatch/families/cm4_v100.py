@@ -52,6 +52,7 @@ Flash 基址 ``0x08008000``（前 32 KB 为厂商 bootloader），CC2500 射频�
 """
 from __future__ import annotations
 
+import display_version as dv
 from dataclasses import dataclass
 import hashlib
 import os
@@ -71,6 +72,7 @@ from families.lvgl_menu_font import build_ar_title_font  # noqa: E402
 import native_ttl_rx as nttl_rx  # noqa: E402
 from families import compact_preferences as prefs  # noqa: E402
 from families import hss_cm4, hss_touch, mode_radio, shoot_touch, shoot_v100  # noqa: E402
+from families import v100_contact, ui_motion  # noqa: E402
 import speedlite_cm4_native_ttl as sl_nttl  # noqa: E402
 
 BASE = 0x08008000
@@ -86,8 +88,42 @@ OD11_VCOMP_CAP = 7200        # 低压补偿安全上限（OD11=1 时 7200us；OD
 OD11_PULSE_LM_1 = 5600       # Lux Master Path1: 3500 * 1.6 = 5600us（绝不升压）
 OD11_PULSE_LM_2 = 7200       # Lux Master Path2: 4500 * 1.6 = 7200us（绝不升压）
 LED_FLASH_HOLD_TICKS = 16    # 造型灯闪光曝光保持 tick 数（曝光结束归 0%）
-VER_ORIG_8 = b"V%d.%d%d"
-VER_NEW_8 = b"V9.1.2\x00\x00"
+# Explicit sites of the two 16-bit argument loads immediately before
+# each menu's ADR r1. The data slots are descriptors, not the USB header.
+_MENU_ARGS = {
+    "v100c": 0x080452D6, "v100n": 0x08044BA0, "v100s": 0x080454D2,
+    "v100f": 0x08045462, "v100o": 0x0804494E,
+    "v480c": 0x08046140, "v480n": 0x080456CA, "v480s": 0x0804615C,
+    "v480f": 0x08045F58, "v480o": 0x0804538C,
+    "v1midc": 0x08045DC6, "v1midn": 0x080453AC, "v1mids": 0x08045E22,
+    "v1midf": 0x08045C7E, "v1mido": 0x08045296, "luxmaster": 0x080383C4,
+}
+
+
+def _version_patches(spec):
+    menu, *info = spec.ext_sl.ver_sites if spec.ext_sl else (spec.ext_lm.ver_site,)
+    fmt, revision = dv.menu_format()
+    yield menu, b"V%d.%d%d" + bytes(4), fmt, f"菜单 {dv.TEXT}"
+    site = _MENU_ARGS[spec.device_id]
+    old = bytes.fromhex("01231a46" if spec.device_id == "v100c" else "00230122")
+    if revision:
+        yield site, old, _t_movw(2, revision), "三位修订号参数"
+    if info:
+        en, cn = info
+        yield from dv.info_labels(en - len(b"Version: "), cn - len("固件版本: ".encode()))
+
+
+def _version_ok(spec, payload):
+    if not all(payload[_off(va):_off(va) + len(new)] == new for va, _, new, _ in _version_patches(spec)):
+        return False
+    if spec.ext_sl:
+        font = spec.ext_sl.menu_font
+        width = 320 if spec.ext_sl.is_v100 else 240
+        texts = (dv.TEXT, "Ver:" + dv.TEXT, "版本:" + dv.TEXT)
+    else:
+        font, width, texts = spec.ext_lm.ver_font, 240, (dv.TEXT,)
+    return all(0 < _uc_measure_text_width(spec, payload, font, text) <= width for text in texts)
+
 
 AR_OFF_TITLE = 0x30          # u32: Speedlight 抗重放标题对象，紧随光控指针
 
@@ -1954,6 +1990,7 @@ def _build_speedlight_ext(
 
     # 0) 冷启动 SRAM 初始化守卫 + UI 脏检查缓存失效辅助函数
     gr_menu = ext.is_v100 and bool(opts.get("tx_gr_scroll"))
+    single = ext.is_v100 and bool(opts.get("single_contact"))
     from . import v100_menu
     menu_face = v100_menu.MENU if ext.is_v100 else v100_menu.COMPACT
     controls = () if ext.is_v100 else tuple(prefs.rows(opts))
@@ -3225,6 +3262,11 @@ def _build_speedlight_ext(
     if ext.is_v100:
         from .shutter import SITES, emit_factory_reset
 
+        a.str_w_i(1, 0, v100_contact.LATCH)
+        if single:
+            a.str_w_i(1, 0, v100_contact.LATCH + 4)
+            a.str_w_i(1, 0, v100_contact.LATCH + 8)
+            a.strb_w_i(1, 0, v100_contact.LATCH + 12)
         emit_factory_reset(a, SITES[spec.device_id].state)
         a.ldr_lit(0, ext.ext_sram)
     else:
@@ -3501,7 +3543,7 @@ def _build_speedlight_ext(
         a.mov(0, 5)
         menu_text("ONE", "单拍", "umr_shoot_one_text")
         a.label("umr_shoot_end")
-    prefs.refresh(a, ext, (*controls, prefs.CONTACT, prefs.LINK), menu_text)
+    prefs.refresh(a, ext, (*controls, prefs.CONTACT, prefs.LINK), menu_text, single_contact=single)
     if gr_menu:
         v100s_gr_menu.refresh(a, ext, touch, led_fl, menu_text)
     a.bl("apply_opt_hide")
@@ -3761,7 +3803,8 @@ def _build_speedlight_ext(
         a.bl("upd_menu_rows")
         a.pop_w(0x81F0)
         a.label("cmc_pass_sht")
-    prefs.click(a, ext, (*controls, prefs.CONTACT, prefs.LINK), spec.device_id, gr=gr_menu)
+    prefs.click(a, ext, (*controls, prefs.CONTACT, prefs.LINK), spec.device_id,
+                gr=gr_menu, single_contact=single)
     if gr_menu:
         v100s_gr_menu.click(a, ext, touch, led_fl)
     if ext.ph_in_settings:
@@ -4242,10 +4285,11 @@ def _build_speedlight_ext(
         a.flush_pool()
 
     if ext.is_v100:
-        shoot_v100.emit(a, spec)
+        if not single:
+            shoot_v100.emit(a, spec)
     else:
         shoot_touch.emit_v(a, spec)
-    prefs.emit_storage(a, spec)
+    prefs.emit_storage(a, spec, single_contact=single)
     if ext.is_v100 and ar_on:
         a.flush_pool()
         a.align(4)
@@ -4261,8 +4305,9 @@ def _build_speedlight_ext(
 
     if ext.is_v100:
         from . import shutter
-        patches.extend(shutter.patches(spec.device_id, 0, gr_menu))
-        patches.extend(shoot_v100.patches(spec.device_id, labels, _t_bl))
+        patches.extend(shutter.patches(spec.device_id, 0, gr_menu, single_contact=single))
+        if not single:
+            patches.extend(shoot_v100.patches(spec.device_id, labels, _t_bl))
     else:
         from . import shutter
         patches.extend(shutter.patches(spec.device_id, 0, False))
@@ -4279,19 +4324,13 @@ def _build_speedlight_ext(
         if gr_menu:
             from . import v100s_gr
 
-            patches.extend(v100s_gr.patches(spec.device_id, standalone=bool(opts.get("led_mgr"))))
+            patches.extend(v100s_gr.patches(spec.device_id, standalone=bool(opts.get("led_mgr")), camera=not single))
         elif ext.is_v100:
             from . import v100s_gr
             patches.extend(v100s_gr.patches(spec.device_id, standalone=bool(opts.get("led_mgr")), strip=True))
 
     # A) 常开核心：版本号 V9.1.2 + Flash 持久化 + 独立 KEY/关闭光控菜单 + RF 0xA9 RX + 16 组
-    for v_idx, v_va in enumerate(ext.ver_sites):
-        patches.append((
-            v_va,
-            VER_ORIG_8,
-            VER_NEW_8,
-            "本机版本号显示 #%d: V%%d.%%d%%d -> V9.1.2" % v_idx,
-        ))
+    patches.extend(_version_patches(spec))
     patches.append((
         ext.pack_hook_va,
         ext.pack_orig6,
@@ -5658,12 +5697,7 @@ def _build_luxmaster_ext(
     patches: list[tuple[int, bytes, bytes, str]] = []
 
     # A) 常开核心：V9.1.2 + 独立圆形 KEY 按钮 + Flash 持久化 + 16 组 + 2.4G RX 0xFE
-    patches.append((
-        ext.ver_site,
-        VER_ORIG_8,
-        VER_NEW_8,
-        "LM 本机版本号显示: V%d.%d%d -> V9.1.2",
-    ))
+    patches.extend(_version_patches(spec))
     patches.append((
         ext.pack_key_va,
         ext.pack_key_orig4,
@@ -6103,10 +6137,16 @@ def _patch_entries(
     from . import speedlite_direct
     state = (spec.ext_sl or spec.ext_lm).ext_sram + NTTL_PROFILE
     entries.extend(speedlite_direct.patches(spec.device_id, state))
-    if spec.device_id in ("v100s", "v100f", "v100o"):
+    if spec.device_id.startswith("v100") or (
+        spec.device_id.startswith(("v480", "v1mid")) and eff_opts.get("native_ttl")
+    ):
+        from . import head_direct
+        entries.extend(head_direct.patches(spec.device_id))
+    if spec.device_id in ("v100s", "v100f", "v100o") and not eff_opts.get("single_contact"):
         entries.extend(sl_nttl.v100_meter_patches(spec.device_id))
     if spec.ext_sl or spec.ext_lm:
         entries.extend(mode_radio.speedlight(spec, key, ext_labels, eff_opts, payload_in))
+    entries.extend(ui_motion.regions(spec.device_id))
     return entries, ext_labels
 
 
@@ -7100,7 +7140,7 @@ def _verify_speedlight_ext(
                   "M_render 小数模式: OD=0->'10', OD=1->'11.0'")
 
     # 4) 零豆腐块字库真机校验（全常开：menu_font + ui_font + main_frac + denom）
-    miss_menu = _uc_check_font_glyphs(spec, payload, ext.menu_font, "KEY NoOptical关闭光控OFFON0123456789ABCDEFV9.1.2")
+    miss_menu = _uc_check_font_glyphs(spec, payload, ext.menu_font, "KEY NoOptical关闭光控OFFON0123456789ABCDEF.")
     miss_ui = _uc_check_font_glyphs(spec, payload, ext.ui_font, "KEYSTTLMPRFL0123456789.")
     miss_mf = _uc_check_font_glyphs(spec, payload, ext.main_frac_font, "0123456789./")
     miss_dn = _uc_check_font_glyphs(spec, payload, ext.denom_font, "0123456789.")
@@ -7397,9 +7437,9 @@ def _verify_speedlight_ext(
         check(nm_mt_ok and fb1_ok and fb0_ok,
               "LED 常规常亮模式(LED_FLASH_EN=0)穿透无损: mod_tick/INTER=1/INTER=0 全通过")
 
-    # 7) 本机版本号 V9.1.2 全点位校验
-    ver_ok = all(payload[_off(vs):_off(vs) + 8] == VER_NEW_8 for vs in ext.ver_sites)
-    check(ver_ok, "本机版本号显示 V9.1.2 (%d 处全匹配)" % len(ext.ver_sites))
+    single = ext.is_v100 and bool(opts.get("single_contact"))
+    # 7) 本机版本号全点位校验
+    check(_version_ok(spec, payload), f"设备信息与菜单版本 {dv.TEXT}")
 
     # 8) Flash pack/unpack 持久化与恢复出厂设置清零（Unicorn 实跑）
     from unicorn.arm_const import UC_ARM_REG_PC as _UC_PC
@@ -7680,8 +7720,8 @@ def _verify_speedlight_ext(
         for row in controls:
             en += (row.caption[0], row.off[0])
             cn += (row.caption[1], row.off[1])
-    en += ("Center pin", "OFF")
-    cn += ("单触点", "关")
+    en += ("Center pin", "M" if single else "OFF")
+    cn += ("单触点", "手动" if single else "关")
     if gr_menu and touch:
         en += ("Flash mode", "TTL")
         cn += ("本机闪光", "TTL")
@@ -7815,13 +7855,18 @@ def _verify_speedlight_ext(
 
     for center in (0, 1):
         row = run_menu_click(contact_row, center=center, protocol=bytes([1, 1]))
+        if single:
+            check(row["pc"] == UC_SENTINEL and not row["save"] and row["center"] == center,
+                  f"单触点专版锁定手动并保留原设置 {center}")
+            continue
         check(row["pc"] == UC_SENTINEL and row["save"] == 1 and row["center"] == 1 - center
               and row["pending"] == (5, 0)
               and row["texts"].get(contact_row + 0x40) == ("关" if center else "手动")
               and (ext.is_v100 or row["protocol"] == bytes([1, 1])), f"单触点切换 {center} → {1-center}")
     combo = run_menu_click(contact_row, shoot=1)
     if ext.is_v100:
-        check(not combo["save"] and not combo["center"], "RC9 群拍时保持数字热靴")
+        check(not combo["save"] and not combo["center"],
+              "单触点专版不改写群拍设置" if single else "RC9 群拍时保持数字热靴")
     else:
         obj = want_opt_row + 0x100
         locked = run_menu_click(obj, center=1)
@@ -8413,7 +8458,7 @@ def _verify_luxmaster_ext(
     miss_ui = _uc_check_font_glyphs(spec, payload, ext.ui_font, "KEYONOFF")
     miss_mf = _uc_check_font_glyphs(spec, payload, ext.main_frac_font, " 0123456789./")
     miss_gp = _uc_check_font_glyphs(spec, payload, ext.grp_font_new, "0123456789ABCDEF")
-    miss_vr = _uc_check_font_glyphs(spec, payload, ext.ver_font, "V9.1.2")
+    miss_vr = _uc_check_font_glyphs(spec, payload, ext.ver_font, dv.TEXT)
     check(not miss_ui and not miss_mf and not miss_gp and not miss_vr,
           "LM LVGL 字库零豆腐块校验: ui=%r main_frac=%r grp=%r ver=%r"
           % (miss_ui, miss_mf, miss_gp, miss_vr))
@@ -8488,8 +8533,7 @@ def _verify_luxmaster_ext(
 
     # 5) LM 版本号 V9.1.2 + Flash Save/Load 完整叶函数端到端(0x08009A58->bx lr / 0x08020BA8->bx lr) + 恢复出厂清零
     from unicorn.arm_const import UC_ARM_REG_LR as _LM_LR, UC_ARM_REG_PC as _LM_PC
-    check(payload[_off(ext.ver_site):_off(ext.ver_site) + 8] == VER_NEW_8,
-          "LM 本机版本号显示 V9.1.2 (0x%08X)" % ext.ver_site)
+    check(_version_ok(spec, payload), f"Lux Master 版本 {dv.TEXT}")
     # 5a) 完整端到端 Flash Save: 0x08009A58(r0=0x20000C24) -> 0x08009AF2(B.W) -> 0x08009B58(bx lr) -> 0x08000000
     u_pk = _uc_create(spec, payload)
     u_pk.mem_write(ext.ext_sram + 0x10, bytes([1, 0, 0, PERSIST_MAGIC]))

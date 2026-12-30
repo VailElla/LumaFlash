@@ -31,6 +31,7 @@
 """
 from __future__ import annotations
 
+import display_version as dv
 import os
 import struct
 import sys
@@ -57,7 +58,7 @@ DEVICE = {
     "kind": "flash",
     "model": "AD200 Pro (VerA)",
     "firmware_version": "V9.1.2",
-    "image": "devices/ad200a/firmware/AD200pro_V1.60_VerA.bin",
+    "image": "devices/ad200a/firmware/AD200pro_app_VerA.bin",
     "base": 0x08003000,
     "sha256": "7cf66503f996e45348538b43aacb081bf2448d34e5cb02e8086c5cdfba7b7b2a",
     "out_name": "AD200pro_V1.60_VerA_key{key:04X}.bin",
@@ -848,8 +849,8 @@ def _build_grp16_patches() -> tuple[tuple[int, bytes, bytes, str], ...]:
         (0x0800B7F4, bytes.fromhex("14490978"), cm0_flash.t_bl(0x0800B7F4, a.labels["grp_ee_sv"]), "16 组：EEPROM 0x2C 掉电保存真组号 1..16"),
         (0x0800C1D0, bytes.fromhex("887d002801d101208875"), a_wl.finish(), "16 组：开启无线时恢复真组号 1..16"),
         (0x08004948, bytes.fromhex("0f4821460470"), a_rst.finish(), "16 组：恢复出厂清零真组号"),
-        (0x080091C0, bytes.fromhex("0120"), bytes.fromhex("0920"), "版本号品牌化：U1.6 -> U9.1（十位 '9'）"),
-        (0x080091C8, bytes.fromhex("0620"), bytes.fromhex("0120"), "版本号品牌化：U1.6 -> U9.1（小数位 '1'）"),
+        (0x080091C0, bytes.fromhex("0120"), bytes((dv.TENS, 0x20)), f"版本 {dv.SEGMENT} 第 1 位"),
+        (0x080091C8, bytes.fromhex("0620"), bytes((dv.ONES, 0x20)), f"版本 {dv.SEGMENT} 第 2 位"),
     )
 
 
@@ -1325,12 +1326,12 @@ def _verify_ver_and_grp16(patched: bytes, orig_data: bytes | None) -> list[tuple
     mu_vp = cm0_flash.run_uc_call(patched, 0x080091A6, stop_addr=0x080091D2)
     seg_vp = bytes(mu_vp.mem_read(0x200002E4, 32))
     # 对比原版 U1.6：pos 5 的 '9' vs '1' 和 pos 7 的 '1' vs '6' 必须明显不同且非零
-    ok_ver = (any(seg_vp) and patched[0x080091C0 - cm0_flash.BASE : 0x080091C2 - cm0_flash.BASE] == b"\x09\x20"
-              and patched[0x080091C8 - cm0_flash.BASE : 0x080091CA - cm0_flash.BASE] == b"\x01\x20")
+    ok_ver = (any(seg_vp) and patched[0x080091C0 - cm0_flash.BASE : 0x080091C2 - cm0_flash.BASE] == bytes((dv.TENS, 0x20))
+              and patched[0x080091C8 - cm0_flash.BASE : 0x080091CA - cm0_flash.BASE] == bytes((dv.ONES, 0x20)))
     if orig_data is not None:
         mu_vo = cm0_flash.run_uc_call(orig_data, 0x080091A6, stop_addr=0x080091D2)
         seg_vo = bytes(mu_vo.mem_read(0x200002E4, 32))
-        ok_ver = ok_ver and (seg_vp != seg_vo)
+        ok_ver = ok_ver and (seg_vp != seg_vo or dv.SEGMENT == "1.6")
     results.append((
         ok_ver,
         f"Unicorn 版本段码渲染 U9.1：实测 HT1621B seg_buf[0..15]={seg_vp[:16].hex()}",

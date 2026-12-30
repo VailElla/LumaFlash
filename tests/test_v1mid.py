@@ -22,7 +22,6 @@ import target_identity
 
 class V1midTests(unittest.TestCase):
     def test_models_are_distinct(self):
-        sources = json.loads((ROOT / "studio/official_sources.json").read_text())
         modules = [devices.load("v1mid" + mount) for mount in "cnsfo"]
         self.assertEqual(len({m.SPEC.file_sha256 for m in modules}), 5)
         for mount, mod in zip("CNSFO", modules):
@@ -31,8 +30,8 @@ class V1midTests(unittest.TestCase):
                 identity = target_identity.identify(info)
                 self.assertTrue(identity["matched"])
                 self.assertEqual(identity["mount"], mount)
-                self.assertEqual(spec.file_sha256, sources[info["id"]]["sha256"])
-                self.assertEqual(spec.embedded_name, sources[info["id"]]["expected_filename"])
+                self.assertEqual(spec.file_sha256, target_identity.TARGETS[info["id"]].sha256)
+                self.assertEqual(spec.embedded_name, f"V1mid{mount}_{identity['input_version']}.bin")
                 self.assertEqual(spec.file_size, spec.payload_size + len(spec.embedded_name) + 26)
                 for other in modules:
                     if other is not mod:
@@ -50,7 +49,12 @@ class V1midTests(unittest.TestCase):
             path = inputs / mod.DEVICE["image"]
             original = path.read_bytes()
             image = mod.apply(original, 0xD789)[0]
-            self.assertEqual(original[0xA8000:mod.SPEC.payload_size], image[0xA8000:mod.SPEC.payload_size])
+            expected = bytearray(original[0xA8000:mod.SPEC.payload_size])
+            if mod.DEVICE["id"] == "v1mids":
+                # Only the 13-byte model frame and wire checksum differ on S.
+                start = 0xB751F - 0xA8000
+                expected[start:start + 13] = b"V100S      \x14\x1e"
+            self.assertEqual(expected, image[0xA8000:mod.SPEC.payload_size])
             for other in modules:
                 with self.subTest(image=mod.DEVICE["id"], hardware=other.DEVICE["id"]):
                     hardware = firmware_probe.extract_model_stem(other.SPEC.embedded_name)
@@ -83,6 +87,23 @@ class V1midTests(unittest.TestCase):
                         package(mount, b"wrong"), io.BytesIO(b"bad")]):
                     with self.assertRaises(ValueError):
                         firmware_cache.vendor_image(name, digest)
+
+    def test_cache_rename_keeps_device_and_container_boundaries(self):
+        name = "devices/sample/firmware/sample_app.bin"
+        old = "devices/sample/firmware/sample_v1.bin"
+
+        def members(*names):
+            buf = io.BytesIO()
+            with zipfile.ZipFile(buf, "w") as z:
+                for item in names:
+                    z.writestr(item, b"fixture")
+                return firmware_cache.cached_members(z, {name: "0" * 64})
+
+        self.assertEqual(members(old), {name: old})
+        for names in ((old, name), (old.replace("sample/", "other/"),),
+                      (old + ".dfu",), ("../" + old,)):
+            with self.assertRaises(ValueError):
+                members(*names)
 
     def test_cache_only_supplements_missing_allowlisted_inputs(self):
         self.assertEqual(set(firmware_cache.V1MID.values()), set("CSFO"))

@@ -22,7 +22,7 @@ _NOTE = re.compile(r'^([0-9a-f]{8}):\s+;\s*(.*)$')
 
 
 def load_image():
-    return open(os.path.join(ROOT, 'firmware', 'AD200pro_V1.60.bin'), 'rb').read()
+    return open(os.path.join(ROOT, 'firmware', 'AD200pro_app.bin'), 'rb').read()
 
 
 DATA = load_image()

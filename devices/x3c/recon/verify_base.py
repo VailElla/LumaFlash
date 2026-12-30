@@ -1,6 +1,6 @@
 import struct
 from capstone import *
-b=open(r'devices/x3c/firmware/X3_C_v1.38_app.bin','rb').read()
+b=open(r'devices/x3c/firmware/X3_C_app.bin','rb').read()
 md=Cs(CS_ARCH_ARM,CS_MODE_THUMB)
 B1=0x08004800
 vecnames=['SP','Reset','NMI','HardFault','MemManage','BusFault','UsageFault','RSV7','RSV8','RSV9','RSV10','SVC','DebugMon','RSV13','PendSV','SysTick']

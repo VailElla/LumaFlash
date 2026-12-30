@@ -21,16 +21,7 @@ import container as g3_container  # noqa: E402
 import feature_config  # noqa: E402
 import devices  # noqa: E402
 
-_OFFICIAL_CACHE: dict[str, Any] | None = None
 _MOD_CACHE: dict[str, Any] = {}
-
-
-def _load_official_sources() -> dict[str, Any]:
-    global _OFFICIAL_CACHE
-    if _OFFICIAL_CACHE is None:
-        p = _HERE / "official_sources.json"
-        _OFFICIAL_CACHE = json.loads(p.read_text(encoding="utf-8")) if p.is_file() else {}
-    return _OFFICIAL_CACHE
 
 
 def _load_device(device_id: str):
@@ -77,7 +68,6 @@ def _serialize_option(opt: dict[str, Any]) -> dict[str, Any]:
 
 def list_devices_json() -> str:
     """返回全部设备的完整元数据与全部增强选项 schema（与桌面版 /api/devices 一致）。"""
-    official = _load_official_sources()
     ids = sorted(devices.DEVICE_IDS)
 
     rows: list[dict[str, Any]] = []
@@ -91,7 +81,6 @@ def list_devices_json() -> str:
         if not img:
             continue
         ext = os.path.splitext(img)[1].lower() or ".bin"
-        src = official.get(did) or {}
         raw_opts = list(info.get("options") or [])
         opts = [_serialize_option(o) for o in raw_opts if isinstance(o, dict) and o.get("id")]
         rows.append({
@@ -107,10 +96,10 @@ def list_devices_json() -> str:
             "power": info["power"],
             "protocol": _infer_protocol(info, ext),
             "ext": ext,
-            "version": str(src.get("version") or info.get("firmware_version") or ""),
-            "stock_sha256": str(info.get("sha256") or src.get("sha256") or ""),
-            "expected_filename": str(src.get("expected_filename") or os.path.basename(img) or f"{did}{ext}"),
-            "urls": list(src.get("urls") or []),
+            "version": str(info["identity"].get("input_version") or info.get("firmware_version") or ""),
+            "stock_sha256": str(info.get("sha256") or ""),
+            "expected_filename": str(os.path.basename(img) or f"{did}{ext}"),
+            "urls": [],
             "container_builtin": bool(info.get("container_builtin", False)),
             "options": opts,
         })

@@ -106,6 +106,21 @@ class AppUpdates(unittest.TestCase):
             with self.subTest(bad=bad), self.assertRaises(ValueError):
                 release.version_key(bad)
 
+    def test_short_release_takes_priority_over_identical_compatibility_entry(self):
+        from flasher import release_contract as contract
+        installed, version = "2026.12.30.1", "26.12.31.1"
+        names = set().union(*(contract.required(version)[role] for role in ("app", "full", "patch")))
+        names.update({contract.DESCRIPTOR, "SHA256SUMS"})
+        alias = entry(version, "Windows-x64", "macOS-arm64", "Android")
+        unified = {**alias, "tag_name": "release-" + version, "assets": [{"name": n} for n in sorted(names)]}
+        for target in ("Windows-x64", "macOS-arm64", "Android"):
+            for rows in ([alias, unified], [unified, alias], [alias]):
+                listing = json.dumps(rows).encode()
+                selected, = release.candidate_releases(listing, installed, target)
+                self.assertEqual(selected.tag, ("release-" if unified in rows else "apps-") + version)
+                self.assertEqual(release.candidates(listing, "20" + version, target), [])
+        self.assertEqual(contract.published_version("26.12.30.1"), installed)
+
     def test_unified_tag_download_uses_same_signed_native_slot(self):
         from flasher import release_contract as contract
         version = "2026.12.30"

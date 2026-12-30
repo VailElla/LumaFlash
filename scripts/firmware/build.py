@@ -9,7 +9,7 @@ from concurrent.futures import ProcessPoolExecutor
 from pathlib import Path, PurePosixPath
 
 from .rebuild import FONT_SHA256, LEGACY_SHA256, sha
-from . import call_sites
+from . import call_sites, display_check
 
 PUBLIC_KEY = 0xD789  # same public pairing value as selftest and the client matrix
 TARGET = re.compile(r"[a-z][a-z0-9_]{0,63}\Z")
@@ -68,14 +68,15 @@ def expected() -> dict[str, str]:
 def check_inputs(inputs: Path, required: dict[str, str], copy_to: Path | None = None) -> None:
     """Copy only the listed, verified bytes. Never recurse over a user's input directory."""
     errors = []
-    for name, digest in sorted(required.items()):
+    # Numbers correspond to the local inputs --list command. Build logs need no paths.
+    for number, (name, digest) in enumerate(sorted(required.items()), 1):
         path = inputs / name
         if not path.is_file():
-            errors.append(f"missing {name}")
+            errors.append(f"missing input #{number}")
             continue
         data = path.read_bytes()
         if sha(data) != digest:
-            errors.append(f"wrong SHA-256 {name}")
+            errors.append(f"wrong SHA-256 for input #{number}")
             continue
         if copy_to is not None:
             destination = copy_to / name
@@ -94,6 +95,23 @@ def configure(root: Path) -> None:
     os.environ["OPENFLASH_DATA_DIR"] = str(root)
     os.environ["LUMAFLASH_BASELINES"] = str(root / "baselines")
     sys.path[:0] = [str(root / "keypatch"), str(root)]
+
+
+def output_stem(source: Path, name: str, version: str, *, historical=False) -> str:
+    if historical:
+        prefix = source.stem.replace(" ", "_")
+    elif name == "p2400":
+        prefix = "P2400_V2.7"
+    else:
+        # G3 matches the exact model stem, including any Z board suffix.
+        # The registry ID is not a hardware name. An app boundary keeps the
+        # distribution suffix out of that comparison on both clients.
+        model = re.split(r"[_ -]+(?:v[0-9]|rf[0-9]+v[0-9]|app|mask|wz)", source.stem,
+                         maxsplit=1, flags=re.I)[0]
+        # Android checks these two trailing edition markers separately.
+        edition = {"it32_wz": "_WZ", "ad200a": "_VerA"}.get(name, "")
+        prefix = model.replace(" ", "_") + "_app" + edition
+    return f"{prefix}_LumaFlash_{name}_{version}"
 
 
 def one(job: tuple[str, Path, str, Path | None]) -> dict:
@@ -118,7 +136,9 @@ def one(job: tuple[str, Path, str, Path | None]) -> dict:
     common.validate_patch_output(info, raw, image, options=options)
     program = call_sites.payload(mod, raw)
     avr = source.suffix.lower() == ".fri"
-    call_sites.check(program, call_sites.payload(mod, image), avr=avr)
+    application = call_sites.payload(mod, image)
+    call_sites.check(program, application, avr=avr)
+    display_check.verify(name, mod, application)
     if image == raw:
         raise ValueError(f"{name}: unchanged input")
     if reference is not None and image != (reference / name).read_bytes():
@@ -135,10 +155,12 @@ def one(job: tuple[str, Path, str, Path | None]) -> dict:
         for passed, why in results:
             if not passed:
                 raise ValueError(f"{name}: option variant ({label}): {why}")
-        call_sites.check(program, call_sites.payload(mod, variant), avr=avr)
+        application = call_sites.payload(mod, variant)
+        call_sites.check(program, application, avr=avr)
+        display_check.verify(name, mod, application)
         variants += 1
     suffix = source.suffix.lower()
-    filename = f"{source.stem.replace(' ', '_')}_LumaFlash_{name}_{version}{suffix}"
+    filename = output_stem(source, name, version) + suffix
     if not re.fullmatch(r"[A-Za-z0-9_.-]+", filename):
         raise ValueError(f"Unsupported output filename for {name}")
     with (folder / filename).open("xb") as out:
@@ -165,6 +187,9 @@ def one(job: tuple[str, Path, str, Path | None]) -> dict:
 
 
 def build(root: Path, folder: Path, version: str, jobs: int, reference: Path | None) -> list:
+    import display_version
+    if re.match(r"^(?:20)?[0-9]{2}\.", version) and version != display_version.RELEASE:
+        raise ValueError(f"Expected the committed firmware version {display_version.RELEASE}")
     ids = sorted(registry())
     if reference is not None and set(ids) != {p.name for p in reference.iterdir() if p.is_file()}:
         raise ValueError("Reference and registry have different target sets")

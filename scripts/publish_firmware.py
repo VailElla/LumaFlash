@@ -3,9 +3,11 @@
 from __future__ import annotations
 
 import argparse
+import ast
 import json
 from pathlib import Path
 import re
+import shutil
 import stat
 import subprocess
 import sys
@@ -44,6 +46,35 @@ def verify_bundle(path, tree, files):
                 raise ValueError(f"Archive differs from tree: {name}")
 
 
+def historical_input(commit, key):
+    """Read an already tag-verified device declaration without importing old code."""
+    if not re.fullmatch("[a-f0-9]{40}", commit) or not build.TARGET.fullmatch(key):
+        raise ValueError("Invalid historical source coordinate")
+    raw = subprocess.check_output(
+        ["git", "--no-replace-objects", "show", f"{commit}:keypatch/devices/{key}.py"],
+        cwd=full.ROOT, stderr=subprocess.DEVNULL)
+    fields = {"image", "filename", "fw_filename"}
+    names = set()
+
+    def add(node):
+        if isinstance(node, ast.Constant) and isinstance(node.value, str):
+            names.add(Path(node.value).name)
+
+    for node in ast.walk(ast.parse(raw)):
+        if isinstance(node, ast.keyword) and node.arg in fields:
+            add(node.value)
+        elif isinstance(node, ast.Dict):
+            for name, value in zip(node.keys, node.values):
+                if isinstance(name, ast.Constant) and name.value in fields:
+                    add(value)
+        elif isinstance(node, ast.Assign) and any(
+                isinstance(target, ast.Name) and target.id == "IMAGE_NAME" for target in node.targets):
+            add(node.value)
+    if len(names) != 1:
+        raise ValueError(f"Missing or ambiguous historical input declaration for {key}")
+    return names.pop()
+
+
 def verify_catalog(doc, tree, files, *, published=None):
     build.configure(full.ROOT)
     sys.path.insert(0, str(full.ROOT / "studio"))
@@ -76,13 +107,30 @@ def verify_catalog(doc, tree, files, *, published=None):
         comparable = firmware_library.current_labels(row) if published else row
         if published and comparable is not row:
             comparable["name"] = target_identity.display_model(row["name"])
-        if (row["input_sha256"] != device["sha256"] or row["source"] != src.name
+        old_fields = published is not None and "base" in row
+        menu = full.MENU if old_fields else tuple(k for k in full.MENU if k != "base")
+        source = row["source"]
+        if old_fields:
+            # Read only the old tag's exact declaration. No historical name table
+            # or name digests are needed by current builds or clients.
+            expected_source = historical_input(doc["commit"], key)
+            src = Path(source)
+            if src.name != source or row["base"] != source:
+                raise ValueError(f"Historical input mismatch for {key}")
+            menu = tuple(k for k in menu if k != "base")
+        else:
+            expected_source = full.compat.public_source(key, src.name)
+        if not old_fields and set(row) != {*full.compat.TARGET_FIELDS, *menu, "directory", "path",
+                                           "format", "url", "pairing_plan"}:
+            raise ValueError(f"Unexpected distribution metadata for {key}")
+        if (row["input_sha256"] != device["sha256"] or source != expected_source
                 or row["input_version"] != model["version"] or not row["catalog_matched"]
                 or comparable["model"] != target_identity.display_model(device["model"]) or row["kind"] != device["kind"]
                 or row["directory"] != paths[key]
-                or any(comparable[k] != model[k] for k in (*full.MENU, "generation"))):
+                or any(comparable[k] != model[k] for k in (*menu, "generation"))):
             raise ValueError(f"Target differs from Studio: {key}")
-        stem = f"{src.stem.replace(' ', '_')}_LumaFlash_{key}_{doc['version']}"
+        legacy_info = published is not None and full.v100_catalog.FIELD not in doc
+        stem = build.output_stem(src, key, doc["version"], historical=legacy_info or (old_fields and key != "p2400"))
         for linked, image in ((False, row), (True, row.get("linked"))):
             if image is None:
                 continue
@@ -97,6 +145,8 @@ def verify_catalog(doc, tree, files, *, published=None):
                 raise ValueError(f"Unexpected image, URL or hash for {key}")
             seen.add(digest)
             data = (tree / name).read_bytes()
+            if published is None:
+                full.compat.exposure.check_image(key, data)
             fw = full.compat.inspect_firmware(data, filename=filename)
             plan = image["pairing_plan"]
             if (len(data) != image["size"] or not fw.valid or fw.from_zip
@@ -105,7 +155,8 @@ def verify_catalog(doc, tree, files, *, published=None):
                     or (fw.protocol == "G3" and not fw.arm_vector_ok) or plan["source"] != digest
                     or pairing.rewrite(fw, plan, pairing.PROBE, source=pairing.parse(doc["pairing"])).sha256 != plan["test_sha256"]):
                 raise ValueError(f"Invalid D789 image or pairing record for {key}")
-            info = {k: row[k] for k in ("id", *full.MENU, "generation", "input_sha256")}
+            fields = ("id", *full.MENU, "generation", "input_sha256") if legacy_info else full.INFO_FIELDS
+            info = {k: row[k] for k in fields}
             info.update({k: image[k] for k in ("filename", "size", "sha256", "path", "format", "url")},
                         release=doc["version"], commit=doc["commit"], pairing=doc["pairing"],
                         edition=("LumaSync 联动试用版" if linked else "普通版") if historical else "标准版")
@@ -113,9 +164,28 @@ def verify_catalog(doc, tree, files, *, published=None):
             if (tree / metadata).read_bytes() != archive.json_bytes(info):
                 raise ValueError(f"Incorrect metadata for {key}")
             expected.update((name, metadata))
+    catalog = full.v100_catalog
+    single = doc.get(catalog.FIELD)
     if published is None:
         readme = full.readme(doc)
-    if (len(seen) != len(required) + len(editions)
+        if not single:
+            raise ValueError("Missing the V100 single-contact edition")
+    if single:
+        catalog.validate(doc)
+        path = single["path"]
+        metadata = catalog.FOLDER + "/info.json"
+        base = (tree / targets[catalog.REFERENCE]["path"]).read_bytes()
+        fw = catalog.materialize(single, base)
+        if published is None:
+            full.compat.exposure.check_image(single["id"], fw.raw_bytes)
+        probe = catalog.materialize(single, base, "2867")
+        if (fw.sha256 in seen or files.get(path) != fw.sha256 or fw.raw_bytes != (tree / path).read_bytes()
+                or probe.sha256 != single["pairing_plan"]["test_sha256"]
+                or (tree / metadata).read_bytes() != full.v100_single.info(doc)):
+            raise ValueError("Unexpected V100 single-contact file, metadata or pairing plan")
+        expected.update((path, metadata))
+        seen.add(fw.sha256)
+    if (len(seen) != len(required) + len(editions) + int(bool(single))
             or files.keys() != expected or (tree / "README.md").read_bytes() != readme):
         raise ValueError("Unexpected publication tree")
 
@@ -126,11 +196,20 @@ def record(doc):
         fields = ("category", "family", "directory", "input_sha256", "sha256", "size", "format")
         data = {k: row[k] for k in fields}
         data["plan"] = archive.sha(archive.json_bytes(row["pairing_plan"]))
+        single = doc.get(full.v100_catalog.FIELD)
+        if single and row["id"] in single["outputs"]:
+            data["single_contact"] = single["sha256"]
+            data["single_contact_plan"] = archive.sha(archive.json_bytes(single["pairing_plan"]))
         if "linked" in row:
             data["linked"] = row["linked"]["sha256"]
             data["linked_plan"] = archive.sha(archive.json_bytes(row["linked"]["pairing_plan"]))
         rows[row["id"]] = data
-    return {"version": doc["version"], "pairing": doc["pairing"], "targets": rows}
+    result = {"version": doc["version"], "pairing": doc["pairing"], "targets": rows}
+    if "segment_offset" in doc:
+        if type(doc["segment_offset"]) is not int or doc["segment_offset"] != -1:
+            raise ValueError("Invalid segment display correction")
+        result["segment_offset"] = -1
+    return result
 
 
 def affected(previous, current):
@@ -139,7 +218,8 @@ def affected(previous, current):
     # catalog-only edits must not recursively propose more firmware releases.
     return {k: b.get(k) or a[k] for k in sorted(a.keys() | b.keys())
             if k not in a or k not in b or a[k]["sha256"] != b[k]["sha256"]
-            or a[k].get("linked") != b[k].get("linked")}
+            or a[k].get("linked") != b[k].get("linked")
+            or a[k].get("single_contact") != b[k].get("single_contact")}
 
 
 def validate_pairing(previous, current):
@@ -206,13 +286,22 @@ def verify_legacy(folder, doc):
     full.compat.verify(folder, None)
     old = json.loads((folder / "manifest.json").read_bytes())
     rows = archive.table(old)
-    if (old["commit"] != doc["commit"] or old["version"] != doc["version"]
+    if (set(old) != {*full.compat.PUBLIC_FIELDS, "distribution", "targets", full.v100_catalog.FIELD}
+            or old["commit"] != doc["commit"] or old["version"] != doc["version"]
+            or old.get(full.v100_catalog.FIELD) != doc.get(full.v100_catalog.FIELD)
             or old["pairing"] != "D789" or old["profile"] != "shared-default"
             or rows.keys() != archive.table(doc).keys()):
         raise ValueError("Compatibility bundle does not belong to this snapshot")
     for row in doc["targets"]:
         compat = rows[row["id"]]
-        if (any(compat[k] != row[k] for k in ("filename", "input_sha256", "generation", "board", "mount", "sha256"))
+        target = row["id"]
+        pinned = full.compat.patch.X3_PRO_SOURCES.get(target)
+        expected = pinned.filename if pinned else target + Path(row["filename"]).suffix
+        if (set(compat) != {*full.compat.TARGET_FIELDS, "patch"}
+                or set(compat["patch"]) != {"format", "filename", "base_kind", "base_name", "base_size",
+                                            "base_sha256", "size", "sha256"}
+                or compat["patch"]["base_name"] != expected
+                or any(compat[k] != row[k] for k in full.compat.TARGET_FIELDS)
                 or compat.get("lumasync", {}).get("sha256") != row.get("linked", {}).get("sha256")
                 or ("lumasync" in compat) != ("linked" in row)):
             raise ValueError(f"Wrong compatibility target: {row['id']}")
@@ -244,21 +333,30 @@ X3 Pro 五个卡口的标准固件包含 LumaSync 与常亮灯管理。[构建�
 旧版无法自动更新时，直接安装本页应用。核对下载文件的 SHA-256。应用自动更新使用签名清单和对应平台包，macOS 自动更新使用 ZIP。"""
 
 
-def release(tag, folder, *, commit):
+def compatibility_files(folder, version):
+    """Mirror only the signed application feed, never a second firmware catalog."""
+    from flasher import app_release
+    signed = app_release.verify((folder / contract.APP_MANIFEST).read_bytes(), version)
+    return [contract.APP_MANIFEST, *(asset.name for asset in signed.values())]
+
+
+def release(tag, folder, *, commit, compat_apps=False):
     title, notes = release_page(tag, commit)
     if run("git", "ls-remote", REMOTE, "refs/heads/main").split()[0] != commit:
         raise ValueError("Main advanced since verification")
-    ref = run("git", "ls-remote", REMOTE, "refs/tags/" + tag)
-    if ref and ref.split()[0] != commit:
-        raise ValueError("Refusing to replace an existing tag")
     # Only fill missing assets of an interrupted draft. Never clobber existing assets.
     command = ["gh", "release"]
     data = json.loads(run(*command, "list", "-R", REPO, "--limit", "1000", "--json", "tagName,isDraft"))
-    existing = next((r for r in data if r["tagName"] == tag), None)
-    requested = contract.version_key(tag[len(contract.PREFIX):])
+    version = tag.removeprefix(contract.PREFIX)
+    requested = contract.version_key(version)
+    alias = "apps-" + version if compat_apps else None
+    for name in filter(None, (tag, alias)):
+        ref = run("git", "ls-remote", REMOTE, "refs/tags/" + name)
+        if ref and ref.split()[0] != commit:
+            raise ValueError("Refusing to replace an existing tag")
     for row in data:
         other = row["tagName"]
-        if row["isDraft"] or other == tag:
+        if row["isDraft"] or other in (tag, alias):
             continue
         # Keep rollback protection for historical tags without requiring any such tag.
         for prefix in (contract.PREFIX, "apps-", "fw-", "v"):
@@ -271,6 +369,22 @@ def release(tag, folder, *, commit):
                     continue
                 if previous >= requested:
                     raise ValueError("Refusing a unified release rollback")
+    if alias:
+        # Only the first short-year version needs an apps-only entry. Old readers
+        # ignore a short release-* tag before looking at its signed manifest.
+        with tempfile.TemporaryDirectory() as tmp:
+            for name in compatibility_files(folder, version):
+                shutil.copyfile(folder / name, Path(tmp) / name)
+            _upload(tag, folder, commit, data, title, notes)
+            _upload(alias, Path(tmp), commit, data, title + " · 应用更新兼容入口",
+                    f"[完整发布页](https://github.com/{REPO}/releases/tag/{tag})", latest=False)
+    else:
+        _upload(tag, folder, commit, data, title, notes)
+
+
+def _upload(tag, folder, commit, data, title, notes, *, latest=True):
+    command = ["gh", "release"]
+    existing = next((r for r in data if r["tagName"] == tag), None)
     if not existing:
         target = ["--target", commit]
         run(*command, "create", tag, "-R", REPO, "--draft", *target, "--title", title,
@@ -298,7 +412,8 @@ def release(tag, folder, *, commit):
     if not existing or existing["isDraft"]:
         if run("git", "ls-remote", REMOTE, "refs/heads/main").split()[0] != commit:
             raise ValueError("Main advanced during upload; leaving the draft private")
-        run(*command, "edit", tag, "-R", REPO, "--draft=false", "--latest", "--title", title, "--notes", notes)
+        run(*command, "edit", tag, "-R", REPO, "--draft=false", "--latest" if latest else "--latest=false",
+            "--title", title, "--notes", notes)
     print(f"Verified https://github.com/{REPO}/releases/tag/{tag}")
 
 

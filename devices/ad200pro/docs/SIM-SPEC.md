@@ -5,7 +5,7 @@
 
 ## 1. 目标
 
-把 `firmware/AD200pro_V1.60.bin`（Cortex-M0，基址 0x08003000）跑起来：
+把 `firmware/AD200pro_app.bin`（Cortex-M0，基址 0x08003000）跑起来：
 
 1. reset → SystemInit → scatter load → main → 主循环；
 2. SysTick 中断按 1ms 节拍触发，中断注入/返回正确；
@@ -119,7 +119,7 @@ type ∈ `call, ret, mmio_read, mmio_write, irq_enter, irq_exit, exception, gpio
 
 ## 5. CLI
 
-`python -m sim.cli firmware/AD200pro_V1.60.bin` 进入交互式：
+`python -m sim.cli firmware/AD200pro_app.bin` 进入交互式：
 ```
 (dbg) run            # 跑到主循环
 (dbg) bp 0x800CDB0
@@ -133,7 +133,7 @@ type ∈ `call, ret, mmio_read, mmio_write, irq_enter, irq_exit, exception, gpio
 
 ## 6. Web UI（`sim/server.py` + `webui/`）
 
-`python -m sim.server firmware/AD200pro_V1.60.bin --port 8765` → http://127.0.0.1:8765
+`python -m sim.server firmware/AD200pro_app.bin --port 8765` → http://127.0.0.1:8765
 REST（`Content-Type: application/json`；错误返回 `{"error": "..."}` + 4xx/5xx）：
 
 | 方法/路径 | 请求 | 响应 |

@@ -89,7 +89,17 @@ def _record_error(device_id: str, stage: str, exc) -> dict:
 def _import_device(device_id: str):
     """导入设备模块，返回 (module, error_str)。任何异常都转成字符串，不向外抛。"""
     try:
-        return importlib.import_module(__name__ + "." + device_id), None
+        import display_version
+        mod = importlib.import_module(__name__ + "." + device_id)
+        info = mod.DEVICE
+        if info.get("firmware_version") != display_version.for_device(device_id):
+            info["firmware_version"] = display_version.for_device(device_id)
+            if isinstance(info.get("notes"), str):
+                info["notes"] = display_version.display_note(device_id, info["notes"])
+            if isinstance(info.get("usage"), dict):
+                info["usage"] = {k: display_version.display_note(device_id, v) if isinstance(v, str) else v
+                                 for k, v in info["usage"].items()}
+        return mod, None
     except Exception as exc:  # noqa: BLE001 —— 加载失败也要能列其它设备
         return None, "%s: %s" % (type(exc).__name__, exc)
 

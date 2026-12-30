@@ -97,6 +97,24 @@ class LocalPatchTest {
         return doc
     }
 
+    @Test fun historicalPanelLabelsBindExactMountAndVersion() {
+        for ((id, entry) in x3ProSources) {
+            val row = panelDocument(id).getJSONArray("targets").getJSONObject(0)
+            val label = "X3pro_${entry.mount}_${entry.version.lowercase()}_app.bin"
+            val patch = row.getJSONObject("patch")
+            patch.put("base_name", label)
+            assertThrows(IllegalArgumentException::class.java) { LocalPatch.parse(row) }
+            row.put("source", label)
+            assertEquals(label, LocalPatch.parse(row).baseName)
+            for (wrong in listOf(label.uppercase(), label.replace("_v", "_v0"),
+                                 label.replace("_${entry.mount}_", "_Z_"))) {
+                row.put("source", wrong)
+                patch.put("base_name", wrong)
+                assertThrows(IllegalArgumentException::class.java) { LocalPatch.parse(row) }
+            }
+        }
+    }
+
     @Test fun allPanelMountsKeepTheOrdinaryImageAndRequireAnExplicitChoice() {
         assertEquals(5, x3ProSources.size)
         for ((id, entry) in x3ProSources) {

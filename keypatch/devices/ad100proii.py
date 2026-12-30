@@ -189,15 +189,18 @@ val=0x5A → R[10]=32 = 厂家标定 1.0（1/512）；HSS M 同步扩展，出�
 """
 from __future__ import annotations
 
+import display_version as dv
 import hashlib
 import os
 import struct
 
 if __package__ == "keypatch.devices":
     from .. import antireplay, mode_link
+    from ..families import ui_motion
     from ..families import ad100ii_lamp_code as _lamp_code, ad100ii_radio_code as _radio_code, lighting as _lighting
 else:
     import antireplay, mode_link
+    from families import ui_motion
     from families import ad100ii_lamp_code as _lamp_code, ad100ii_radio_code as _radio_code, lighting as _lighting
 
 BASE = 0x0800C000
@@ -206,6 +209,7 @@ IMAGE_SHA256 = "5dd2dd434e0ca531a57fd5ad397a9de1cf4e8acf2374aa6bfc5d7fed17c135dc
 
 # ---------------------------------------------------------------- 第 14 项菜单常量
 
+VERSION_ADDR = 0x080654C0  # after the denominator block, before OD11_DISP_VA
 TAIL_BASE = 0x08065000        # 尾部代码/数据镜像起点（0xFF 延长区内）
 TAIL_END = 0x08066000         # 镜像延长终点（OD11 实施：0x08065C00 -> 0x08066000，第四次延长）
 IMAGE_OUT_SIZE = TAIL_END - BASE          # 0x5A000 = 368640 B
@@ -720,7 +724,7 @@ DEVICE = {
     "model": "AD100Pro II",
     "firmware_version": "V9.1.2",
     "contributor": "Eiranya",
-    "image": "devices/ad100proii/firmware/AD100ProII_RF433V1_07.bin",
+    "image": "devices/ad100proii/firmware/AD100ProII_app.bin",
     "base": BASE,
     "sha256": "5dd2dd434e0ca531a57fd5ad397a9de1cf4e8acf2374aa6bfc5d7fed17c135dc",
     "out_size": IMAGE_OUT_SIZE,
@@ -2296,6 +2300,10 @@ def _build_tail(key: int = 0, sat: int = POWER_SAT_1024) -> dict:
             cursor += 2
         image[va - TAIL_BASE:va - TAIL_BASE + len(blob)] = blob
         cursor = va + len(blob)
+    off = VERSION_ADDR - TAIL_BASE
+    if image[off:off + 16] != b"\xff" * 16:
+        raise ValueError("AD100 Pro II version text overlaps another data block")
+    image[off:off + 16] = dv.cstring(16)
     od11_code_end = cursor
     return {
         "image": bytes(image),
@@ -3149,6 +3157,15 @@ def _rx_base(image, opts, key):
     return bytes(buf)
 
 
+
+
+def _version_loads():
+    for site, slot in ((0x0802F91A, 0x0802F9FC), (0x080302D6, 0x08030484)):
+        delta = (slot - ((site + 4) & ~3)) // 4
+        yield site, bytes((delta, 0xA2)), bytes((delta, 0x4A)), "版本 ADR 改为 LDR"
+        yield slot, b"V1.07\0\0\0", struct.pack("<II", VERSION_ADDR, 0), f"设备信息 {dv.TEXT}"
+
+
 def apply(data: bytes, key: int, options: dict | None = None) -> tuple[bytes, list[dict]]:
     try:
         from keypatch import common  # type: ignore
@@ -3166,6 +3183,8 @@ def apply(data: bytes, key: int, options: dict | None = None) -> tuple[bytes, li
 
     buf = bytearray(data)
     log: list[dict] = []
+    for entry in _version_loads():
+        _apply_one(buf, log, *entry)
     # 密钥补丁：先对两处 sync_writer 位点做原版锚点校验（版本漂移提前失败），
     # S1（adds/udiv）改写为尾部三态 dispatch；movw 50024 保持原版不动。
     site_orig = {va: orig for va, orig, _d in PATCH_SITES}
@@ -3250,6 +3269,8 @@ def apply(data: bytes, key: int, options: dict | None = None) -> tuple[bytes, li
         _apply_one(buf, log, site, old, new, "TTL RX / INTER / LED")
     for site, old, new in _radio_edits(key, opts):
         _apply_one(buf, log, site, old, new, "AD100 Pro II radio / mode link")
+    for edit in ui_motion.regions(DEVICE["id"]):
+        _apply_one(buf, log, *edit)
     patched = bytes(buf)
     assert len(patched) == IMAGE_OUT_SIZE
     return patched, log
@@ -5951,6 +5972,7 @@ def verify(patched: bytes, key: int, full: bool = True, options: dict | None = N
 
     actual = patched
     try:
+        ui_motion.check(DEVICE["id"], actual, BASE, patched=True)
         patched = _rx_base(actual, opts, key)
     except ValueError as ex:
         return [(False, str(ex))]
@@ -5965,6 +5987,8 @@ def verify(patched: bytes, key: int, full: bool = True, options: dict | None = N
     results.append((len(patched) == IMAGE_OUT_SIZE,
                     "输出长度 %d B（原版 %d B + 镜像 0xFF 延长至 0x%08X，机制已真机验证）"
                     % (len(patched), IMAGE_SIZE, TAIL_END)))
+    results.append((all(patched[_off(site):_off(site) + len(new)] == new
+                        for site, _, new, _ in _version_loads()), f"菜单与信息页 {dv.TEXT}"))
     expected = {va: new for va, new, _ in build_sync_patch(key)}
     same = all(patched[_off(va):_off(va) + len(want)] == want for va, want in expected.items())
     movw_ok = patched[_off(0x08016BB8):_off(0x08016BB8) + 4] == bytes.fromhex("4cf26834")

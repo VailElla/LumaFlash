@@ -1,6 +1,6 @@
 # 05 – GPIO 引脚映射（AD200 Pro V1.60 固件）
 
-> 依据：`firmware/AD200pro_V1.60.bin`（基址 0x08003000）反汇编。所有结论后附**证据地址**；
+> 依据：`firmware/AD200pro_app.bin`（基址 0x08003000）反汇编。所有结论后附**证据地址**；
 > 无法从代码唯一确定的用途标 **[推测]**。寄存器语义按 STM32F0 风格（MODER/PUPDR/OTYPER/BSRR/BRR/IDR）。
 >
 > 关键事实（先读这条）：**整个 APP 没有任何 AF（复用功能）配置**（无 AFRL/AFRH 写入、无 USART/SPI/I2C 寄存器访问），

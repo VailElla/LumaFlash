@@ -1,7 +1,7 @@
 #!/usr/bin/env python
 """hwscan_uistr.py - build devices/x3c/re/UI_STRINGS.md: UI string inventory + referencing analysis.
 
-Extracts human-readable ASCII and UTF-8 (Chinese) strings from X3_C_v1.38_app.bin,
+Extracts human-readable ASCII and UTF-8 (Chinese) strings from X3_C_app.bin,
 finds ADR (PC-relative) references, groups by firmware region/feature, and writes a
 markdown deliverable.
 """
@@ -155,7 +155,7 @@ for off, text, kind in uniq:
 # ---------- write markdown ----------
 lines = []
 lines.append('# UI_STRINGS.md — Godox X3-C v1.38: UI string inventory & referencing\n')
-lines.append('Firmware: `devices/x3c/firmware/X3_C_v1.38_app.bin` (1,021,468 bytes).  \n'
+lines.append('Firmware: `devices/x3c/firmware/X3_C_app.bin` (1,021,468 bytes).  \n'
              '**vaddr = file offset + 0x08004800** (app link base); the embedded hot-shoe image '
              'at file 0x0F3800 uses base 0x08002000 and contains code only (no UI strings).\n')
 lines.append('\n## 1. How the firmware references strings — **ADR (PC-relative), not literal pools**\n')

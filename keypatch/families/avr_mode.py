@@ -353,7 +353,8 @@ def attach(spec, rom, code, ops, key, *, secure, station=0, state=0, last=0):
     a.emit(v._avr_movw(26, 24) + v._avr_movw(30, 22))
     a.emit(v._build_avr_speck64_128(a.pc, key_in_ram=True))
     params = binding(spec, key, state, secure, station, block)
-    if len(params) != 50 or BINDING + len(params) > 0x3D10:
+    from .head_avr import SAMPLE
+    if len(params) != 50 or BINDING + len(params) > SAMPLE:
         raise ValueError("Invalid radio binding")
 
     a.label("init")

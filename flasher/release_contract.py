@@ -30,7 +30,7 @@ def version_key(value: str) -> tuple[int, int, int, int]:
     return date.year, month, day, rev[0] if rev else 0
 
 
-def normalized(value, *, short=False):
+def normalized(value, *, short=True):
     year, month, day, rev = version_key(value)
     year_text = f"{year % 100:02}" if short else str(year)
     base = f"{year_text}.{month}.{day}"
@@ -47,9 +47,14 @@ def pairs(values):
 FIRST_UNIFIED = "2026.12.29.4"
 
 
+def published_version(version):
+    """Recover the immutable tag of a historical app from its displayed date."""
+    return normalized(version, short=version_key(version) > version_key("26.12.30.1"))
+
+
 def firmware_version(version):
-    """Only historical snapshots used abbreviated years in firmware names and signed data."""
-    return normalized(version, short=version_key(version) <= version_key(FIRST_UNIFIED))
+    """The first unified release kept short firmware names under a long app tag."""
+    return normalized(version) if version_key(version) <= version_key(FIRST_UNIFIED) else version
 
 
 def producer_files(version):
@@ -131,7 +136,7 @@ def releases(index: bytes, current: str, legacy: str, *, accept_unified=True):
         version = tag[len(prefix):]
         try:
             newer = version_key(version) > installed
-            canonical = prefix != PREFIX or version == normalized(version)
+            canonical = prefix != PREFIX or version == published_version(version)
         except ValueError:
             continue
         if not newer or not canonical:
@@ -177,7 +182,7 @@ def unified_asset_version(url, name):
         return None
     version = url.removeprefix(prefix).removesuffix(suffix)
     try:
-        if version == normalized(version):
+        if version == published_version(version):
             return firmware_version(version)
     except ValueError:
         pass

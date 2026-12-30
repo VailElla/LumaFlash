@@ -57,7 +57,8 @@ def compile_panel(tmp):
     if not entries or not 0 < len(code) <= END - START:
         raise ValueError("Invalid X3 Pro section")
     source = "".join(
-        (HERE / f).read_text(encoding="utf-8") for f in ("scenes.c", "screen.h")
+        (HERE / f).read_text(encoding="utf-8")
+        for f in ("scenes.c", "screen.h", "../../shared/scene_capture.h")
     )
     return "\n".join(
         [
@@ -87,7 +88,7 @@ def main():
         MODULE.write_text(generated, encoding="utf-8", newline="\n")
     if generated != MODULE.read_text(encoding="utf-8"):
         raise SystemExit("Mismatch. Use Arm GNU 14.2.1 and review the generated module")
-    print("X3 Pro scenes match scenes.c and screen.h")
+    print("X3 Pro scenes match scenes.c, screen.h and scene_capture.h")
 
 
 if __name__ == "__main__":

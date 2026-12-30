@@ -94,6 +94,7 @@ function cleanup() {
 }
 
 function check(name, ok, detail = '') {
+  if (!process.env.STUDIO_E2E_DEBUG) detail = '';
   checks.push({ name, ok: !!ok, detail });
   if (!ok) console.error(`[FAIL] ${name}${detail ? ' — ' + detail : ''}`);
   else console.log(`[PASS] ${name}`);
@@ -340,8 +341,7 @@ async function practiceChecks() {
 
 async function main() {
   if (!fs.existsSync(EDGE)) throw new Error('找不到可用浏览器（Edge/Chrome/Chromium，可用 EDGE_PATH 指定）: ' + EDGE);
-  console.log('[info] Browser:', EDGE);
-  console.log('[info] URL :', opts.url);
+  console.log('[info] 正在检查本机界面');
 
   // 0) 目标可访问性（后端或静态服务）
   try {
@@ -417,6 +417,10 @@ async function main() {
   });
 
   await cdp('Page.enable');
+  // These existing assertions exercise the Chinese copy, regardless of host locale.
+  await cdp('Page.addScriptToEvaluateOnNewDocument', {
+    source: "Object.defineProperty(navigator, 'language', {value:'zh-CN'})"
+  });
   await cdp('Runtime.enable');
   await cdp('Log.enable');
   const advanced = new URL(opts.url);
@@ -555,10 +559,12 @@ async function main() {
       return rect.height > 0 && rect.bottom <= innerHeight &&
         button.innerText.includes('选择完整固件') &&
         document.querySelector('#fileBox').innerText.includes('连接与刷写') &&
-        document.querySelector('#fileName').innerText.includes('iT30ProS_V1.07.bin');
+        $("fileName").hidden && !$("fileName").textContent && state.target.id === "it30pros";
     })()`));
     await evalJs('document.querySelector("#make").click()');
     check('可切换到增强制作', await evalJs('document.querySelector("#local").offsetHeight > 0'));
+    await evalJs('$("local").click()');
+    check('本机制作显示登记存储名', await evalJs('!$("fileName").hidden && $("fileName").textContent === "iT30ProS_app.bin"'));
     await evalJs('document.querySelector("#file").click()');
     check('切回导入时保持型号', await evalJs('document.querySelector("#choose").offsetHeight > 0 && state.mode === "file" && state.target.id === "it30pros"'));
     check('最近选择只记型号，返回后仍需选择硬件版本', await evalJs(`(() => {
@@ -582,12 +588,53 @@ async function main() {
   const shot = await cdp('Page.captureScreenshot', { format: 'png', captureBeyondViewport: true });
   fs.mkdirSync(path.dirname(opts.out), { recursive: true });
   fs.writeFileSync(opts.out, Buffer.from(shot.data, 'base64'));
-  console.log('[info] 截图:', opts.out);
+  console.log('[info] 已保存截图');
 
   check('无 JS 控制台错误', consoleErrors.length === 0, consoleErrors.slice(0, 3).join(' | '));
 }
 
+async function checkDesktopLinks() {
+  const desktop = new URL(await evalJs('location.href'));
+  desktop.searchParams.set('desktop', '1');
+  await cdp('Page.navigate', {url: desktop.href});
+  await waitFor('桌面窗口已载入', 'new URLSearchParams(location.search).get("desktop") === "1" && !!window.Luma');
+  const result = await evalJs(`(async () => {
+    const links = [...document.querySelectorAll('a[target="_blank"]')];
+    const requests = [], intercepted = [];
+    // Observe the real document handler, then prevent stray browser tabs on regression.
+    const guard = event => { intercepted.push(event.defaultPrevented); event.preventDefault(); };
+    window.addEventListener('click', guard);
+    const original = window.fetch;
+    window.fetch = (path, options) => {
+      if (path !== '/api/app/open-external') return original(path, options);
+      requests.push([options.method, options.headers['X-LumaFlash-App'], JSON.parse(options.body).url]);
+      return Promise.resolve({ok: requests.length <= links.length});
+    };
+    try {
+      for (const link of links) {
+        const target = link.querySelector('svg,span') || link;
+        target.dispatchEvent(new MouseEvent('click', {bubbles: true, cancelable: true}));
+      }
+      await Promise.resolve();
+      const routed = links.length === 5 && requests.length === links.length &&
+        intercepted.length === links.length && intercepted.every(Boolean) &&
+        links.every((a, i) => requests[i].join(' ') === 'POST open-external ' + a.href) &&
+        !document.querySelector('dialog[open]');
+      links[0].click();
+      await Promise.resolve();
+      const address = document.querySelector('dialog[open] input[readonly]');
+      return {routed, fallback: address?.value === links[0].href};
+    } finally {
+      window.removeEventListener('click', guard);
+      window.fetch = original;
+    }
+  })()`);
+  check('侧栏、窄屏和指南外链均交给桌面应用且每次只打开一次', result.routed);
+  check('浏览器启动失败时提供可复制的地址', result.fallback);
+}
+
 main()
+  .then(checkDesktopLinks)
   .then(() => {
     const failed = checks.filter((c) => !c.ok);
     console.log('\n================ UI 回归结果 ================');
@@ -602,7 +649,7 @@ main()
     process.exit(0);
   })
   .catch((err) => {
-    console.error('[ERROR]', err.message || err);
+    console.error('[ERROR] 浏览器回归未完成');
     if (process.env.STUDIO_E2E_DEBUG) console.error(err.stack);
     cleanup();
     process.exit(2);

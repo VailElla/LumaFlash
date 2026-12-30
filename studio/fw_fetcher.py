@@ -3,7 +3,7 @@
 """studio/fw_fetcher.py — 设备固件自动拉取与 SHA-256 校验安装引擎。
 
 纯 Python 3.11 标准库实现（零外部 pip 依赖）：
-  - 使用 122 个官网来源，另有三款 G3 通过公开分享获取；
+  - 仅按本机配置获取输入，客户端成品目录与输入来源分离；
   - 单设备粒度互斥锁，避免并发请求重复下载同一设备固件；
   - 支持直接二进制（.bin/.dfu/.fri）、.zip（含嵌套 zip 与 CP437/GB18030 文件名解码）、
     .rar（自动探测系统 tar.exe / 7z / UnRAR / WinRAR）以及官网实时页面抓取兜底；
@@ -37,7 +37,28 @@ _FROZEN = bool(getattr(sys, "frozen", False))
 _BUNDLE_ROOT = getattr(sys, "_MEIPASS", None) or os.path.dirname(HERE)
 REPO = os.environ.get("GODOX_DATA_DIR") or (os.path.dirname(sys.executable) if _FROZEN else os.path.dirname(HERE))
 KEYPATCH_DIR = os.path.join(_BUNDLE_ROOT, "keypatch")
-SOURCES_PATH = os.path.join(_BUNDLE_ROOT, "studio", "official_sources.json") if getattr(sys, "frozen", False) else os.path.join(HERE, "official_sources.json")
+# Never discover private sources inside a frozen application. A local operator
+# may opt in by explicitly selecting a separate directory before starting it.
+_REGISTRY = os.environ.get("LUMAFLASH_INPUT_REGISTRY")
+if _REGISTRY is None and not _FROZEN:
+    _REGISTRY = os.path.join(os.path.dirname(HERE), ".local", "input-registry")
+SOURCES_PATH = os.path.join(_REGISTRY, "catalog.json") if _REGISTRY else ""
+
+
+def _local_links(root):
+    if not root:
+        return {}, {}, {}
+    try:
+        with open(os.path.join(root, "links.json"), encoding="utf-8") as stream:
+            data = json.load(stream)
+        shared = {k: (size, url) for k, (size, url) in data.get("shared", {}).items()
+                  if type(size) is int and size > 0 and url.startswith("https://")}
+        baselines = {k: url for k, url in data.get("baselines", {}).items() if url.startswith("https://")}
+        pages = {k: [u for u in values if u.startswith("https://")] for k, values in data.get("pages", {}).items()}
+        return shared, baselines, pages
+    except (AttributeError, ValueError, TypeError, OSError):
+        return {}, {}, {}
+
 
 if KEYPATCH_DIR not in sys.path:
     sys.path.insert(0, KEYPATCH_DIR)
@@ -61,13 +82,8 @@ _CRAWL_CACHE_TTL = 120.0
 _CRAWL_MAX_PAGES = 12
 _CRAWL_MAX_CANDIDATES = 6
 
-# Public, read-only file links. Keep community sources separate from the vendor
-# catalog. The trusted SHA-256 always comes from the built-in device registry.
-_PUBLIC_INPUTS = {
-    "ad100proii": (357004, "https://1drv.ms/u/c/2c2f98021ade0d4d/IQDlFm3nFOOUS7lA_ntTyzDuAdbZvvbMZ2-3pO0ZE9WLt_Q?download=1"),
-    "ad600bm_g3": (53100, "https://1drv.ms/u/c/2c2f98021ade0d4d/IQBJxhFcw5AuQLZddbWi5WiKAbaF7MA0XatjuQ6bZi_-C4c?download=1"),
-    "v860iin_g3": (80736, "https://1drv.ms/u/c/2c2f98021ade0d4d/IQC8isC3w1IxQJDHVprZLKXRAcoQ6NEBak78fFF2w0hOLl8?download=1"),
-}
+# The local index can select a transport, never replace the trusted digest.
+_PUBLIC_INPUTS, BASELINES, _LISTINGS = _local_links(_REGISTRY)
 
 
 def has_public_input(device_id: str) -> bool:
@@ -155,7 +171,7 @@ def _load_sources() -> dict[str, dict]:
         with open(SOURCES_PATH, "r", encoding="utf-8") as fh:
             data = json.load(fh)
         if not isinstance(data, dict):
-            raise ValueError("official_sources.json 根节点必须是 JSON 对象")
+            raise ValueError("本机输入配置根节点必须是 JSON 对象")
         cleaned: dict[str, dict] = {}
         for k, v in data.items():
             if isinstance(k, str) and isinstance(v, dict):
@@ -165,7 +181,7 @@ def _load_sources() -> dict[str, dict]:
 
 
 def get_sources() -> dict[str, dict]:
-    """返回 official_sources.json 中的官方下载源映射副本。"""
+    """返回本机输入配置中的下载源映射副本。"""
     src = _load_sources()
     return {
         k: {
@@ -243,7 +259,7 @@ def _device_meta(device_id: str, mod) -> dict:
 def _build_device_status(device_id: str, mod, src_entry: dict | None) -> dict:
     meta = _device_meta(device_id, mod)
     image = meta["image"]
-    expected_fn = (src_entry or {}).get("expected_filename") or (os.path.basename(image) if image else "")
+    expected_fn = os.path.basename(image) if image else ""
     abs_path = ""
     if image:
         try:
@@ -260,14 +276,14 @@ def _build_device_status(device_id: str, mod, src_entry: dict | None) -> dict:
             size = len(raw)
         except OSError:
             present = False
-    expected_sha = meta["sha256"] or ((src_entry or {}).get("sha256") or "").lower()
+    expected_sha = meta["sha256"]
     matches = bool(present and expected_sha and actual_sha == expected_sha)
 
     urls = [u for u in ((src_entry or {}).get("urls") or []) if isinstance(u, str) and u.strip()]
     page_url = (src_entry or {}).get("page_url") or ""
     shared = has_public_input(device_id)
     fetchable = bool(expected_sha and len(expected_sha) == 64 and abs_path and (urls or page_url or shared))
-    version = meta["version"] or (src_entry or {}).get("version", "")
+    version = meta["version"]
 
     return {
         "id": device_id,
@@ -284,10 +300,10 @@ def _build_device_status(device_id: str, mod, src_entry: dict | None) -> dict:
         "matches": matches,
         "fetchable": fetchable,
         "shared_input": shared,
-        "official_url": urls[0] if urls else None,
-        "alt_urls": urls[1:] if len(urls) > 1 else [],
-        "page_url": page_url or None,
-        "title": (src_entry or {}).get("title") or meta["name"],
+        "official_url": None,
+        "alt_urls": [],
+        "page_url": None,
+        "title": meta["name"],
     }
 
 
@@ -327,12 +343,12 @@ def get_source_info(device_id: str) -> dict:
     if not entry:
         return {"fetchable": False, "official_url": None}
     urls = [u for u in (entry.get("urls") or []) if isinstance(u, str) and u.strip()]
-    sha = (entry.get("sha256") or "").lower()
+    sha = _device_meta(device_id, _load_device(device_id))["sha256"]
     page_url = entry.get("page_url") or ""
     fetchable = bool(len(sha) == 64 and (urls or page_url))
     return {
         "fetchable": fetchable,
-        "official_url": urls[0] if urls else None,
+        "official_url": None,
     }
 
 
@@ -857,24 +873,7 @@ def _normalize_model_key(text: str) -> tuple[str, str]:
 
 
 def _candidate_listing_pages(kind: str, page_url: str) -> list[str]:
-    if kind == "trigger":
-        defaults = [
-            "https://www.godox.com/firmware-control-system/",
-            "https://www.godox.com/firmware-trigger/",
-            "https://www.godox.com.cn/firmware-G3/",
-            "https://www.godox.com.cn/firmware-G2/",
-            "https://www.godox.com.cn/firmware-G1/",
-            "https://www.godox.com.cn/firmware/",
-        ]
-    else:
-        defaults = [
-            "https://www.godox.com/firmware-flash/",
-            "https://www.godox.com.cn/firmware-G3/",
-            "https://www.godox.com.cn/firmware-G2/",
-            "https://www.godox.com.cn/firmware-G1/",
-            "https://www.godox.com/firmware-control-system/",
-            "https://www.godox.com.cn/firmware/",
-        ]
+    defaults = _LISTINGS.get("trigger" if kind == "trigger" else "flash", [])
     ordered = []
     for u in ([page_url] if page_url else []) + defaults:
         if u and u not in ordered:
@@ -1004,10 +1003,8 @@ def fetch_one(
     sources = _load_sources()
     src_entry = sources.get(device_id)
     meta = _device_meta(device_id, mod)
-    expected_sha = meta["sha256"] or ((src_entry or {}).get("sha256") or "").lower()
-    expected_fn = (src_entry or {}).get("expected_filename") or (
-        os.path.basename(meta["image"]) if meta["image"] else ""
-    )
+    expected_sha = meta["sha256"]
+    expected_fn = os.path.basename(meta["image"])
 
     if not meta["image"]:
         return {"ok": False, "device": device_id, "status": "failed", "error": "设备模块未声明 image 路径"}
@@ -1017,7 +1014,7 @@ def fetch_one(
     try:
         dst_path = _safe_target_path(meta["image"], expected_fn)
     except ValueError as exc:
-        return {"ok": False, "device": device_id, "status": "failed", "error": str(exc)}
+        return {"ok": False, "device": device_id, "status": "failed", "error": "无法取得已核验的输入，请检查文件与本机配置。"}
 
     rel_dst = _rel_path(dst_path)
 
@@ -1043,8 +1040,8 @@ def fetch_one(
                 payload = download_public_input(device_id, expected_sha, _PUBLIC_INPUTS[device_id][0],
                                                 timeout=timeout)
                 atomic_write_firmware(dst_path, payload, expected_sha)
-            except (ValueError, OSError) as exc:
-                return {"ok": False, "device": device_id, "status": "failed", "error": str(exc)}
+            except (ValueError, OSError):
+                return {"ok": False, "device": device_id, "status": "failed", "error": "OneDrive 文件下载或校验失败，请检查本机输入。"}
             return {"ok": True, "device": device_id, "status": "downloaded",
                     "source": "onedrive", "path": rel_dst, "sha256": expected_sha, "size": len(payload)}
 
@@ -1053,7 +1050,7 @@ def fetch_one(
         errors: list[str] = []
 
         with tempfile.TemporaryDirectory(prefix=f"godox-fw-{device_id}-") as tmp_dir:
-            # 1) 优先尝试 official_sources.json 预置直链
+            # 1) 优先尝试 本机输入配置 预置直链
             for url in urls:
                 tried_urls.add(url)
                 try:
@@ -1068,14 +1065,12 @@ def fetch_one(
                         "device": device_id,
                         "status": "downloaded",
                         "source": "official_url",
-                        "url": final_url,
                         "path": rel_dst,
                         "sha256": expected_sha,
                         "size": len(payload),
-                        "archive_member": member,
                     }
                 except Exception as exc:  # noqa: BLE001
-                    errors.append(f"{url}: {exc}")
+                    errors.append("输入下载、解包或摘要校验失败")
 
             # 2) 预置直链全部失效时，若开启 crawl_fallback 则实时抓取官网列表页兜底
             if crawl_fallback:
@@ -1083,7 +1078,7 @@ def fetch_one(
                     fb_urls = _crawl_fallback_urls(device_id, meta, src_entry, tried_urls, timeout=timeout)
                 except Exception as exc:  # noqa: BLE001
                     fb_urls = []
-                    errors.append(f"crawl_fallback: {exc}")
+                    errors.append("无法查询备用来源")
 
                 for url in fb_urls:
                     tried_urls.add(url)
@@ -1099,16 +1094,14 @@ def fetch_one(
                             "device": device_id,
                             "status": "downloaded",
                             "source": "crawl_fallback",
-                            "url": final_url,
                             "path": rel_dst,
                             "sha256": expected_sha,
                             "size": len(payload),
-                            "archive_member": member,
                         }
                     except Exception as exc:  # noqa: BLE001
-                        errors.append(f"{url}: {exc}")
+                        errors.append("输入下载、解包或摘要校验失败")
 
-        err_msg = "; ".join(errors[-3:]) if errors else "未配置官方下载源且抓取未找到匹配固件"
+        err_msg = "；".join(dict.fromkeys(errors[-3:])) if errors else "未配置官方下载源且抓取未找到匹配固件"
         return {
             "ok": False,
             "device": device_id,
@@ -1177,7 +1170,7 @@ def fetch_devices(
                     "ok": False,
                     "device": did,
                     "status": "failed",
-                    "error": str(exc),
+                    "error": "无法取得已核验的输入，请检查文件与本机配置。",
                 }
 
     ordered_results = {did: raw_results[did] for did in targets}

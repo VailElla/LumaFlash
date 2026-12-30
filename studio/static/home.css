@@ -166,3 +166,6 @@ body:has(#practice[hidden]) #appVersion:not([hidden])+.rail-footer {margin-top:0
 #mountChoices [aria-pressed=true] {color:var(--rust);box-shadow:inset 0 0 0 1px currentColor}
 #pairingSourceAdvisory {margin:0 0 18px}
 #automatic:not([hidden]):has(~.manual-source) {border-top-color:var(--accent)}
+
+#mountChoices {flex-wrap:wrap}
+#mountChoices button {flex:0 0 auto}

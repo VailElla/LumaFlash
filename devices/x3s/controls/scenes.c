@@ -4,6 +4,7 @@
 #include <stddef.h>
 #include "detail.h"
 #include "eligibility.h"
+#include "../../shared/scene_capture.h"
 
 typedef uint8_t u8;
 typedef uint16_t u16;
@@ -134,13 +135,21 @@ static void capture(Scene *s, unsigned index) {
         if (!(src->flags & SHOW)) continue;
         ++s->selected;
         s->groups[i] = *src;
+        Group *g = s->groups + i;
+        g->lamp = lf_scene_lamp(g->lamp, g->lamp & 128);
+        g->mode = lf_scene_mode(g->mode, g->flags, i, ttl_addresses(HW->ttl_groups));
+        int usable = g->power <= 130 || g->power == 255 ||
+                     (g->power == 254 && *HW->has_od == 1 && (*HW->od_choice & 254) == 0xb4);
+        g->power = lf_scene_power(g->power, g->mode == MANUAL && (g->flags & ARMED),
+                                  usable, *HW->minimum);
         s->groups[i].prop &= 1;
         unsigned slot = i + (i >= 6);
         s->manual[i] = DETAIL->zoom[slot];
         s->cct[i] = DETAIL->cct[slot];
     }
-    s->zoom = HW->zoom[0];
+    unsigned mm = HW->zoom[0];
     s->auto_zoom = HW->zoom[1];
+    s->zoom = lf_scene_zoom(mm, s->auto_zoom, mm >= 24 && mm <= 200, 24);
     s->crc = preset_crc16(s->groups, sizeof(*s) - 8);
 }
 

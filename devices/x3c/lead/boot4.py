@@ -1,7 +1,7 @@
 import sys, struct
 sys.path.insert(0,'../emu')
 from machine import Machine
-IMAGE='../firmware/X3_C_v1.38_app.bin'
+IMAGE='../firmware/X3_C_app.bin'
 m=Machine(image=IMAGE, log_fn=lambda s: None, trace=True, trace_max=200000)
 try:
     m.uc.mem_map(0x1FFFC000,0x1000)

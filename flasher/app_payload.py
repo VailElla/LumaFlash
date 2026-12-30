@@ -17,7 +17,7 @@ from .file_lock import slot_lock
 # Every resource must be present. No Python, native libraries, configuration,
 # device images or links are accepted in a hot update.
 STATIC_FILES = frozenset("""
-    app.js app_updates.js appearance.js bench-model.js favicon.svg favicon-dark.svg favicon-mono.svg fw_official.js home.css home.html home.js
+    app.js app_updates.js appearance.js i18n.js messages.json bench-model.js favicon.svg favicon-dark.svg favicon-mono.svg fw_official.js home.css home.html home.js
     index.html lab.js lights.js lights.svg practice.css practice.js rotary.js station.js styles.css
     surface.css surface.js workshop.js library_updates.js
 """.split())

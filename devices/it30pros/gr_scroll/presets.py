@@ -805,6 +805,41 @@ def verify_both_temperatures(image):
     return {"rows": 9, "record_bytes": 72, "rejected": 6, "separate": True}
 
 
+def verify_off_after_low(image):
+    """An OFF row can retain a manual value that needs LOW to fire."""
+    from menu import FLAGS
+
+    d = Panel(image)
+    d.u.mem_write(FLAGS, bytes([32]))
+    d.drain()
+    d.select("AD1")
+    d.drain()
+    d.detail("D")
+    d.manual()
+    d.drag(155, 30, 66, 30, 5)
+    check(d.label(VALUE) == "1/8192", "Missing LOW setup")
+    d.key(VALUE)
+    check(d.mode() == "OFF", "D did not turn off")
+    d.back()
+    d.drain()
+    d.u.mem_write(FLAGS, bytes([0]))
+    d.drain()
+    d.presets()
+    before = d.live()
+    d.action(SAVE)
+    d.action(USE)
+    check(d.summary(P1) == "AD1" and len(d.flash.programs) == RECORD // WORD,
+          "Unused D power blocked save")
+    check(d.live() == before and not d.frames, "Save changed live groups")
+    d = Panel(image, d.flash.contents())
+    d.drain()
+    d.presets()
+    d.action(USE)
+    check(not d.rd(POPUP) and d.rd(STATE + 16 + 3, 1) == 2, "Cold recall armed D")
+    check(d.rd(STATE + 32 + 3, 1) == 70, "Inactive D retained a LOW-only value")
+    return {"disabled": "D", "cold_recall": True}
+
+
 def verify_group_limits(image):
     """A saved manual code can never opt another group or the controller in."""
     from menu import FLAGS
@@ -848,6 +883,7 @@ def verify_group_limits(image):
 
 def verify_presets(image, output=None):
     return {
+        "off_after_low": verify_off_after_low(image),
         "power_policy": verify_group_limits(image),
         "dual_temperature": verify_both_temperatures(image),
         "confirmation": verify_confirmations(image, output),

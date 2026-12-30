@@ -3,7 +3,7 @@
 
 用法：
     python tools/build_mask.py --key 0xD4EC --verify
-    python tools/build_mask.py --key 0xD4EC --image devices/ad200proii/firmware/AD200ProII_V1.05.bin
+    python tools/build_mask.py --key 0xD4EC --image devices/ad200proii/firmware/AD200ProII_app.bin
     python tools/build_mask.py --key 0xD4EC --compare examples/AD200ProII_V1.05_keyD4EC_mask.bin
 """
 

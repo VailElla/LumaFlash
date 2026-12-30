@@ -26,7 +26,7 @@ SPEC = {
     "model": "V860III-S",
     "mount": "Sony",
     "firmware_version": "V9.1.2",
-    "fw_filename": "V860IIIS_V1.1.bin",
+    "fw_filename": "V860IIIS_app.bin",
     "image_size": 79300,
     "sha256": "bdc8f3547808d121f15a6c58b9363c5792c957c2dce2a16b203276ab078d0b20",
     "sync_fn": 0x080115B8,

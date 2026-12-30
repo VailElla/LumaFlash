@@ -122,7 +122,11 @@ class LibraryUpdates(unittest.TestCase):
 
     def test_unified_tag_preserves_signed_incremental_library_and_activation(self):
         from flasher import release_contract as contract
-        version = contract.normalized(self.next.catalog.version)
+        self.seed = bundle(self.root, "2026.12.30.1", 1)
+        self.next = bundle(self.root, "26.12.31.1", 2)
+        self.client = updates.Updates(self.cache, self.seed, self.fetch)
+        self.publish(self.seed, self.next)
+        version = self.next.catalog.version
         tag = contract.PREFIX + version
         names = set().union(*(contract.required(version)[role] for role in ("app", "full", "patch")))
         asset_name = updates.delta_name(self.next.catalog.version, self.seed.catalog.digest)

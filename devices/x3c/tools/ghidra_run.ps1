@@ -28,7 +28,7 @@ $PROJ = 'D:\ghidra_project'
 $PROJNAME = 'X3C'
 $SCRIPTS = 'D:\ghidra_scripts'
 $FWDIR = 'D:\ghidra_out'
-$MAINBIN = 'C:\x3c\X3_C_v1.38_app.bin'
+$MAINBIN = 'C:\x3c\X3_C_app.bin'
 $BLOBBIN = 'C:\x3c_tools\hotshoe_blob.bin'
 
 function Ensure-Setup {
@@ -103,7 +103,7 @@ $manifest = [ordered]@{
   jdk         = 'D:\jdk25'
   scripts     = 'D:\ghidra_scripts'
   programs    = [ordered]@{
-    main    = [ordered]@{ name = 'X3_C_v1.38_app.bin'; base = '0x08004800'; file = 'C:\x3c\X3_C_v1.38_app.bin' }
+    main    = [ordered]@{ name = 'X3_C_app.bin'; base = '0x08004800'; file = 'C:\x3c\X3_C_app.bin' }
     hotshoe = [ordered]@{ name = 'hotshoe_blob.bin'; base = '0x08002000'; file = 'C:\x3c_tools\hotshoe_blob.bin' }
   }
 }

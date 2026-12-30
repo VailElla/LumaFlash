@@ -42,6 +42,7 @@ Godox 168x96 点阵屏热靴机顶闪光灯：
 """
 from __future__ import annotations
 
+import display_version as dv
 import hashlib
 import os
 from pathlib import Path
@@ -1507,13 +1508,6 @@ def _build_cfn_hdr_code(hdr_start: int, hdr_end: int, dg16: int, orig_cnt: int) 
     a.emit16(0x272A)                 # movs r7, #0x2A (保留原版 r7 契约)
     a.b(hdr_end)
 
-    a.label("sb_clamp")
-    a.emit16(0x7800, 0x2800 | orig_cnt)  # ldrb r0,[r0]; cmp r0,#orig_cnt
-    a.bcc(3, "sb_ok")                    # blo sb_ok
-    a.emit16(0x2000 | (orig_cnt - 1))    # movs r0,#(orig_cnt-1)
-    a.label("sb_ok")
-    a.emit16(0x2102, 0x4770)             # movs r1,#2; bx lr
-
     a.label("draw_str_r")
     a.emit16(0xB500)                 # push {lr}
     a.label("ds_lp")
@@ -1527,12 +1521,9 @@ def _build_cfn_hdr_code(hdr_start: int, hdr_end: int, dg16: int, orig_cnt: int) 
 
     a.pad4_zero()
     a.label("tbl_hdr")
-    # Ver 9.1.2 (x=0x76..0xA1, right edge <= 166 < 168) + C.Fn (原版 x=25,32,35,42)
-    a.bytes_data(bytes([
-        0x76, 0x1F, 0x7D, 0x28, 0x84, 0x35,
-        0x8D, 0x09, 0x94, 0x40, 0x97, 0x01, 0x9E, 0x40, 0xA1, 0x02,
-        25, 0x0C, 32, 0x40, 35, 0x0F, 42, 0x31, 0xFF,
-    ]))
+    # x=94..167 at maximum length. C.Fn ends before column 50.
+    header = dv.table(168, 7, 3) + bytes([25, 0x0C, 32, 0x40, 35, 0x0F, 42, 0x31, 0xFF])
+    a.bytes_data(header.ljust(33, b"\0"))
     a.label("tbl_ext_key")
     a.bytes_data(bytes([0x15, 0x14, 0x1C, 0x0E, 0x23, 0x22, 0xFF]))  # KEY (7B)
     a.label("tbl_ext_opt")
@@ -3246,13 +3237,6 @@ def build_all_patches(
         f"cfn_draw 顶栏 @0x{ext['hdr_start']:08X} ({len(hdr_blob)}/{ext['hdr_end'] - ext['hdr_start']} B): Ver 9.1.2 + C.Fn + sb_clamp + 字表",
     ))
     patches.append((
-        ext["sb_loop"],
-        orig_rom[_off(ext["sb_loop"]) : _off(ext["sb_loop"]) + 4],
-        _t_bl(ext["sb_loop"], hdr_lbl["sb_clamp"]),
-        f"cfn_draw 滚动条防越界 @0x{ext['sb_loop']:08X} -> sb_clamp(0x{hdr_lbl['sb_clamp']:08X})",
-    ))
-
-    patches.append((
         ext["p0_s"],
         orig_rom[_off(ext["p0_s"]) : _off(ext["p0_s"]) + len(p0_blob)],
         p0_blob,
@@ -3260,6 +3244,22 @@ def build_all_patches(
     ))
 
     p0c_blob, p0c_lbl = _build_p0_cave_code(spec, dm, ext, hdr_lbl, max_idx, overdrive_11, anti_replay=anti_replay)
+    # Relocate the existing 12-byte scrollbar clamp into unused page-0
+    # space. Which of the two adjacent regions has room depends on the board.
+    clamp = struct.pack("<6H", 0x7800, 0x2800 | ext["orig_cnt"], 0xD300,
+                        0x2000 | (ext["orig_cnt"] - 1), 0x2102, 0x4770)
+    for start, used, limit in (
+        (ext["p0_s"], len(p0_blob), ext["p1_tramp"]),
+        (ext["p0_cave"], len(p0c_blob), ext["p0_cave"] + ext["p0_cave_sz"]),
+    ):
+        address = start + used
+        if address % 2 == 0 and address + len(clamp) <= limit:
+            patches.append((address, orig_rom[_off(address):_off(address) + len(clamp)], clamp, "C.Fn 滚动条限幅"))
+            loop = ext["sb_loop"]
+            patches.append((loop, orig_rom[_off(loop):_off(loop) + 4], _t_bl(loop, address), "C.Fn 滚动条入口"))
+            break
+    else:
+        raise ValueError("C.Fn scrollbar clamp exceeds both page-0 regions")
     patches.append((
         ext["p0_cave"],
         orig_rom[_off(ext["p0_cave"]) : _off(ext["p0_cave"]) + len(p0c_blob)],
@@ -3685,7 +3685,8 @@ def apply_spec(
     from . import speedlite_pages
     extension = speedlite_pages.attach(spec, data, _dm, _ext, patches, norm_opts["led_mgr"],
                                        norm_opts["unlock_1024"], norm_opts["led_flash_mode"], key,
-                                       norm_opts["anti_replay"], int(norm_opts["tx_id"]))
+                                       norm_opts["anti_replay"], int(norm_opts["tx_id"]),
+                                       native=bool(norm_opts.get("native_ttl", True)))
     buf = bytearray(data)
     written: set[int] = set()
     log: list[dict] = []
@@ -4135,10 +4136,10 @@ def verify_dotmatrix_and_extended(
     fb_p3_pat, _, _ = _run_cfn_draw(patched, 3, 1, val_edit=1)
     fb_p3_org, _, _ = _run_cfn_draw(orig_disk, 3, 1, val_edit=1)
     hdr_gl = [(x, GLYPH_TO_CHAR.get(g, "?")) for r, x, g, _s in gl_p0 if r == 0]
-    ver_str = "".join(c for x, c in sorted(hdr_gl) if x >= 0x70)
-    cfn_str = "".join(c for x, c in sorted(hdr_gl) if x < 0x70)
-    ver_xs = [x for x, _c in sorted(hdr_gl) if x >= 0x70]
-    ver_ok = (ver_str == "Ver9.1.2") and (cfn_str == "C.Fn") and (max(ver_xs) <= 0xA1)
+    ver_str = "".join(c for x, c in sorted(hdr_gl) if x >= 90)
+    cfn_str = "".join(c for x, c in sorted(hdr_gl) if x < 90)
+    ver_xs = [x for x, _c in sorted(hdr_gl) if x >= 90]
+    ver_ok = (ver_str == dv.TEXT) and (cfn_str == "C.Fn") and (max(ver_xs) <= 0xA1)
     p0_body_ok = (
         fb_p0_pat[336:] == fb_p0_org[336:]
         and fb_p1_pat[336:] == fb_p1_org[336:]

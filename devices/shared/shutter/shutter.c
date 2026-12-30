@@ -64,7 +64,11 @@ static void unlock(unsigned previous) {
 #else
 #define K_PRELOAD (K_IT30 ? 0x16 : 0x15)
 #define INDEX (0x19 - (!K_IT30 && K_MOUNT_C))
-#define PIN_HIGH (K_IT30 ? W(0x40020010) & (1u << 10) : W(0x40020410) & (1u << 12))
+#ifdef K_MANUAL_FN
+#define PIN_HIGH (W(K_GPIO) & K_MASK)
+#else
+#define PIN_HIGH (W(0x40020010) & (1u << 10))
+#endif
 #define RADIO_BLOCKED (B(K_IT30 ? 0x20000079 : 0x20000035) & 128)
 #endif
 #define GR_FLAGS B(0x2001ff94u)
@@ -157,7 +161,13 @@ void shot_input(unsigned value) {
 }
 #endif
 
+#ifdef K_MANUAL_FN
+void shot_contact(unsigned admitted);
+#define RELEASE_HELD() shot_contact(1)
+#else
 void shot_contact(void);
+#define RELEASE_HELD() shot_contact()
+#endif
 
 /* The displaced call is common to all accepted B commands. The checksum
  * and packet length have already been checked by the native byte parser. */
@@ -193,13 +203,19 @@ __attribute__((used, noinline)) static unsigned begin(void) {
         } else if (phase != MANUAL) R->phase = CANCELLED;
         unlock(previous);
         retire_preload();
-        if (fire) shot_contact();
+        if (fire) RELEASE_HELD();
         return 1;
     }
     if (K_IT30 && K_GR) COMMITTED = 0;
     if (op == 0xb6 && camera && !legacy) {
         unsigned previous = lock();
+#ifdef K_MANUAL_FN
+        /* An ordinary M contact can arrive while the B6 bytes are still
+         * being collected. Only this checksum-accepted packet can use it. */
+        R->phase = LOCAL_TAG == EDGE_TAG && W(K_CLOCK) - R->started <= 250u ? PENDING : PREPARING;
+#else
         R->phase = PREPARING;
+#endif
         R->started = K_CLOCK ? W(K_CLOCK) : 0;
         R->channel = role == 0 ? B(K_FEC) : B(K_CHANNEL);
         R->id = B(K_ID);
@@ -224,6 +240,9 @@ __attribute__((used, noinline)) static unsigned begin(void) {
 #endif
     } else if (op == 0xb7 || (K_DOCK && op == 0xc7)) {
         if (K_DOCK && op == 0xc7) LOCAL_TAG = 0;
+#ifdef K_MANUAL_FN
+        R->started = W(K_CLOCK);
+#endif
         R->phase = CANCELLED;
         retire_preload();
     } else if (!camera || legacy) {
@@ -266,7 +285,11 @@ unsigned shot_pin(void) {
 #elif K_COMPACT
     return W(0x40021010);
 #else
-    return K_IT30 ? W(0x40020010) : W(0x40020410);
+#ifdef K_MANUAL_FN
+    return W(K_GPIO);
+#else
+    return W(0x40020010);
+#endif
 #endif
 }
 #endif
@@ -277,6 +300,13 @@ static void dispatch(int deferred) {
         retire_preload();
         return;
     }
+#ifdef K_DIGITAL_FN
+    if (!((unsigned (*)(void))(K_DIGITAL_FN | 1u))()) {
+        R->phase = CANCELLED;
+        retire_preload();
+        return;
+    }
+#endif
     R->phase = FIRING;
     /* Normally re-enter the entire native contact routine. A short
      * already-sampled pulse can be gone by the end of the packet. In
@@ -339,12 +369,18 @@ __attribute__((naked)) void shot_route(void) {
         "ldr pc,=" STR(K_ROUTE_M) "+1\n 2: ldr pc,=" STR(K_ROUTE_D) "+1\n .ltorg");
 }
 
+#ifdef K_MANUAL_FN
+static int manual_ready(void) {
+    /* All-Shoot belongs to the digital extension. Only a user-selected
+     * ONE round may enter the same base used by a plain X-sync build. */
+    if (W(0x1000ff80) == 0x56463032 && W(0x1000ffe4) == 0x41534f4e) return 0;
+    return ((int (*)(void))(K_READY_FN | 1u))();
+}
+#else
 static int manual_ready(void) {
     if (B(K_READY) != 1 || B(K_SHOT) || B(K_BUSY) || RADIO_BLOCKED ||
         PIN_HIGH || MULTI || (B(K_SHOE_MODE) & 16) || PRELOAD) return 0;
-    if (K_IT30 || K_COMPACT) {
-        if (B(K_SHOOT)) return 0;
-    } else if (W(0x1000ff80) == 0x56463032 && W(0x1000ffe4) == 0x41534f4e) return 0;
+    if (B(K_SHOOT)) return 0;
     if (!TX) return !B(K_ROLE) && (B(K_SHOE_MODE) & 3) == 1;
     for (unsigned i = 0; i < K_SLOTS; ++i) {
         unsigned mode = B(K_SHOE_MODE + 1 + i);
@@ -358,13 +394,10 @@ static int manual_ready(void) {
         for (unsigned i = 0; i < 5; ++i)
             if ((i < first || i >= first + count) && B(0x2001fef0u+i) && !B(0x2001feb0u+i)) return 0;
     }
-#elif K_GR && !K_MOUNT_C
-    /* The fifth external group is only metered with an explicit Gr E
-     * choice. Otherwise this old extension byte can legitimately be zero. */
-    if (B(0x1000fd18 + 148) && (B(0x1000fd18) & 16) && !B(K_SHOE_MODE+6)) return 0;
 #endif
     return 1;
 }
+#endif
 #elif K_DOCK
 static int manual_ready(void) {
     /* The dock still checks the complete D2 receipt inside K_CONTACT. */
@@ -405,10 +438,35 @@ static int hold_edge(unsigned phase) {
 
 /* Called after EXTI, wake and camera input checks. The edge is consumed
  * before entering a flash routine, even if another edge arrives there. */
+#ifdef K_MANUAL_FN
+void shot_contact(unsigned admitted) {
+#else
 void shot_contact(void) {
+#endif
     unsigned previous = lock();
     unsigned phase = R->phase;
     int legacy = LEGACY;
+#ifdef K_MANUAL_FN
+    /* Never let a partial packet fall through to the native manual fork.
+     * A closed or cancelled round only releases control after 250 ms
+     * of inactivity, and still needs a new fully qualified closure. */
+    if (!legacy && (phase == IDLE || phase == MANUAL ||
+            ((phase == CLOSED || phase == CANCELLED) && W(K_CLOCK) - R->started > 250u))) {
+        if (B(K_SHOE + INDEX)) {
+            if (admitted) hold_edge(phase);
+            unlock(previous);
+            return;
+        }
+        unsigned allowed = admitted && manual_ready();
+        unlock(previous);
+        if (allowed) ((void (*)(unsigned))(K_MANUAL_FN | 1u))(1);
+        return;
+    }
+    if (legacy && !admitted && phase != PREPARING && phase != PENDING && phase != ARMED) {
+        unlock(previous);
+        return;
+    }
+#endif
     if (legacy && hold_edge(phase)) {
         unlock(previous);
         return;
@@ -431,6 +489,11 @@ void shot_contact(void) {
             retire_preload();
             return;
         }
+#ifdef K_MANUAL_FN
+        int allowed = admitted && manual_ready();
+        unlock(previous);
+        if (allowed) ((void (*)(unsigned))(K_MANUAL_FN | 1u))(1);
+#else
         unsigned now = W(K_CLOCK);
         if (!manual_ready() || (phase == MANUAL && now - R->started < 10u)) {
             unlock(previous);
@@ -440,6 +503,7 @@ void shot_contact(void) {
         R->phase = MANUAL;
         unlock(previous);
         CALL(K_CONTACT);
+#endif
         return;
     }
     if (phase == MANUAL) R->phase = phase = IDLE;
@@ -472,12 +536,16 @@ __attribute__((used, noinline)) static void finish(void) {
     /* C/N calculate the normal pulse in a periodic job. A shutter
      * interrupt can preempt that job, so run the same calculation after
      * the last camera byte while the edge can still only be latched.
-     * Other mounts compute in the head dispatcher. */
-    if (K_CALCULATE && ON_CAMERA && (R->phase == PREPARING || R->phase == PENDING)
+     * Other mounts compute in the head dispatcher. Keep the stock local
+     * refresh, and include an enabled TTL head on an enhanced sender.
+     * The selected protocol alone can outlive an optional firmware build. */
+    if (K_CALCULATE && (R->phase == PREPARING || R->phase == PENDING)
         && MAIN && B(K_SHOT) != 26 && !(B(K_SHOE_MODE) & 3)
 #if K_DOCK
         && (K_MOUNT == 1 || K_MOUNT == 2)
 #endif
+        && (ON_CAMERA || (TX && !B(K_SHOE_MODE + 1) && B(K_HEAD_ENABLE) &&
+            B(K_HEAD_CODE) != 0xff && PROTOCOL == K_HEAD_LINEAR))
     ) CALL(K_CALCULATE);
     unsigned previous = lock();
     unsigned phase = R->phase;

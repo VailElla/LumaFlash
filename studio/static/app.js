@@ -240,7 +240,7 @@ const Bench = (() => {
       const active = tab.hash.slice(1) === name;
       if (active) {
         tab.setAttribute("aria-current", "page");
-        $("place").textContent = $("title").textContent = tab.textContent;
+        $("place").textContent = $("title").textContent = LumaLanguage.source(tab);
         if (window.innerWidth <= 860) tab.scrollIntoView({block:"nearest", inline:"nearest"});
       } else tab.removeAttribute("aria-current");
     }

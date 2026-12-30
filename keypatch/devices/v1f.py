@@ -26,7 +26,7 @@ SPEC = {
     "model": "V1F",
     "mount": "Fujifilm",
     "firmware_version": "V9.1.2",
-    "fw_filename": "V1F_V1.3.bin",
+    "fw_filename": "V1F_app.bin",
     "image_size": 79352,
     "sha256": "8b84e5b631df274f7314271cf82419aabd8524e073a031bc1d94c2b32e76fe22",
     "sync_fn": 0x08011244,

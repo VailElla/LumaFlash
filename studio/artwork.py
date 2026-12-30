@@ -75,7 +75,7 @@ def app_icon(folder: Path, platform: str) -> Path:
                 name = f"icon_{point}x{point}{suffix}.png"
                 image(point * scale, "mac").save(iconset / name)
         path = folder / "LumaFlash.icns"
-        subprocess.run(["iconutil", "-c", "icns", str(iconset), "-o", str(path)], check=True)
+        subprocess.run(["iconutil", "-c", "icns", str(iconset), "-o", str(path)], check=True, capture_output=True)
     elif platform == "win32":
         path = folder / "LumaFlash.ico"
         path.write_bytes(ico())
@@ -140,7 +140,7 @@ def install_mac_catalog(icon: Path, resources: Path, minimum: str) -> str | None
         "xcrun", "actool", str(catalog), "--compile", str(output), "--platform", "macosx",
         "--target-device", "mac", "--minimum-deployment-target", minimum, "--app-icon", icon.stem,
         "--output-partial-info-plist", str(output / "icons.plist"),
-    ], check=True)
+    ], check=True, capture_output=True)
     shutil.copyfile(output / "Assets.car", resources / "Assets.car")
     return icon.stem
 

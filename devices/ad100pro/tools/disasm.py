@@ -1,7 +1,7 @@
 ﻿#!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 """
-AD100pro_V1.2.bin static analysis (Cortex-M0 / STM32F0).
+AD100pro_app.bin static analysis (Cortex-M0 / STM32F0).
 
 Produces:
   out/functions.json   - recovered function table + call graph
@@ -17,7 +17,7 @@ from capstone import arm_const
 
 BASE = 0x08003000   # image load address (0x3000-byte bootloader precedes it)
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-FW = os.path.join(ROOT, 'firmware', 'AD100pro_V1.2.bin')
+FW = os.path.join(ROOT, 'firmware', 'AD100pro_app.bin')
 OUT = os.path.join(ROOT, 'out')
 
 ROM_SIZE = 0x10000          # 64 KiB flash

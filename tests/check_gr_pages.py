@@ -500,7 +500,9 @@ def check_it30(stock, reproduce):
                                              "touch_ui": gr, "ui_redesign": gr, "anti_replay": False})
             equal(verify_mode(paired, gr=gr, secure=False), 4, "two-mode build")
         from gr_updates import check as check_updates
+        from presets import verify_off_after_low
         for current in (image, plain):
+            verify_off_after_low(current)
             check_updates(hw.device, current)
         print(f"{hw.device}: Gr phase 3 replay passed")
 

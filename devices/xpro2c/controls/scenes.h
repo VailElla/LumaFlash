@@ -1,4 +1,5 @@
 #include "../../shared/scene_fields.h"
+#include "../../shared/scene_capture.h"
 /* A complete update contains all five slots. Two copies per page.
  * The native 0x0801e800 page stays read-only, including on first use.
  * A valid slot in the new bank has precedence over a legacy scene. */
@@ -102,12 +103,13 @@ static unsigned snapshot(unsigned slot) {
         if (!visible(i)) continue;
         volatile struct Row *r = &p->rows[i];
         r->mode = MODE(i);
-        r->power = POWER(i);
+        unsigned power = POWER(i);
+        r->power = lf_scene_power(power, r->mode == M, allowed(power), maximum());
         r->fec = FEC(i);
         r->zoom = ZOOM(i);
         r->lamp = LAMP(i);
         r->fixed = FIXED(i);
-        r->level = LEVEL(i);
+        r->level = lf_scene_lamp(LEVEL(i), r->lamp);
         if (!valid_row(r, i)) {
             leave(irq);
             return RANGE;

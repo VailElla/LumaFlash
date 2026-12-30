@@ -15,6 +15,8 @@ from unicorn.arm_const import (
     UC_ARM_REG_R2, UC_ARM_REG_R3, UC_ARM_REG_R4, UC_ARM_REG_R6, UC_ARM_REG_R10, UC_ARM_REG_SP,
 )
 
+import common
+import thumb_encoding as thumb
 from devices import load
 from families import x3pro_family as family
 from families.x3pro_layout import LAYOUTS
@@ -136,10 +138,14 @@ def runs(image):
     return result
 
 
+def image_path(name):
+    return Path(common.resolve_repo_path(load(name).SPEC.image, fallback_root=str(ROOT)))
+
+
 class LCD(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        if not any((ROOT / load(name).SPEC.image).is_file() for name in LIST):
+        if not any(image_path(name).is_file() for name in LIST):
             raise unittest.SkipTest("Local X3 Pro images unavailable")
         previous = sys.path[:]
         sys.path.insert(0, str(ROOT / "devices/x3pros/group_controls"))
@@ -149,12 +155,70 @@ class LCD(unittest.TestCase):
             sys.path[:] = previous
         cls.board = Board
 
+    def test_drawer_captions(self):
+        # Use the real TouchGFX resources. Exercise setLang on the same open
+        # drawer so a stale two-line icon position also fails the reverse trip.
+        for name, layout in LAYOUTS.items():
+            path = image_path(name)
+            if not path.is_file():
+                continue
+            mod = load(name)
+            data = mod.apply(path.read_bytes(), 0x5261)[0]
+            ex = mod.SPEC.extras
+            for mode, site in (("normal", None), ("legacy", ex.pdm_leg_caller), ("single", ex.pdm_sng_caller)):
+                q = self.board(data, device=name)
+                q.tick(16)
+                q.swipe(220, 10, 10, 410, ticks=True)
+                q.tick(32)
+                drawer = q.VIEW + layout.drawer - 6  # layout.drawer points at y
+                self.assertEqual(q.read(drawer + 6, 2), 0)
+                if site is not None:
+                    wrapper = thumb.decode_bl(data, site, mod.SPEC.base)
+                    self.assertIsNotNone(wrapper)
+                    q.call(wrapper, drawer)
+                for english in (1, 0):
+                    q.write(ex.g_sys_cfg + 9, english, 1)
+                    q.call(ex.pdm_setlang_tail - 0x10C, drawer, english)
+                    self.check_drawer(q, drawer, name, mode, english)
+
+    def check_drawer(self, q, drawer, name, mode, english):
+        frame = q.frame()
+        visible = double = 0
+        for i in range(9):
+            card = drawer + 0x58 + i * 0x37C
+            if not q.read(card + 0x25):
+                continue
+            visible += 1
+            with self.subTest(device=name, mode=mode, english=english, slot=i):
+                x, y, w, h = struct.unpack("<4h", q.cpu.mem_read(card + 4, 8))
+                label = card + (0x2EC if english else 0x334)
+                tx, ty, tw, th = struct.unpack("<4h", q.cpu.mem_read(label + 4, 8))
+                icon = card + 0x2C0
+                iy, ih = struct.unpack("<h2xh", q.cpu.mem_read(icon + 6, 6))
+                self.assertTrue(x < tx < tx + tw < x + w)
+                self.assertTrue(y < iy < iy + ih <= ty < ty + th < y + h)
+                self.assertLessEqual(abs((iy - y) - (y + h - ty - th)), 2)
+                # Both lines must actually draw. Include dark inactive
+                # captions but exclude the grey card background.
+                double += th == 72
+                pitch = 36 if english else 39
+                for top in range(ty, ty + th, pitch):
+                    line = ink(frame, (tx, top, tx + tw, top + pitch), 52)
+                    bounds = line.getbbox()
+                    self.assertIsNotNone(bounds)
+                    left, upper, right, bottom = bounds
+                    self.assertGreaterEqual(bottom - upper, 19)
+                    self.assertLessEqual(abs(2 * (tx - x) + left + right - w), 6)
+                    self.assertGreaterEqual(y + h - top - bottom, 8)
+        self.assertGreaterEqual(visible, 8 if mode == "normal" else 5)
+        self.assertEqual(double, english)
+
     def test_manual_to_ttl(self):
         # The sign, digits and meter are separate widgets. Compare against
         # a clean TTL card, not just the text buffer (a missing dot draws '?').
         for name, layout in LAYOUTS.items():
             mod = load(name)
-            path = ROOT / mod.SPEC.image
+            path = image_path(name)
             if not path.is_file():
                 continue
             for controls in (False, True):
@@ -185,7 +249,7 @@ class LCD(unittest.TestCase):
                                         f"TTL pixels changed after M={power}, FEC={fec}")
 
     def test_firmware(self):
-        available = {name: ROOT / load(name).SPEC.image for name in LIST}
+        available = {name: image_path(name) for name in LIST}
 
         class Screen(self.board):
             def __init__(self, image, device, *, page="list", level=0xFE, decimal=False, focus=0):

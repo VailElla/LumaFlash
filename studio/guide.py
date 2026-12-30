@@ -25,7 +25,8 @@ import antireplay
 import devices
 import feature_catalog as features
 import target_identity
-from flasher import local_patch, online
+from flasher import local_patch, online, v100_catalog
+from flasher.v100_catalog import image as v100_image
 from flasher.firmware_probe import check_compatibility, inspect_firmware
 from flasher.usb_transport import DeviceInfo
 
@@ -81,6 +82,7 @@ def models():
             "base": Path(info["image"]).name,
             "shared_input": fw_fetcher.has_public_input(name),
             "panel": name in features.X3_PRO,  # Legacy split package / optional local panel only.
+            "dualTtlDefault": name == "x3pron" and common.normalize_options(info)["native_ttl"],
             "supportsContinuous": bool(features.continuous_help(name)),
             "continuous": features.continuous_help(name),
             "standardHelp": features.standard_help(name),
@@ -99,7 +101,19 @@ def models():
     return rows
 
 
+def _single():
+    # A selectable edition, not a new device, input, or practice profile.
+    return dict(id=v100_image.TARGET, name=v100_image.TITLE, role="闪光灯", family="V100",
+                category="机顶闪", generation="G3", version="M", board="", mount="", base="",
+                container=False, local=False, panel=False, supportsContinuous=False, continuous="",
+                standardHelp=v100_catalog.HELP, singleContact=True,
+                descriptor=dict(size=v100_image.SIZE, offset=v100_image.OFFSET,
+                                header=v100_image.HEADER.hex(), end=v100_image.END.hex()))
+
+
 def target(name):
+    if name == v100_image.TARGET:
+        return _single()
     if not isinstance(name, str) or name not in models():
         raise ValueError("请先选择设备型号和版本。")
     return models()[name]
@@ -167,7 +181,8 @@ def bundled_targets():
     path = pack_path()
     if not path.is_file():
         return set()
-    return {entry["id"] for entry in _bundle(path)[1]["targets"]}
+    doc = _bundle(path)[1]
+    return {entry["id"] for entry in doc["targets"]} | ({v100_image.TARGET} if v100_catalog.FIELD in doc else set())
 
 
 def model_catalog():
@@ -176,7 +191,10 @@ def model_catalog():
 
     try:
         library = fw_official_feed.library()
-        full = library.active.catalog.targets if library else None
+        catalog = library.active.catalog if library else None
+        full = set(catalog.targets) if catalog else None
+        if catalog and isinstance(catalog.single, dict):
+            full.add(v100_image.TARGET)
     except (OSError, ValueError, zipfile.BadZipFile):
         # A broken installation must not enable a silent online fallback.
         full = {}
@@ -184,12 +202,18 @@ def model_catalog():
         bundled = bundled_targets()
     except (OSError, ValueError, zipfile.BadZipFile):
         bundled = set()
-    return dict(models=list(models().values()), offline=bool(bundled),
+    return dict(models=list(models().values()), v100Single=_single(), offline=bool(bundled),
                 bundledTargets=sorted(bundled), libraryTargets=sorted(full) if full is not None else None)
 
 
 def _offline(row, source, *, panel=False):
     raw, doc = _bundle(pack_path())
+    if row["id"] == v100_image.TARGET:
+        entry = doc.get(v100_catalog.FIELD)
+        if not entry or panel:
+            raise ValueError("当前更新包没有 V100 单触点，请直接导入完整文件。")
+        reference, version = _offline(target(v100_catalog.REFERENCE), source)
+        return v100_catalog.materialize(entry, reference.raw_bytes), version
     entry = _release_entry(doc, row)
     panel = panel and "lumasync" in entry  # Archived split package only.
     if panel:
@@ -206,7 +230,12 @@ def _offline(row, source, *, panel=False):
 def _online(row, source, pinned, *, panel=False):
     client = online.OnlineFirmware(cache_dir())
     catalog = client.patch_catalog()
-    entry = _release_entry(catalog, row)
+    if row["id"] == v100_image.TARGET:
+        entry = next((r for r in catalog["targets"] if r["id"] == row["id"]), None)
+        if not entry:
+            raise ValueError("当前更新包没有 V100 单触点，请直接导入完整文件。")
+    else:
+        entry = _release_entry(catalog, row)
     panel = panel and "lumasync" in entry
     digest = (entry["lumasync"] if panel else entry)["sha256"]
     if pinned and pinned != digest:
@@ -231,27 +260,27 @@ _N_INPUTS = {
 
 # Outputs verified with the family verifier and simulated G3 transport.
 # Keep the one-click flow deterministic without invoking a native emulator
-# inside the desktop HTTP worker. Regenerate these pins when changing builds.
+# inside the desktop HTTP worker. The fixed release field is verified separately below.
 _N_OUTPUTS = {
     _N_CURRENT: (
-        "cfb7ee449fa23ca3473b21def9f6f9285f91ece21a5adc7bb9996c9ecd2517a3",
-        "4d93968a33f696f870dd2b07ae456712c017afde8303107361b09c992a000d38",
+        "5b3227cd3daf1e2d753397020fb91ff9f85bb8f2117a25dffafe31507fb188d1",
+        "c67a982403a027d1cdab23cf686946b9ceacf7ebbf66f1943dad3a4ef6886530",
     ),
     local_patch.X3_PRO_SOURCES["x3pron"].digest: (
-        "c5ce1e4b4cf0d1040f7d729670a523f5b0d684a228dc80b5ec7aa7d43afa76e7",
-        "98bb5705a7ba6c0420a1825d805684d7e4a7cab691ce73ae9f26b1d526ca1e64",
+        "10a026b6401af03dcd6a7c8c36d045e3c4784bf5d0fc9c789f2fe520fb27b440",
+        "c6bfb44128bd7e1b9525f1b0a9b9de6ae92971c9c3a13745e6d2d8694d21a3a9",
     ),
 }
 
 
 _N_TTL_OUTPUTS = {
     _N_CURRENT: (
-        "92383aec7d6c8c49a245e6c4b28e499ddce2de957c5915125b7bc37ed9cd9048",
-        "9fbfe68faddc65a341a25ca45411ad638283ba23a3bb99982d13deed73bec630",
+        "f1ef90415d312d4ca4fc4d2327cfeafecc5597827c90f1b16ae88bd7ed7d81e1",
+        "3f5effeeb91a9b45c2fbae1cc8aaa8c194751a5cf2b4d7337bb9eefe29d009c0",
     ),
     local_patch.X3_PRO_SOURCES["x3pron"].digest: (
-        "d4f97f5b8bd672f6c7af4e8d8cb4baf9c6bc49c7bde05799b5fbafbfb13691c0",
-        "99de14c6c23b263c130ce0b47ea8267ded63cf0dfa88bf6b9b87147ecf1e4bc7",
+        "e720564a2f1716c6d2fb24405fc0838dba38f58c19e7cb840ca69c43fd1501e9",
+        "a707049e0e31723ca9acd8604d50a4da6873a98b1dd7dc670d581da6a3ac1e95",
     ),
 }
 
@@ -259,6 +288,24 @@ _N_TTL_OUTPUTS = {
 # Historical, already accepted exact images remain recognizable by their
 # whole-file digest. These records are never consulted when building.
 _N_HISTORICAL_OUTPUTS = {
+    # Before the shared X3 scene capture and LED drawer handoff.
+    "cfb7ee449fa23ca3473b21def9f6f9285f91ece21a5adc7bb9996c9ecd2517a3": (False, False),
+    "4d93968a33f696f870dd2b07ae456712c017afde8303107361b09c992a000d38": (False, True),
+    "c5ce1e4b4cf0d1040f7d729670a523f5b0d684a228dc80b5ec7aa7d43afa76e7": (False, False),
+    "98bb5705a7ba6c0420a1825d805684d7e4a7cab691ce73ae9f26b1d526ca1e64": (False, True),
+    "92383aec7d6c8c49a245e6c4b28e499ddce2de957c5915125b7bc37ed9cd9048": (True, False),
+    "9fbfe68faddc65a341a25ca45411ad638283ba23a3bb99982d13deed73bec630": (True, True),
+    "d4f97f5b8bd672f6c7af4e8d8cb4baf9c6bc49c7bde05799b5fbafbfb13691c0": (True, False),
+    # Before integrating six LED slots into the native group list.
+    "0986d9bffb520bd3c90342cc3d3e98075ee423afdf5ddd21a0171b7e15ae8f38": (False, True),
+    "6900239bcb8ef3e80bacfdeee466cab9d99aabb8c26368228fee1030b0aba516": (False, True),
+    "58e3c108ea2a0685b6ceafc5a34061979c98e4ec68855b5997d892d5e92863b4": (True, True),
+    "7f0aa91d5882dfdb96b927b5eea89bb19eea1db64da3f314f7e4ede19c271de2": (True, True),
+    # Before moving the independent LED controls to the quick menu.
+    "4d93968a33f696f870dd2b07ae456712c017afde8303107361b09c992a000d38": (False, True),
+    "98bb5705a7ba6c0420a1825d805684d7e4a7cab691ce73ae9f26b1d526ca1e64": (False, True),
+    "9fbfe68faddc65a341a25ca45411ad638283ba23a3bb99982d13deed73bec630": (True, True),
+    "99de14c6c23b263c130ce0b47ea8267ded63cf0dfa88bf6b9b87147ecf1e4bc7": (True, True),
     # Before the shared on-device TCM projection.
     "66d2820a8a43701a5996ce5aa19f8b1c1c03c4c81ef74e017ee3c2e05bdafc4d": (False, False),
     "97d9033167c33f3e97a80b4bc9994382faf42c2374738c16efc68bf8d1e9f0bf": (False, True),
@@ -307,11 +354,27 @@ _N_HISTORICAL_OUTPUTS = {
 }
 
 
-def _n_saved_output(digest):
+# Only the 28-byte UTF-16 field varies by release. Check every byte in
+# that field against the release and the rest against the reviewed pins.
+_N_VERSION_OFFSETS = {(False, False): 1711996, (False, True): 1717232,
+                      (True, False): 1717148, (True, True): 1722384}
+
+
+def _n_digest(raw, ttl, panel):
+    mod = devices.load("x3pron")
+    start = _N_VERSION_OFFSETS[ttl, panel]
+    version = mod.x3pro_family.version_text()
+    if raw[start:start + len(version)] != version:
+        return None
+    return local_patch.sha(raw[:start] + bytes(len(version)) + raw[start + len(version):])
+
+
+def _n_saved_output(digest, raw):
     for ttl, outputs in ((False, _N_OUTPUTS), (True, _N_TTL_OUTPUTS)):
-        for standard, linked in outputs.values():
-            if digest in (standard, linked):
-                return ttl, digest == linked, False
+        for panel in (False, True):
+            normalized = _n_digest(raw, ttl, panel)
+            if normalized and any(normalized == pair[panel] for pair in outputs.values()):
+                return ttl, panel, False
     saved = _N_HISTORICAL_OUTPUTS.get(digest)
     return (*saved, True) if saved is not None else None
 
@@ -331,7 +394,7 @@ def _n_image(mod, source, panel, ttl=False):
         raise ValueError("X3 Pro N 热靴内容发生变化，已停止制作。")
     result = image[:len(source)]
     expected = (_N_TTL_OUTPUTS if ttl else _N_OUTPUTS)[local_patch.sha(source)][panel]
-    return result, [(local_patch.sha(result) == expected, "X3 Pro N 输出 SHA-256")]
+    return result, [(_n_digest(result, ttl, panel) == expected, "X3 Pro N 输出 SHA-256")]
 
 
 def _build(row, source, *, panel, ttl=False):
@@ -368,7 +431,7 @@ def _build(row, source, *, panel, ttl=False):
     original = Path(row["base"])
     suffix = "LumaFlash"
     if nikon_pro:
-        suffix += ("_ttl_" if ttl else "_shoe_") + local_patch.sha(source)[:8]
+        suffix += ("_ttl_" if ttl else "_shoe_") + str(len(source))
     filename = f"{original.stem}_{suffix}_{row['id']}{original.suffix}"
     return inspect_firmware(image, filename=filename)
 
@@ -383,6 +446,36 @@ def _existing(row, source, filename, *, details=None):
     # A filename alone cannot distinguish AD200 Pro revisions or X2T boards.
     # Accept only an exact registered original or a verified prepared output.
     fw = inspect_firmware(source, filename=Path(str(filename)).name or row["base"])
+    if fw.v100_single and (row["id"] in v100_image.MODELS or row["id"] == v100_image.TARGET):
+        fw.flash_segments("G3")
+        if details is not None:
+            details["standardHelp"] = v100_catalog.HELP
+        return fw, "V100 单触点 · 本机文件 · 已核对完整性"
+    if row["id"] == v100_image.TARGET:
+        # The user can also import a known recovery image here. Identify the
+        # file by its complete digest, never infer a mount from USB strings.
+        import fw_official_feed
+        from devices.v100_thiery_delta import V100_DELTAS
+        for did in v100_image.MODELS:
+            original = V100_DELTAS[did]["stock_sha256"]
+            if fw.sha256 == original:
+                label = "已核对恢复文件"
+            elif fw.sha256 == V100_DELTAS[did]["target_sha256"]:
+                label = "RC9"
+            elif fw.sha256 == v100_image.PREVIOUS[did]:
+                label = "标准版 26.12.30.1"
+            else:
+                label = fw_official_feed.downloaded_label(target(did), fw, original)
+            if label:
+                title = target(did)["name"]
+                if details is not None:
+                    details["standardHelp"] = f"这是 {title} 专用的恢复文件。仅适用于对应的原设备。"
+                # Keep the verified source explicit through both USB scans.
+                # This authorization can never come from a request flag.
+                recovery = replace(fw, v100_recovery=did)
+                recovery.flash_segments("G3")
+                return recovery, f"{title} · 恢复 · {label}"
+        raise ValueError("需要含完整性校验的 V100 单触点文件或已登记的 V100 恢复文件。")
     mod = devices.load(row["id"])
     digest = hashlib.sha256(fw.raw_bytes).hexdigest()
     if digest == mod.DEVICE["sha256"] or (row["id"] == "x3pron" and digest == _N_CURRENT):
@@ -391,7 +484,7 @@ def _existing(row, source, filename, *, details=None):
     label = fw_official_feed.downloaded_label(row, fw, mod.DEVICE["sha256"], details=details)
     if label:
         return fw, label
-    if row["id"] == "x3pron" and (saved := _n_saved_output(digest)) is not None:
+    if row["id"] == "x3pron" and (saved := _n_saved_output(digest, fw.raw_bytes)) is not None:
         ttl, panel, historical = saved
         label = _LABELS["panel" if panel else "local"] + _n_label(ttl)
         return fw, label + (" · 历史构建" if historical else "")
@@ -416,16 +509,6 @@ def _existing(row, source, filename, *, details=None):
 
 # External baselines are the authors' original release assets. Their hashes
 # and the resulting image hashes come exclusively from the pinned change pack.
-_BASELINES = {
-    "it32": "it32-v1.18-x5-gr-test3/iT32_V1.18.bin",
-    "v100c": "v100-rc9-rtc-standby-test1/V100C_V1.11.bin",
-    "v100n": "v100-rc9-rtc-standby-test1/V100N_V1.05.bin",
-    "v100s": "v100-rc9-rtc-standby-test1/V100S_V1.06.bin",
-    "v100f": "v100-rc9-rtc-standby-test1/V100F_V1.03.bin",
-    "v100o": "v100-rc9-rtc-standby-test1/V100O_V1.04.bin",
-}
-
-
 def _automatic_input(row, spec, *, download=True):
     import fw_fetcher
 
@@ -459,10 +542,9 @@ def _automatic_input(row, spec, *, download=True):
     if name == "x3pron":
         digest, size = _N_CURRENT, inputs[_N_CURRENT]
     cache = folder / digest
-    if baseline and name in _BASELINES:
-        url = "https://github.com/ggssghatsys-beep/godox-low-power-firmware/releases/download/"
+    if baseline and name in fw_fetcher.BASELINES:
         try:
-            raw = online.download(url + _BASELINES[name], size)
+            raw = online.download(fw_fetcher.BASELINES[name], size)
         except (HTTPException, OSError, ValueError, RuntimeError) as exc:
             raise ValueError("暂时无法下载该版本的增强基线，请检查网络后重试。") from exc
     elif not baseline and fw_fetcher.has_public_input(name):
@@ -529,8 +611,9 @@ def prepare(body, *, details=None):
         return prepared
     row = target(body.get("id"))
     mode = body.get("mode")
-    ttl = body.get("nativeTtl", False)
-    if type(ttl) is not bool or (ttl and (row["id"] != "x3pron" or mode not in ("local", "panel", "auto"))):
+    dual_build = row["id"] == "x3pron" and mode in ("local", "panel", "auto")
+    ttl = body.get("nativeTtl", dual_build and row["dualTtlDefault"])
+    if type(ttl) is not bool or (ttl and not dual_build):
         raise ValueError("双芯片 TTL 试用仅适用于 X3 Pro N 自动准备或本机制作。")
     panel = body.get("panel", False)
     if type(panel) is not bool or (panel and (not row["panel"] or mode not in ("auto", "local", "online", "offline", "panel"))):
@@ -543,14 +626,17 @@ def prepare(body, *, details=None):
     offline = False
     if row["id"] == "x3pron" and mode in ("online", "offline"):
         raise ValueError("此更新包会修改旧版热靴。要保留热靴固件，请用本机制作并关闭双芯片 TTL。")
+    if row["id"] == v100_image.TARGET and mode in ("local", "panel"):
+        raise ValueError("请选择完整单触点文件，或从完整固件库获取。")
     if mode == "auto":
         if source is not None:
             raise ValueError("自动准备不接受上传文件。")
         if not pack_path().is_file():
             raise ValueError("缺少随附更新包，请安装完整桌面版。")
         _, doc = _bundle(pack_path())
-        entry = _release_entry(doc, row)
-        source, offline = _automatic_input(row, entry["patch"])
+        base_row = target(v100_catalog.REFERENCE) if row["id"] == v100_image.TARGET else row
+        entry = _release_entry(doc, base_row)
+        source, offline = _automatic_input(base_row, entry["patch"])
         if row["id"] == "x3pron":
             mode = "panel" if panel else "local"
             fw, label = _build(row, source, panel=panel, ttl=ttl), _LABELS[mode]
@@ -627,13 +713,17 @@ def validate_device(row, fw, dev):
 
 def practice_profile(body, selections=None):
     """Identify a local file without creating a flashable session or loading code."""
+    if body.get("id") == v100_image.TARGET:
+        raise ValueError("单触点版使用独立的离线回放，不支持品牌模拟面板。")
     row = target(body.get("id"))
     fw, label, _ = prepare(dict(id=row["id"], mode="file", data=body.get("data"),
                                 filename=body.get("filename", "")))
+    if fw.v100_single:
+        raise ValueError("单触点版不使用品牌模拟面板。")
     original = fw.sha256 == devices.load(row["id"]).DEVICE["sha256"] or (row["id"] == "x3pron" and fw.sha256 == _N_CURRENT)
     result = dict(firmware="original" if original else "patched", label=label, digest=fw.sha256)
     # A local receipt is sufficient for identification, never for emulation.
-    trusted = original or (row["id"] == "x3pron" and _n_saved_output(fw.sha256) is not None)
+    trusted = original or (row["id"] == "x3pron" and _n_saved_output(fw.sha256, fw.raw_bytes) is not None)
     release = None
     if not trusted and row["id"] in bundled_targets():
         manifest = _bundle(pack_path())[1]
@@ -691,6 +781,11 @@ def practice_selection(name, mode, *, download=True, key=PROFILE, options=None, 
         raise ValueError("无效的模拟固件版本。")
     if mode == "original":
         image = _practice_original(row, download=download)
+    elif name == "x3pron" and key == PROFILE and not options and not private:
+        # Both supported layouts use the same default builder as the desktop wizard.
+        base = _practice_original(row, download=download)
+        image = _build(row, base, panel=True, ttl=row["dualTtlDefault"]).raw_bytes
+        x3pro_legacy_compat = devices.load(name).SPEC.dual_send
     elif (key == PROFILE and not options and not private
           and name not in features.X3 | features.X3_PRO | features.RELAY
           and name in bundled_targets()):
@@ -704,16 +799,9 @@ def practice_selection(name, mode, *, download=True, key=PROFILE, options=None, 
             if local_patch.sha(data) == digest:
                 return Selection(name, mode, data, digest, release)
         base = _automatic_input(row, entry["patch"], download=download)[0]
-        if name == "x3pron" and local_patch.sha(base) == _N_CURRENT:
-            # The short input is rebuilt with this checkout, outside the archive.
-            release = None
-            image, checks = _n_image(devices.load(name), base, False)
-            if not all(ok for ok, _ in checks):
-                raise ValueError("X3 Pro N 校验未通过。")
-        else:
-            image = _offline(row, base)[0].raw_bytes
-            if local_patch.sha(image) != digest:
-                raise ValueError("模拟镜像摘要不符。")
+        image = _offline(row, base)[0].raw_bytes
+        if local_patch.sha(image) != digest:
+            raise ValueError("模拟镜像摘要不符。")
     else:
         mod = devices.load(name)
         info = mod.DEVICE

@@ -726,8 +726,7 @@ def build_main_brand_ttl_injection(spec) -> tuple[bytes, dict]:
     a.movs(4, proto_hi)
     a.movs(5, 0x3D)                       # Normal 1st-curtain wire code
     if brand == "nikon":
-        _ldrb_w_hi(a, 3, 11, 2)           # fp[2] = is_hss
-        a.cmp_imm(3, 0); a.bne("ba_is_hss")
+        meter.nikon_sync(a, _ldrb_w_hi)
     elif brand == "fuji":
         # Fujifilm X/GFX 卡口 FP-HSS 兼容：除 sync==0x1A 外，sync==0x08 且 fp[4](fp_flag)==1 且 fp[5](fp_sub)==1 也激活 HSS
         a.cmp_imm(2, 0x08); a.bne("fj_no_fp08")

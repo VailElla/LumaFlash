@@ -22,6 +22,8 @@ _KEYPATCH_DIR = os.path.dirname(_HERE)
 if _KEYPATCH_DIR not in sys.path:
     sys.path.insert(0, _KEYPATCH_DIR)
 
+from identity_review import reviewed_layout, neutral_output  # noqa: E402
+
 import common  # noqa: E402
 from devices import v100_thiery_delta  # noqa: E402
 from families import v100_menu  # noqa: E402
@@ -53,7 +55,7 @@ DEVICE = {
     "model": 'V100 S',
     "firmware_version": 'V9.1.2',
     "contributor": "T.hiery",
-    "image": "devices/v100s/firmware/V100S_V1.06.bin",
+    "image": "devices/v100s/firmware/V100S_app.bin",
     "base": BASE,
     "sha256": 'f11908d90e71f53fa5cf19329d27b330bffbe12ed5172376b5f82a1b977ecd02',
     "out_name": "V100S_V1.06_key{key:04X}.bin",
@@ -403,6 +405,7 @@ def _effective_opts(options: dict | None) -> dict:
     return rc9_overlay_options(DEVICE, options)
 
 
+@neutral_output(DEVICE)
 def apply(data: bytes, key: int, options: dict | None = None) -> tuple[bytes, list[dict]]:
     """先应用 T.hiery 开发的 V100 S RC9 增强基线，再叠加私有密钥与抗重放补丁。"""
     rc9_img = v100_thiery_delta.apply_v100_baseline('v100s', data)
@@ -418,6 +421,7 @@ def apply(data: bytes, key: int, options: dict | None = None) -> tuple[bytes, li
     return patched, rc9_entry + log
 
 
+@reviewed_layout(DEVICE, apply)
 def verify(patched: bytes, key: int, options: dict | None = None) -> list[tuple[bool, str]]:
     """静态校验 + Unicorn Cortex-M4 全路径仿真（含 T.hiery unpack 串联与Sony MI 保护）。"""
     return verify_spec(SPEC, _APPLY_DEVICE, patched, key, options=_effective_opts(options))

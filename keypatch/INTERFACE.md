@@ -9,7 +9,7 @@ DEVICE = {
     "kind": "flash",                     # trigger=引闪器 / flash=闪光灯（studio 卡片用）
     "model": "AD100 Pro",                # 型号（studio 显示用，缺省时 studio 用 name 兜底）
     "firmware_version": "V1.2",          # 固件版本（studio 显示用，缺省时留空）
-    "image": "devices/ad100pro/firmware/AD100pro_V1.2.bin",  # 相对输入根目录
+    "image": "devices/ad100pro/firmware/AD100pro_app.bin",  # 相对输入根目录
     "base": 0x08003000,                  # 镜像加载/链接基址
     "sha256": "<原版固件 sha256>",        # 输入校验，防止拿错文件
     "out_name": "AD100pro_V1.2_key{key:04X}.bin", # 输出文件名模板
@@ -77,7 +77,7 @@ def verify(patched: bytes, key: int) -> list[tuple[bool, str]]:
     "kind": "trigger",                       # trigger | flash
     "model": "X3-C",
     "firmware_version": "V1.38",
-    "image": "devices/x3c/firmware/X3_C_v1.38_app.bin",
+    "image": "devices/x3c/firmware/X3_C_app.bin",
     "base": 134236160,                       # int（补丁引擎用）
     "base_hex": "0x08004800",                # studio JSON API 用这个
     "sha256": "45fdd952…",                    # 期望的原版 sha256
@@ -87,8 +87,8 @@ def verify(patched: bytes, key: int) -> list[tuple[bool, str]]:
     "available": True,                        # 模块可加载 + 固件就位 + sha256 匹配
     "firmware": {
       "present": True,
-      "path": "devices/x3c/firmware/X3_C_v1.38_app.bin",  # 仓库相对路径
-      "path_abs": "<repo>\\devices\\x3c\\firmware\\X3_C_v1.38_app.bin",  # 本机绝对路径
+      "path": "devices/x3c/firmware/X3_C_app.bin",  # 仓库相对路径
+      "path_abs": "<repo>\\devices\\x3c\\firmware\\X3_C_app.bin",  # 本机绝对路径
       "size": 1021468,
       "sha256_actual": "45fdd952…",           # 实际文件 sha256
       "matches": True                          # 实际 == 期望；未声明 sha256 时为 None

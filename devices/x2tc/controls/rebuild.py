@@ -35,7 +35,7 @@ def compile_panel(tmp):
     code = binary.read_bytes()
     if not entries or not 0 < len(code) <= END - START:
         raise ValueError("Invalid X2T section")
-    source = "".join((HERE / f).read_text(encoding="utf-8") for f in ("panel.c", "scenes.h", "../../shared/trigger_preferences.h", "../../shared/manual_power.h",
+    source = "".join((HERE / f).read_text(encoding="utf-8") for f in ("panel.c", "scenes.h", "../../shared/scene_capture.h", "../../shared/trigger_preferences.h", "../../shared/manual_power.h",
             "../../shared/lamp_sequence.h", "../../shared/button_lights.h",
             "../../shared/button_continuous_state.h", "../../shared/button_continuous.h",
             "../../shared/tcm.h", "../../shared/scene_fields.h"))

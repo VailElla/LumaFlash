@@ -21,7 +21,9 @@ from devices import load
 
 
 SCREENS_DIR = os.environ.get("X3PRO_LIGHT_SCREENS")
-sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "devices/x3pros/group_controls"))
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "devices/x3pros/group_controls"))
+sys.path.insert(0, str(ROOT / "studio"))
 
 # Fixed interoperability vectors, independent of encoder internals.
 EXAMPLES = (
@@ -50,7 +52,7 @@ class Decoder(unittest.TestCase):
                 with self.assertRaises(ValueError):
                     uart.decode_frame(bytes(bad))
         payload = bytes.fromhex(V2[0])[3:-1]
-        for i, bad in ((0, 1), (1, 6), (1, 0x17), (1, 0x2B), (3, 0), (3, 5), (4, 2),
+        for i, bad in ((0, 1), (1, 6), (1, 0x17), (1, 0x2B), (3, 0), (3, 7), (4, 2),
                        (5, 101), (5, 0), (6, 17), (6, 101), (7, 0), (7, 3), (9, 2),
                        (10, 101), (11, 0), (11, 64)):
             with self.assertRaises(ValueError):
@@ -59,6 +61,13 @@ class Decoder(unittest.TestCase):
             with self.assertRaises(ValueError):
                 uart.BEContinuousChange.from_payload(bad)
         for model in (*range(1, 6), *range(17, 23), *range(33, 43)):
+            for slot in (5, 6):
+                event = uart.BEContinuousChange(model, 0, slot, 1, 50, 56, 1, 0, 100, 3)
+                if model <= 5:
+                    self.assertEqual(uart.decode_ext_payload(uart.decode_frame(event.encode())), event)
+                else:
+                    with self.assertRaises(ValueError):
+                        event.encode()
             for dim in range(101):
                 event = uart.BEContinuousChange(model, 0, 4, int(dim > 0), dim, 18, 2, 359, 100, 63)
                 self.assertEqual(uart.decode_ext_payload(uart.decode_frame(event.encode())), event)
@@ -287,7 +296,7 @@ class GeneratedSender(unittest.TestCase):
     def test_thumb_panel_without_private_images(self):
         from families import x3pro_continuous as lights
         from families.x3pro_continuous_code import CODE, ENTRIES, START
-        # Minimal view layout. Only invalidateRect is stubbed, all touch
+        # Minimal view layout. Stub the native tick and invalidateRect. All touch
         # decisions, coalescing and transmission run as compiled Thumb.
         view, event, stub = 0x20003000, 0x20010000, UC_SENTINEL + 256
         for spec in lp.SPECS.values():
@@ -295,9 +304,12 @@ class GeneratedSender(unittest.TestCase):
             b.labels.update(ENTRIES)
             b.cpu.mem_write(START, CODE)
             b.cpu.mem_write(stub, bytes.fromhex("7047"))
-            b.cpu.mem_write(lights.PROFILE, struct.pack("<11I", 0, 0, 0, stub - 0xA4,
-                                                       1, 2, 0, 0, 0, 0, 0))
+            b.cpu.mem_write(lights.PROFILE, struct.pack("<15I", 0, 0, 0, stub - 0xA4,
+                                                       1, 2, 0, 0, 0, stub, 0, 0, 0, 0, 0))
             b.cpu.mem_write(view + 2, struct.pack("<h", -640))
+            b.cpu.mem_write(view + 0x40c0 + 6, struct.pack("<h", -742))
+            b.word(view + 0x10c + 6, 52)
+            b.word(view + 0x6ca0 + 6, 125)
             b.word(view + 0x7394, 480)
 
             def send(kind, x, y, end=None):
@@ -306,14 +318,11 @@ class GeneratedSender(unittest.TestCase):
                 b.cpu.reg_write(UC_ARM_REG_R0 + 1, event)
                 b.run("light_drag" if end is not None else "light_click")
 
-            def tap(x, y):
-                send(0, x, y)
-                send(1, x, y)
-
-            tap(150, 570)
-            tap(360, 580)
-            tap(220, 110)
-            tap(110, 580)
+            for kind in (0, 1):
+                b.cpu.mem_write(event, struct.pack("<IBx4h", 0, kind, 80, 270, 0, 0))
+                b.cpu.reg_write(UC_ARM_REG_R0, view)
+                b.cpu.reg_write(UC_ARM_REG_R0 + 1, event)
+                b.run("light_grid_click")
             send(0, 40, 145)
             send(0, 40, 145, 440)
             send(1, 440, 145)
@@ -365,6 +374,64 @@ class GeneratedSender(unittest.TestCase):
                     self.assertEqual(uart.decode_ext_payload(b.out[0]).power, 0)
 
 
+def open_drawer(q):
+    q.swipe(220, 5, 0, 520, ticks=True)
+    q.tick(32)
+
+
+def display(image, device, *, focus=0, english=False):
+    # Run the actual page constructors and native transitions using Studio's
+    # existing heap and peripheral substitutes. Start with flash A/B/C visible.
+    from board import Board as Display
+    from dataclasses import replace
+    from sim.panels.x3pro import X3Pro
+
+    class MixedDisplay(Display):
+        ttl_step = False
+        _install = X3Pro._install
+        settle = X3Pro._settle
+
+        def _seed(self, b):
+            self.packets = []
+            for i in (3, 4):
+                row = bytearray(self.group(i))
+                row[3] &= 0x7f
+                self.set_group(i, row)
+
+        def call(self, entry, *args, **kwargs):
+            if entry == self.hw.model_ctor:
+                self.board = self
+                # Let the real GPIO read routine see the simulated PA6 pin.
+                self.spec = replace(self.spec, gpio_read=0)
+                self._install(self)
+            return super().call(entry, *args, **kwargs)
+
+    q = MixedDisplay(image, device=device, focus=focus, english=english)
+    q.tick(20)
+    return q
+
+
+def grid(q):
+    q.tap(230, 459, 10)
+    q.settle(32)
+    assert q.read(0x20000087) == 19
+    for _ in range(2):
+        q.swipe(230, 545, 0, -462, ticks=True)
+        q.settle(32)
+
+
+def back(q):
+    q.swipe(50, 270, 365, 0, ticks=True)
+    q.settle(32)
+    assert q.read(0x20000087) == 0
+
+
+def open_lights(q):
+    grid(q)
+    q.tap(80, 270)
+    back(q)
+
+
 class Panel:
     @classmethod
     def setUpClass(cls):
@@ -394,10 +461,104 @@ class Panel:
                     self.assertTrue(ok, why)
                 self._touch_to_uart_and_pixels(image, "x3pros-id99")
 
+    def test_native_footer_drawer_and_flash_coexistence(self):
+        d = self.spec.device_dir
+        plain = self.device.apply(self.source, 0x4321, options={"led_mgr": False})[0]
+        for focus in (0, 2):
+            with self.subTest(focus=focus):
+                q = display(self.image, d, focus=focus, english=bool(focus))
+                ref = display(plain, d, focus=focus, english=bool(focus))
+                self.assertEqual(q.frame().tobytes(), ref.frame().tobytes())
+                open_drawer(q)
+                open_drawer(ref)
+                self.assertEqual(q.frame().tobytes(), ref.frame().tobytes())
+                q.tap(350, 555)
+                self.assertEqual(q.read(0x20000087), 13)
+
+        q, drain = self.touch_uart(self.image)
+        self.assertEqual(drain(), b"")  # first main-loop tick initializes the mailbox
+        q.tap(230, 459, 10)
+        q.settle(32)
+        self.assertEqual(q.read(q.VIEW + 0x154 + 6, 2), 798)  # native colour wheel
+        q.tap(390, 100)  # Remove C, keeping three flash groups overall.
+        q.tap(230, 410)  # Native flash 1
+        self.assertTrue(q.group(7)[3] & 0x80)
+        for _ in range(2):
+            q.swipe(230, 545, 0, -462, ticks=True)
+            q.settle(32)
+        wheel = (280, 90, 360, 165)
+        initial = q.frame().crop(wheel).tobytes()
+        q.tap(310, 120, 10)
+        q.tick(6)
+        self.assertNotEqual(initial, q.frame().crop(wheel).tobytes())
+        for i in range(6):
+            q.tap(80 + 155 * (i % 3), 270 + 155 * (i // 3))
+        back(q)
+        flash = [q.group(i) for i in range(16)]
+        self.assertEqual(drain(), b"")
+        for row in range(2):
+            q.swipe(230, 456, 0, -340, ticks=True)
+            q.settle(32)
+            for col in range(3):
+                q.tap(430, 110 + col * 115)
+                event = uart.decode_ext_payload(uart.decode_frame(drain()))
+                self.assertEqual((event.slot, event.dim), (1 + row * 3 + col, 1))
+        self.assertEqual([q.group(i) for i in range(16)], flash)
+        self.assertEqual(q.read(0x20000087), 0)
+        q.tap(105, 110)
+        event = uart.decode_ext_payload(uart.decode_frame(drain()))
+        self.assertEqual((event.slot, event.dim), (4, 0))
+
+    def test_menu_release_returns_touch_to_the_native_drawer(self):
+        from families.x3pro_layout import LAYOUTS
+
+        # The centre menu key is PA6, distinct from the PC15 dial click.
+        # Run the native scanner through debounce and release, not just the
+        # three encoder callbacks already covered by the LED controller.
+        scanner = {
+            "x3pro": 0x08027E44, "x3pros": 0x08027EE8, "x3pron": 0x080290D0,
+            "x3prof": 0x08027E9C, "x3proo": 0x08027EA0,
+        }
+        d = self.spec.device_dir
+        ui = lp.EXT_RAM_BASE + lp.panel.UI
+
+        def menu_key(q):
+            for pressed, count in ((False, 12), (True, 8), (False, 3)):
+                q.write(0x42020010, 0xffbf if pressed else 0xffff)
+                for _ in range(count):
+                    q.call(scanner[d])
+            q.tick(24)
+            self.assertEqual(q.read(q.FOCUS), 18)
+            self.assertEqual(q.read(q.VIEW + LAYOUTS[d].drawer, 2), 0)
+
+        for page in ("list", "drag", "detail"):
+            with self.subTest(page=page):
+                q = display(self.image, d)
+                q.write(0x42020010, 0xffff)
+                open_lights(q)
+                if page == "drag":
+                    q.down(40, 460)
+                    q.move(100, 460)
+                if page == "detail":
+                    q.tap(220, 460)
+                    self.assertEqual(q.read(ui), 1)
+                    q.wheel(0)
+                    q.tick()
+                    self.assertEqual(q.read(ui + 5), 8)  # DIM -> CCT
+                before = [q.group(i) for i in range(16)]
+                menu_key(q)
+                if page == "drag":
+                    q.move(130, 543)
+                    q.up()
+                    self.assertEqual(q.read(0x20000087), 0)  # Old drag cannot choose a shortcut.
+                q.tap(130, 543)  # Preset shortcut on the native drawer
+                self.assertEqual(q.read(0x20000087), 13)
+                self.assertEqual(q.read(ui), 0)
+                self.assertEqual([q.group(i) for i in range(16)], before)
+
     def touch_uart(self, image):
         # One CPU from the TouchGFX callback to the UART data register.
-        from board import Board as Display
-        q = Display(image, device=self.spec.device_dir, focus=0)
+        q = display(image, self.spec.device_dir)
         q.tick(16)
         wire = bytearray()
         q.cpu.mem_map(lp.panel.USART2 & ~4095, 4096)
@@ -443,26 +604,21 @@ class Panel:
         self.assertEqual(drain(), b"")
         initial = snapshot("flash")
         ui = lp.EXT_RAM_BASE + lp.panel.UI
-        q.tap(150, 570)
-        q.tap(220, 110)  # disabled
-        self.assertEqual(q.read(ui, 3), 1)
-        q.tap(360, 580)
-        q.tap(220, 110)
+        grid(q)
+        q.tap(80, 270)
         snapshot("settings")
-        q.tap(110, 580)
-        self.assertEqual(q.read(ui), 2)
-        slide(40, 440, 260)  # unbound L2
+        back(q)
         self.assertEqual(drain(), b"")
-        q.down(40, 145)
+        q.down(40, 460)
         for n in range(101):
-            q.move(40 + n * 4, 145)
+            q.move(40 + n * 4, 460)
             self.assertEqual(q.read(lp.EXT_RAM_BASE + lp.panel.SLOTS, 2), n * 256 + int(n > 0))
         q.up()
         samples = [drain()]
         outer = snapshot("list")
         self.assertEqual(outer.crop((0, 0, 480, 50)).tobytes(), initial.crop((0, 0, 480, 50)).tobytes())
-        self.assertTrue(all(min(outer.getpixel((x, 150))) > 220 for x in range(40, 441)))
-        q.tap(40, 100)
+        self.assertEqual(outer.crop((0, 52, 480, 400)).tobytes(), initial.crop((0, 52, 480, 400)).tobytes())
+        q.tap(220, 460)
         cct = snapshot("cct")
         q.tap(340, 570)
         slide(40, 440, 350)
@@ -499,29 +655,18 @@ class Panel:
         q.tap(400, 92)
         self.assertEqual(event().power, 0)
         q.tap(110, 580)
-        q.tap(350, 580)
-        for row in (1, 2, 3):
-            q.tap(210, 110 + row * 115)
-        q.tap(110, 580)
-        for row in range(4):
-            slide(40, 440, 145 + row * 115)
-            self.assertEqual(event().slot, row + 1)
-        slide(440, 40, 145)
-        self.assertEqual((event().dim, q.read(lp.EXT_RAM_BASE + lp.panel.SLOTS)), (0, 0))
-        slide(40, 440, 145)
-        q.tap(350, 580)
-        q.tap(210, 110)  # unlink while a snapshot is pending
+        slide(40, 440, 460)
+        q.swipe(230, 456, 0, -340, ticks=True)
+        q.settle(32)
+        grid(q)
+        q.tap(80, 270)  # unlink while a snapshot is pending
         self.assertEqual(drain(), b"")
-        q.tap(350, 580)  # disable, return to unmodified flash groups
-        q.tap(110, 580)
-        self.assertEqual(q.read(ui), 0)
+        back(q)
+        self.assertEqual(q.read(ui, 2), 0)
         self.assertEqual([q.group(i) for i in range(16)], flash)
         q.tap(225, 110, 12)
         q.tick(36)
         self.assertEqual(q.read(q.FOCUS), 1)
-        q.tap(415, 619)
-        self.assertEqual(q.read(ui), 1)
-        q.tap(110, 580)
         q.tap(430, 468)
         self.assertNotEqual(q.group(0)[4], flash[0][4])
         self.assertEqual(drain(), b"")
@@ -549,12 +694,12 @@ class Panel:
     def test_slots_and_wrap(self):
         b = self.board
         b.cpu.mem_write(lp.EXT_RAM_BASE + lp.panel.SEQ, b"\xfe")
-        for i in reversed(range(4)):
+        for i in reversed(range(6)):
             b.enqueue(i, 1, 50+i, 3)
-        b.tick(15)
+        b.tick(23)
         events = [uart.decode_ext_payload(f) for f in b.out]
         self.assertEqual([(e.seq, e.slot, e.dim) for e in events],
-                         [(255, 1, 50), (0, 2, 51), (1, 3, 52), (2, 4, 53)])
+                         [(255, 1, 50), (0, 2, 51), (1, 3, 52), (2, 4, 53), (3, 5, 54), (4, 6, 55)])
 
     def test_slot_one_off_after_255_slot_two_edits(self):
         # Sequence is global. A receiver filtering out L2 must still accept

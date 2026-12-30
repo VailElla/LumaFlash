@@ -30,6 +30,7 @@
 """
 from __future__ import annotations
 
+import display_version as dv
 import os
 import struct
 import sys
@@ -53,7 +54,7 @@ DEVICE = {
     "kind": "flash",
     "model": "AD1200 Pro",
     "firmware_version": "V9.1.2",
-    "image": "devices/ad1200/firmware/AD1200pro_V1.2.bin",
+    "image": "devices/ad1200/firmware/AD1200pro_app.bin",
     "base": 0x08003000,
     "sha256": "10568f9f98dbfc638e5bbcd916a31cb24edea0664e80c1e0c6ee4e0df5c44d98",
     "out_name": "AD1200pro_V1.2_key{key:04X}.bin",
@@ -1073,20 +1074,6 @@ def _build_core_cfn_ver_grp16_patches(*, anti_replay: bool = True) -> tuple[tupl
     a.emit(cm0_flash.t_movs_imm(6, 13))
     a.emit(cm0_flash.t_bx_lr())
 
-    # ---- 4. 版本号 Ver9.1.2 尾绘 (0x080041C4) ----
-    a.label("ver_tail_912")
-    a.emit(cm0_flash.t_push(0, lr=True))
-    a.bl(0x08005B08)                               # '1' @ 0xCA
-    a.emit(cm0_flash.t_movs_imm(2, 0x3F))          # '.'
-    a.emit(cm0_flash.t_movs_imm(1, 0xD2))
-    a.emit(cm0_flash.t_movs_imm(0, 0))
-    a.bl(0x08005B08)
-    a.emit(cm0_flash.t_movs_imm(2, 2))             # '2'
-    a.emit(cm0_flash.t_movs_imm(1, 0xD6))
-    a.emit(cm0_flash.t_movs_imm(0, 0))
-    a.bl(0x08005B08)
-    a.emit(cm0_flash.t_pop(0, pc=True))
-
     # ---- 5. Flash 保存/载入 KEY (字 0xBC) 与 16 组 (字 0xAC) + 复位 ----
     # flash_save_key: r1=0x200012F4, r2=0x200013C8 -> 写 word 0xBC 后调 0x08007664
     a.label("fl_sv_key")
@@ -1351,9 +1338,7 @@ def _build_core_cfn_ver_grp16_patches(*, anti_replay: bool = True) -> tuple[tupl
 
     out_patches: list[tuple[int, bytes, bytes, str]] = [
         (0x08004B94, _P3_ORIG_730, p3_blob, "C.Fn Page 3 扩容与常驻代码洞（独立 KEY / TIMES / Ver9.1.2 / 16 组与 46x64 反白大字卡片渲染）"),
-        (0x080041AA, bytes.fromhex("0122"), bytes.fromhex("0922"), "版本号品牌化：Ver1.2 -> Ver9.1.2（主版本 9）"),
-        (0x080041BE, bytes.fromhex("0222"), bytes.fromhex("0122"), "版本号品牌化：Ver1.2 -> Ver9.1.2（次版本 1）"),
-        (0x080041C4, bytes.fromhex("01f0a0fc"), cm0_flash.t_bl(0x080041C4, a.labels["ver_tail_912"]), "版本号品牌化：续绘 .2（完整 Ver9.1.2）"),
+        cm0_flash.version_header(0x0800418C, 0x08005B08, 2),
         (0x08004F5C, bytes.fromhex("12780d26"), cm0_flash.t_bl(0x08004F5C, a.labels["scroll_clamp"]), "C.Fn 滚动条索引钳位 <=12（防项 13 越界读）"),
         (0x080052F4, bytes.fromhex("0c20"), bytes.fromhex("0d20"), "C.Fn DEC 项数扩容 13 -> 14（0..13）"),
         (0x08005318, bytes.fromhex("09290dd00829f0d1"), a_dec_d.finish(), "C.Fn DEC 即时生效：ID(9)/KEY(13) 刷新 SYNC，LCD(8) 原版生效，LIGHT(4) 完全还原"),

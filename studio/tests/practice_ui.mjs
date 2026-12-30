@@ -30,8 +30,12 @@ export async function ttlSelectorChecks({evalJs, check}) {
     try {
       for (const [device,edits,txOn,rxOn] of cases) {
         const {capabilities:caps} = await request("/api/options/preview",{device,edits});
+        const hasHead = ["it30pros", "tt350p", "v350s"].includes(device);
+        if (caps.linear_head !== (txOn && hasHead)) return device + " linear_head";
+        const txLabel = hasHead && !tx.data.x5_sha256 ? "TTL 发射与本灯" : "TTL 发射";
         for (const mode of ["patched","original"]) {
-          if (inspectRole(tx,caps,mode,"TTL 发射") !== (mode === "patched" && txOn) ||
+          if (inspectRole(tx,caps,mode,txLabel) !== (mode === "patched" && txOn) ||
+              inspectRole(tx,caps,mode,txLabel === "TTL 发射" ? "TTL 发射与本灯" : "TTL 发射") ||
               inspectRole(rx,caps,mode,"TTL 接收") !== (mode === "patched" && rxOn))
             return device + " " + JSON.stringify(edits) + " " + mode;
         }
@@ -537,12 +541,12 @@ export async function interactionChecks({evalJs, cdp, waitFor, check, click, sel
       }, {once: true});
       shown.click();
       return shown.offsetWidth > 0 && !hidden.offsetWidth &&
-        picked === "https://github.com/VailElla/LumaFlash/issues/new" &&
+        picked === "https://github.com/VailElla/LumaFlash/issues" &&
         shown.target === "_blank" && shown.relList.contains("noopener") && shown.relList.contains("noreferrer") &&
         !document.querySelector("dialog[open]") && document.documentElement.scrollWidth <= innerWidth;
     })()`);
   }
-  check("窄屏和宽屏反馈直达新 Issue，无提示弹窗",await feedbackCheck(390, true) && await feedbackCheck(1134, false));
+  check("窄屏和宽屏反馈直达 Issues 列表，无提示弹窗",await feedbackCheck(390, true) && await feedbackCheck(1134, false));
   check("短屏模拟工具栏保留单行反馈、项目和既有操作尺寸",
     await feedbackCheck(960, false, 630) && await evalJs(`(() => {
       const box = selector => document.querySelector(selector).getBoundingClientRect();

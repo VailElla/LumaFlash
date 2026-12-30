@@ -52,7 +52,9 @@ python -m unittest discover -s tests -p test_artwork.py -v
 
 ## 跨系列功能模块横向复用审计
 
-从 `devices.DEVICE_IDS` 和 `feature_catalog` 查同功能的机型。系列间共用的协议和换算在下表对应模块维护，硬件差异由各板适配器处理。
+所有跨机型功能与缺陷修复必须统一功能代码。从 `devices.DEVICE_IDS` 和 `feature_catalog` 查全系同功能机型，追查同源入口并一次修齐，禁止零散单机型特判。系列间共用的协议和换算在下表对应模块维护，硬件差异由各板适配器处理。
+
+预设保存共用 [scene_capture.h](../devices/shared/scene_capture.h)。只在待写入的副本中处理关灯时未初始化的亮度、自动变焦缓存、停用组残留的 TTL 模式和已关闭的功率扩展。保存不得改动实时组、启用已关闭的组或发送无线指令。正在使用的手动值、读回的记录和旧槽迁移仍须按板校验。
 
 机内 TCM 由 [tcm.h](../devices/shared/tcm.h) 管理最终测光、主闪提交、功率归档、补偿核对、读取消费和手动锁定。[tcm.py](../keypatch/tcm.py) 绑定主闪、卡口参数与表，标定来自 `ttl_meter` 和生成的 `scene_fields.h`。主闪提交先检查组掩码，再访问该组的模式和补偿。逐组转换在核对当前设置时消费读数，恢复旧设置不会恢复已用读数。
 
@@ -60,14 +62,28 @@ X3、X3 Pro 与第一代 XPro 共用从 C 编译的线性换算指令。X3 两�
 
 | 功能 | 公共规则归属 | 按板保留并验证 |
 | --- | --- | --- |
+| [彩屏动画](UI_MOTION.md) | `families/ui_motion` 统一 LVGL 和 TouchGFX 的时序、指令计划及输出校验 | 各版地址、原生刷新与输入周期、缓动终点、显示传输和换帧条件 |
 | 线性测光、转换与收发 | `x3_meter` 管原始热靴读数、补偿和遥测，`ttl_meter` 管修正后的 B9 标定、TCM 三分档和开关初态，`scene_fields.h` 投影到 Gr、非 Gr 与 XPro II 面板，`native_ttl_rx` 管帧序、掩码和临时借用，`radio_settings` 管有效偏好 | 注册卡口、同步、输入阶段、是否含补偿及偏好位。回放先后顺序、跨组、广播、手动、切换、冷启动、坏记录和复位 |
 | Pro II 频闪 | `families/proii_multi` 在组址过滤后记录模式、功率、次数和频率，定向 ONE 仅可沿用完整准备的功率 | AD200 复用图标迁移空位和原有去重入口，AD300、AD400、AD600 由 `proii_round` 过滤主闪。双射频回放缺字段、连续准备及恢复 |
 | 运行期 USB | `hid_protocol`、`devices/shared/runtime_hid.h` 与 `hid_dispatch.h` 管报告、命令和分发。测试样本见 `tests/vectors/usb_pong.csv` | PMA、OTG、AVR 与原生 OUT 各保留端点、忙态和时序。分别测开关、非法包与重连。PONG 的标志在版本前，不能据此认定能回传事件 |
 | 功率、组址、快照 | `radio_values`、`ttl_groups`、`families/{hss_curve,x3_slider,shoot_plan}`、`devices/shared/manual_*.h` | 定时器、舍入、负载极性、行偏移、脏行和 Multi。检查三分档、关闭、超额、广播和未绑定 |
-| 灯光、面板、场景 | `families/lighting`、`devices/shared/{scene_fields,it32_slider,touch_steps,lamp_sequence}.h` | 紧凑面板亮度下限、色温哨兵、旧槽迁移、日志和整库提交。保留各板槽数与独立入口 |
+| 灯光、面板、场景 | `families/lighting`、`devices/shared/{scene_capture,scene_fields,it32_slider,touch_steps,lamp_sequence}.h` | 紧凑面板亮度下限、色温哨兵、旧槽迁移、日志和整库提交。保留各板槽数与独立入口 |
 | 射频与指令 | `families/ad_radio`、`families/cm0_flash`、`thumb_encoding` | 地址、容量、挂钩原字节、寄存器约定及回退路径 |
 
 用 `python scripts/check_feature_reuse.py` 检查导入、原生头文件、生成模块和重复实现。新增消费者时更新 `OWNERS`、`SHARED_HEADERS` 和对应回放。协议变更由 `python scripts/generate_radio_contract.py` 同步，再运行受影响的 `rebuild.py`。比较固件时固定底包、配对值和选项，逐字节核对镜像与解包后的差分。
+
+### 预设保存与 LED 中键回放
+
+以 26.12.30.1 为基线，按 `feature_catalog` 的 129 个目标核对，102 个有预设，共 392 槽。Studio 可直接存取其中 62 个，另 40 个只声明菜单容量，须进入固件验证。36 个触屏目标中 35 个有预设。修改面板时先核对功能集合，再沿各自的按键扫描、界面回调、写入和启动路径回放。
+
+| 入口 | 公开版故障与验收条件 | 本机回放 |
+| --- | --- | --- |
+| X3 六版、X3 Pro 五版 | 关灯亮度为 0、AUTO 尚无焦距或持有镜头焦距时，手动档校验会阻断整槽保存。X3 Pro 另测未启用的频闪字段。原生允许的状态应可保存和读回，启用中的越界值仍须拒绝。 | `keypatch/verify_x3_controls.py`、`keypatch/verify_x3pro_scenes.py` |
+| X2T 十版、XPro II 六版、iT30 Pro 六版 | 关组后退出低功率或超频，残留值可让保存提前返回。iT30 Pro 在 D 组设 1/8192、关组、关低功率扩展后，旧版报失败且写入次数为零。冷启动读回时 D 必须仍关闭。 | `keypatch/verify_x2t_panel.py`、`keypatch/verify_xpro2_panel.py`、`tests/check_gr_pages.py`、`keypatch/verify_touch_lights.py` |
+| X3 Pro 五版新增槽位 | 场景日志已写入，原生设置区的占用位仍等候后台写入。保存后立即重启会跳过预设。只在占用位改变时同步提交，核验标志和掩码再报成功。测试分别中断场景、设置写入，验证旧槽和重试。 | `keypatch/verify_x3pro_scenes.py` |
+| X3 Pro 五版 LED 面板 | 中键 PA6 打开原生抽屉时旧面板停止绘制，却仍拦截点击。在设置页、列表拖动中、详情页分别按下并释放，丢弃旧手势的尾部，下一次点击预设应进入第 13 页。旋钮按下 PC15 仍可切换亮度和色温。 | `keypatch/verify_x3pro_link.py` |
+
+以 X3 Pro S 为例，原生 `0x08024EF0` 先读设置并按槽位掩码决定是否加载 `0x081F0000` 的场景。原生写入函数 `0x08024454` 管理 `0x081EC000` 起的 224 字节记录，掩码位于记录内偏移 `0xD2`，提交标记位于 `0xD8`。按键扫描从 `0x08027EE8` 进入，松键后原生把焦点切到 18。回放应执行原生扫描和页面跳转，同时检查显示权和输入归属。其余卡口的地址由各板适配器和测试夹具提供。
 
 ## 按变更范围验证
 
@@ -94,7 +110,7 @@ sh scripts/check_macos.sh
 
 脚本检查两份更新脚本的语法，运行应用和固件库更新测试，联网下载并校验固定版本的离线库，用 `--offline-library` 打包，最后使用临时证书验包并离线启动。将提交号、macOS 版本、架构、结果和跳过项写入 PR。正式签名仍需发布审批。
 
-仅在[应用公开后](APP_UPDATES.md#复核已公开的完整应用)，按[发布后回放](UNIFIED_RELEASE.md#发布后与历史回放)指定标签和提交，进入生成的回放目录复核正式包。将 `PREVIOUS_VERSION` 设为上版应用版本号（四位年份）。完整升级在当前应用仍为最新版时运行第一条。增量发布后将 `LIBRARY_VERSION` 设为最新兼容库签名清单中的版本号，运行第二条。
+仅在[应用公开后](APP_UPDATES.md#复核已公开的完整应用)，按[发布后回放](UNIFIED_RELEASE.md#发布后与历史回放)指定标签和提交，进入生成的回放目录复核正式包。将 `PREVIOUS_VERSION` 设为上版应用版本号（两位年份）。完整升级在当前应用仍为最新版时运行第一条。增量发布后将 `LIBRARY_VERSION` 设为最新兼容库签名清单中的版本号，运行第二条。
 
 ```sh
 python tests/check_packaged_updates.py --published "${PREVIOUS_VERSION:?}"

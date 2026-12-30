@@ -102,7 +102,7 @@ MMIO_INFO = {
 
 
 def main():
-    data = open(os.path.join(ROOT, 'firmware', 'AD200pro_V1.60.bin'), 'rb').read()
+    data = open(os.path.join(ROOT, 'firmware', 'AD200pro_app.bin'), 'rb').read()
     vec = struct.unpack_from('<48I', data, 0)
     vecs = []
     for i, v in enumerate(vec):

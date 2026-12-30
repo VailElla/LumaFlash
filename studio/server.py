@@ -16,6 +16,7 @@ import argparse
 import base64
 import ipaddress
 import json
+import re
 import os
 import shutil
 import stat
@@ -23,7 +24,6 @@ import sys
 import tempfile
 import threading
 import time
-import traceback
 import webbrowser
 import zipfile
 from datetime import datetime
@@ -33,6 +33,7 @@ from urllib.parse import parse_qs, quote, unquote, urlparse
 
 MAX_BODY = 32 * 1024 * 1024      # 32 MB 请求体上限
 MAX_UPLOAD = 16 * 1024 * 1024    # 16 MB 固件上传上限
+PROJECT_URL = "https://github.com/VailElla/LumaFlash"
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 _FROZEN = bool(getattr(sys, "frozen", False))
@@ -293,7 +294,7 @@ def _device_rows() -> list[dict]:
         src_page = src_entry.get("page_url") or ""
         shared = fw_fetcher.has_public_input(device_id)
         fetchable = bool(expected and len(str(expected)) == 64 and abs_path and (src_urls or src_page or shared))
-        official_url = src_urls[0] if src_urls else None
+        official_url = None
         base = info.get("base")
         container_builtin = bool(info.get("container_builtin"))
         kind = info.get("kind") or fb.get("kind", "flash")
@@ -976,6 +977,20 @@ def _x3_usb_image(model: str, src_path: str, dst_path: str) -> bytes:
 # --------------------------------------------------------------------------- #
 # HTTP
 # --------------------------------------------------------------------------- #
+_PRIVATE_DETAIL = re.compile(r"(?i)(?:[a-z]:[\\/]|\\\\|(?:^|[\s\x22\x27(=:：])/[^/\s]+/|https?://|file://)")
+
+
+def _safe_error(value):
+    """Discard an entire diagnostic containing a path, including spaces and nested causes."""
+    if isinstance(value, str) and _PRIVATE_DETAIL.search(unquote(value)):
+        return "本机操作失败，请核对输入文件和访问权限。"
+    if isinstance(value, dict):
+        return {k: _safe_error(v) for k, v in value.items()}
+    if isinstance(value, (list, tuple)):
+        return [_safe_error(v) for v in value]
+    return value
+
+
 class Handler(BaseHTTPRequestHandler):
     server_version = "LumaFlashStudio/" + VERSION
     protocol_version = "HTTP/1.1"
@@ -1000,6 +1015,15 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header("Referrer-Policy", "same-origin")
 
     # ---- 输出辅助 ----
+    def log_request(self, code="-", size="-"):
+        # Query strings, download paths and job IDs can contain local data.
+        # Early HTTP errors can precede assignment of either field.
+        kind = "api" if getattr(self, "path", "").startswith("/api/") else "page"
+        method = getattr(self, "command", None)
+        if method not in ("GET", "POST", "HEAD", "OPTIONS"):
+            method = "other"
+        self.log_message("%s %s %s %s", method, kind, code, size)
+
     def log_message(self, fmt, *args):  # noqa: D401
         sys.stdout.write("[studio] %s\n" % (fmt % args))
         sys.stdout.flush()
@@ -1016,10 +1040,18 @@ class Handler(BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(data)
 
+    def _internal_error(self, exc):
+        self.log_message("request failed (%s)", type(exc).__name__)
+        self._send_json({"ok": False, "error": "内部操作失败，请检查本机输入和权限。"}, 500)
+
+    def log_error(self, fmt, *args):
+        # BaseHTTPRequestHandler otherwise logs raw malformed request lines.
+        self.log_message("HTTP request rejected")
+
     def _send_error_json(self, exc: ApiError):
         payload = {"ok": False, "error": str(exc)}
         payload.update(exc.extra)
-        self._send_json(payload, exc.status)
+        self._send_json(_safe_error(payload), exc.status)
 
     def _send_bytes(self, data: bytes, ctype: str, status: int = 200,
                     filename: str | None = None):
@@ -1083,8 +1115,7 @@ class Handler(BaseHTTPRequestHandler):
         except (BrokenPipeError, ConnectionResetError):
             pass
         except Exception as exc:  # noqa: BLE001
-            traceback.print_exc()
-            self._send_json({"ok": False, "error": "服务器内部错误: %s" % exc}, 500)
+            self._internal_error(exc)
 
     def do_POST(self):  # noqa: N802
         try:
@@ -1096,8 +1127,7 @@ class Handler(BaseHTTPRequestHandler):
         except (BrokenPipeError, ConnectionResetError):
             pass
         except Exception as exc:  # noqa: BLE001
-            traceback.print_exc()
-            self._send_json({"ok": False, "error": "服务器内部错误: %s" % exc}, 500)
+            self._internal_error(exc)
 
     def do_DELETE(self):  # noqa: N802
         try:
@@ -1109,8 +1139,7 @@ class Handler(BaseHTTPRequestHandler):
         except (BrokenPipeError, ConnectionResetError):
             pass
         except Exception as exc:  # noqa: BLE001
-            traceback.print_exc()
-            self._send_json({"ok": False, "error": "服务器内部错误: %s" % exc}, 500)
+            self._internal_error(exc)
 
     def do_HEAD(self):  # noqa: N802
         try:
@@ -1201,7 +1230,11 @@ class Handler(BaseHTTPRequestHandler):
             try:
                 online = OnlineFirmware(cache)
                 if path.endswith("/catalog"):
-                    self._send_json({"ok": True, **online.catalog(body.get("source"))})
+                    catalog = online.catalog(body.get("source"))
+                    # Only the local verifier needs input pins and patch metadata.
+                    entries = [{k: v for k, v in row.items() if k not in ("input_sha256", "patch")}
+                               for row in catalog["targets"]]
+                    self._send_json({"ok": True, **catalog, "targets": entries})
                     return
                 base = None
                 if "base" in body:
@@ -1213,7 +1246,7 @@ class Handler(BaseHTTPRequestHandler):
                     base = base64.b64decode(encoded, validate=True)
                 fw = online.load(body["source"], body["id"], body["sha256"], base=base)
             except LocalBaseRequired as exc:
-                self._send_json({"ok": True, "base_required": exc.expected})
+                self._send_json({"ok": True, "base_required": exc.prompt()})
                 return
             except (ValueError, TypeError, KeyError, OSError, RuntimeError, zipfile.BadZipFile) as exc:
                 raise ApiError(f"在线固件加载失败，请检查固件源或导入本地文件。{exc}") from exc
@@ -1719,6 +1752,10 @@ class Handler(BaseHTTPRequestHandler):
             import guide
             self._send_json({"ok": True, **guide.model_catalog()})
             return
+        if path == "/language.js":
+            # Load the catalog from the same signed UI snapshot as its scripts.
+            self._send_static("messages.json", language_script=True)
+            return
         if path in ("/", "/index.html", "/advanced"):
             view = (query.get("view") or ["home"])[0]
             advanced = path == "/advanced" or view not in ("home", "practice") or "mock" in query
@@ -1933,7 +1970,7 @@ class Handler(BaseHTTPRequestHandler):
                     result = session.action(operation, body, self.server.get_flasher_manager(),
                                             _device_rows, REPO)
         except LocalBaseRequired as exc:
-            self._send_json({"ok": True, "required": exc.expected})
+            self._send_json({"ok": True, "required": exc.prompt()})
             return
         except (SimError, ValueError, RuntimeError, OSError, KeyError, TypeError, ImportError,
                 zipfile.BadZipFile) as exc:
@@ -1947,8 +1984,15 @@ class Handler(BaseHTTPRequestHandler):
                 message = "文件校验未通过。请核对型号、版本和文件是否完整。"
             else:
                 message = "操作没有完成，请重新检查设备和文件。"
-            raise ApiError(message, status=400, detail=str(exc)) from exc
+            raise ApiError(message, status=400, detail=message) from exc
         self._send_json({"ok": True, **result})
+
+    def _require_desktop_request(self, operation: str) -> None:
+        host = f"127.0.0.1:{self.server.server_port}"
+        if (not ipaddress.ip_address(self.client_address[0]).is_loopback
+                or self.headers.get("Host") != host or self.headers.get("Origin") != f"http://{host}"
+                or self.headers.get("X-LumaFlash-App") != operation):
+            raise ApiError("请在本机桌面应用内操作。", status=403)
 
     def _route_post(self):
         parsed = urlparse(self.path)
@@ -1957,12 +2001,34 @@ class Handler(BaseHTTPRequestHandler):
         builds_dir = self.server.builds_dir  # type: ignore[attr-defined]
         dev = (query.get("device") or [""])[0]
 
+        if path == "/api/app/open-external":
+            self._require_desktop_request("open-external")
+            opener = self.server.open_external
+            url = self._read_json().get("url")
+            if not opener or url not in (PROJECT_URL, PROJECT_URL + "/issues"):
+                raise ApiError("不支持打开此链接。", status=403)
+            try:
+                opened = opener(url)
+            except OSError:
+                opened = False
+            if not opened:
+                raise ApiError("无法打开默认浏览器。", status=503)
+            self._send_json({"ok": True})
+            return
+        if path == "/api/app/language":
+            desktop = getattr(self.server, "desktop_language", None)
+            if (not desktop or self.headers.get("Origin") != f"http://127.0.0.1:{self.server.server_port}"
+                    or self.headers.get("X-LumaFlash-App") != "language"):
+                raise ApiError("请在本机桌面应用内操作。", status=403)
+            choice = self._read_json().get("language")
+            if choice not in ("zh", "en"):
+                raise ApiError("Invalid language")
+            desktop.save(choice)
+            self._send_json({"ok": True})
+            return
         if path in ("/api/app/update/check", "/api/app/update/refresh",
                     "/api/library/check", "/api/library/activate"):
-            origin = f"http://127.0.0.1:{self.server.server_port}"
-            if (not ipaddress.ip_address(self.client_address[0]).is_loopback
-                    or self.headers.get("Origin") != origin or self.headers.get("X-LumaFlash-App") != "update"):
-                raise ApiError("请在本机桌面应用内操作。", status=403)
+            self._require_desktop_request("update")
             if path.startswith("/api/library/"):
                 import fw_official_feed
                 updates = fw_official_feed.library()
@@ -2097,7 +2163,7 @@ class Handler(BaseHTTPRequestHandler):
             return
         raise ApiError("未知接口: %s" % path, status=404)
 
-    def _send_static(self, relpath: str, optional: bool = False):
+    def _send_static(self, relpath: str, optional: bool = False, *, language_script=False):
         relpath = relpath.lstrip("/")
         full = os.path.normpath(os.path.join(STATIC_DIR, relpath))
         if not full.startswith(os.path.normpath(STATIC_DIR) + os.sep) and full != os.path.normpath(STATIC_DIR):
@@ -2114,6 +2180,11 @@ class Handler(BaseHTTPRequestHandler):
             with open(full, "rb") as fh:
                 data = fh.read()
         ctype, _ = mimetypes_guess(full)
+        if language_script:
+            desktop = getattr(self.server, "desktop_language", None)
+            settings = json.dumps(desktop.settings() if desktop else None).encode()
+            data = b"window.LumaDesktop = " + settings + b";\nwindow.LumaMessages = " + data + b";"
+            ctype = "text/javascript; charset=utf-8"
         self.send_response(200)
         self.send_header("Content-Type", ctype)
         self.send_header("Content-Length", str(len(data)))
@@ -2142,6 +2213,10 @@ def mimetypes_guess(path: str) -> tuple[str, str]:
 
 
 class StudioHTTPServer(ThreadingHTTPServer):
+    def handle_error(self, request, client_address):
+        # Avoid the stdlib traceback with absolute source paths and peer data.
+        print("[studio] request interrupted", file=sys.stderr)
+
     """带惰性初始化 sim_manager / ble_manager / usbc_manager 的本地服务实例。"""
 
     def server_bind(self):
@@ -2157,6 +2232,7 @@ class StudioHTTPServer(ThreadingHTTPServer):
         self.builds_dir = builds_dir
         self.app_updates = None
         self.app_started = None
+        self.open_external = None
         self._sim_lock = threading.Lock()
         self._sim_manager = None
         self._bridge_lock = threading.Lock()
@@ -2310,7 +2386,7 @@ def main(argv=None) -> int:
     try:
         httpd = make_server(args.host, args.port, args.builds_dir)
     except OSError as exc:
-        print("[studio] 无法监听 %s:%s —— %s" % (args.host, args.port, exc), file=sys.stderr)
+        print("[studio] 无法启动本机服务", file=sys.stderr)
         print("[studio] 端口可能被占用，换一个：--port 18781", file=sys.stderr)
         return 1
 
@@ -2322,8 +2398,7 @@ def main(argv=None) -> int:
     print("  LumaFlash Studio  v" + VERSION)
     print("=" * 62)
     print("  地址     : %s" % url)
-    print("  设备     : %d 台（原版固件就绪 %d 台）" % (len(devices), ready))
-    print("  生成目录 : %s" % httpd.builds_dir)
+    print("  设备     : %d 台（输入就绪 %d 台）" % (len(devices), ready))
     print("  停止     : Ctrl+C")
     missing = [r for r in devices if not r["firmware"]["matches"]]
     if missing:
@@ -2331,7 +2406,7 @@ def main(argv=None) -> int:
         print("  待补齐固件 (%d 台，可在网页一键拉取设备固件):" % len(missing))
         for row in missing[:10]:
             state = "缺失" if not row["firmware"]["present"] else "sha256 不匹配"
-            print("  - %-12s %-26s %s" % (row["id"], row["name"], state))
+            print("  - %-12s %s" % (row["id"], state))
         if len(missing) > 10:
             print("  ... 其余 %d 台请在网页端查看" % (len(missing) - 10))
     print("=" * 62)

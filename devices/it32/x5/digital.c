@@ -28,6 +28,9 @@
 #define K_BUSY (0x20000b70u+2*R_MODEL)
 #define K_PRELOAD 0x18
 #define K_MOUNT B(0x200000bcu)
+#define K_HEAD_ENABLE ((K_MOUNT == 1 ? 0x20000b30u : 0x20000b3cu)+2*R_MODEL)
+#define K_HEAD_CODE (WZ ? 0x080a6300u : 0x080b3400u)
+#define K_HEAD_LINEAR (WZ ? 6 : R_MODEL ? 2 : 1)
 #define INDEX 25
 #define RADIO_BLOCKED (B(0x200000a5u)&128)
 #define PIN_HIGH (W(0x40020410u)&(1u<<(R_MODEL?5:15)))

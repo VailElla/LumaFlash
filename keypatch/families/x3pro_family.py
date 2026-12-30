@@ -11,11 +11,12 @@
    - 进入 KEY 时原有的 `[D5 00]` 提示帧使用 `KEY ^ ID`。
 2. **触摸屏 KEY 开关（默认 `touch_ui=True`，掉电记忆）**：
    - 独立第 15 项保留原版引闪距离设置和 PA6 长按关机。移除独立页时才用长按 PA6 切换 KEY。
-3. **常亮灯灯具管理优化（默认关闭，开启后含机内编程）**：
-   - L1–L4 面板独立管理常亮灯。保留原版闪光灯模式的标题、选项和组位。
+3. **常亮灯灯具管理优化（标准版开启，含机内编程）**：
+   - 在增减灯组页选择 L1–L6，与闪光组共用主屏列表。保留原版闪光灯模式的标题、选项和组位。
 """
 from __future__ import annotations
 
+import display_version as dv
 import base64
 from dataclasses import dataclass
 import json
@@ -34,7 +35,7 @@ import thumb_encoding as thumb
 
 import antireplay  # noqa: E402
 import common  # noqa: E402
-from families import lighting  # noqa: E402
+from families import lighting, ui_motion  # noqa: E402
 import ext_8192  # noqa: E402
 import x3pro_led_prog as _led_prog  # noqa: E402
 import x3pro_native_ttl as _native_ttl  # noqa: E402
@@ -61,7 +62,36 @@ PRESET_ITEM_RAM = 0x20182000        # 下滑菜单第 4 行原生 SetView_Item �
 PAGE_ID_RAM = 0x20000087            # 全 5 版统一全局当前页 ID（0=主屏, 1=设置, 0x0D=预设）
 
 TX_RF_SW_GPIO = 0x42020800         # CC2500 射频开关 GPIO（pin1=TX, pin2=RX）
-FW_VER_BRAND = b"v9.1.2\x00\x00"   # 全家族统一固件版本号（8 B 原位槽）
+# TouchGFX consumes the immutable UTF-16 wildcard directly, without
+# writing the ten-unit RAM buffer in the stock view.
+def version_text():
+    text = (dv.TEXT + "\0").encode("utf-16le")
+    if len(text) > 28:
+        raise ValueError("TouchGFX version outside the reserved field")
+    return text.ljust(28, b"\0")
+
+
+VERSION_WIDTH = 232
+_VERSION_CALLS = {
+    0x0808AED4: "16f084fa", 0x08088A60: "16f0dcfa", 0x08088750: "16f090fa",
+    0x080885F8: "16f098fa", 0x080886B0: "16f08cfa",
+}
+
+
+def _version_regions(ex, address):
+    # Replace the native snprintf(view+0x8a8, 10, ...) call. Only the
+    # version widget changes. Its left edge is x=148 (x=150 in English).
+    call = bytes.fromhex("0a21174a04f6a800" + _VERSION_CALLS[ex.ver_ptr_addr])
+    # The C view omits a preceding 0x84-byte widget. Write only the
+    # wildcard pointer and width fields of its own version label.
+    width = 0x718 if ex.ver_id == "x3pro_c" else 0x79C
+    setup = bytes((VERSION_WIDTH, 0x21)) + bytes.fromhex("174a")
+    setup += struct.pack("<4H", 0xF8C4, 0x2000 | (width + 0x40), 0xF8A4, 0x1000 | width)
+    return [
+        (ex.ver_ptr_addr, struct.pack("<I", ex.ver_addr), struct.pack("<I", address), "设备信息版本指针"),
+        (ex.ver_ptr_addr - 98, call, setup, "设备信息版本控件宽度与文本"),
+    ]
+
 
 
 # ===========================================================================
@@ -181,7 +211,7 @@ class X3ProExtras:
     pdm_leg_caller: int = 0      # Screen1_1View 调用 pdm_leg_fn 的 4B `bl`
     pdm_sng_fn: int = 0          # PullDownMenu::setSingleMode 入口
     pdm_sng_caller: int = 0      # Screen1_1View 调用 pdm_sng_fn 的 4B `bl`
-    pdm_setlang_tail: int = 0    # PullDownMenu::setLang 共享尾部 `pop.w {r4, lr}; b.w inv_fn`（补丁点为 +4 处 4B）
+    pdm_setlang_tail: int = 0    # PullDownMenu::setLang 共享尾部 `pop.w {r4, lr}; b.w inv_fn`（在恢复 r4 前重排）
     pdm_sethl_disp: int = 0      # PullDownMenu::setHighlight 分发 `ldr r3,[sp,#4]; subs r1,r3,#1` (019b591e)
     pdm_sethl_ret: int = 0       # PullDownMenu::setHighlight 返回地址
     pdm_click_hit: int = 0       # PullDownMenu::handleClickEvent 命中检查 `movw r3, #0x239` (40f23923)
@@ -426,7 +456,7 @@ def make_device_dict(spec: X3ProSpec) -> dict:
             "主屏下滑快捷菜单底部新增原生「预设 / Preset」直达入口（保留全部 9 格原版快捷卡片，支持触屏点选与旋钮选中确认，从下滑菜单进入预设后返回直达主屏）；"
             "支持 M 档最低功率自选 1/256 ~ 1/8192（默认 1/1024，Min.Power 滚轮与旋钮动态扩展至全档位，小数模式支持 0.0 ~ -3.0，开机与预设读取完整保留不回退）"
             "及最高功率自选 1/1 原版 / 1.1/1 / 1.3/1（保留标准 1/1 不跳档，4 位分数与负小数自动动态切换 Font[16] 彻底消除越界裁切与缺字）；"
-            "独立常亮灯管理通过主屏 LED 设置启用，可调 L1–L4 的亮度、CCT 和 RGB，"
+            "独立常亮灯在「增减灯组」勾选 L1–L6，主屏与闪光组同列，可调亮度、CCT 和 RGB，"
             "并无冲突集成 x3pro_led_prog 四合一常亮灯引擎（HYBRID 闪光同步/1800-10000K/16步灯光编程/三品牌 BLE）"
             + notes_extra
         ),
@@ -1080,12 +1110,8 @@ def build_extras_blob(ex: X3ProExtras, orig_image: bytes, base: int,
         return s + b"\x00" * (size - len(s))
 
     # ---- 先放短常量字符串（4B 对齐，后续直接 movw/movt 零前向引用）----
-    if ex.ver_ptr_addr:
-        while len(a.buf) % 4:
-            a.emit(b"\xff")
-        info["str_fw_ver"] = a.here()
-        a.emit(FW_VER_BRAND)                      # 8 B "v9.1.2\0\0"（独立副本，绝不覆写原版尾合并字符串）
-
+    info["str_fw_ver"] = a.here()
+    a.emit(version_text())
     str_topbar_key = 0
     if touch_ui:
         while len(a.buf) % 4:
@@ -1982,20 +2008,7 @@ def build_extras_regions(ex: X3ProExtras, orig_image: bytes, base: int,
         "频道扫描 RSSI 排序保留 r7 零初值（mov r7, r2 -> nop）",
     ))
 
-    if ex.ver_addr and ex.ver_orig:
-        if ex.ver_ptr_addr and extra_info.get("str_fw_ver"):
-            regions.append((
-                ex.ver_ptr_addr,
-                struct.pack("<I", ex.ver_addr),
-                struct.pack("<I", extra_info["str_fw_ver"]),
-                "固件版本号指针 0x%08X 重指代码洞 'v9.1.2' (0x%08X)，保留原版 0x%08X 尾合并串零破坏"
-                % (ex.ver_ptr_addr, extra_info["str_fw_ver"], ex.ver_addr),
-            ))
-        else:
-            regions.append((
-                ex.ver_addr, ex.ver_orig, FW_VER_BRAND,
-                "固件版本号原位升级 %r -> 'v9.1.2'" % ex.ver_orig.rstrip(b"\x00").decode("ascii", errors="replace"),
-            ))
+    regions.extend(_version_regions(ex, extra_info["str_fw_ver"]))
 
     if touch_ui:
         f4_gl, f4_gd, f4_n = extra_info["font4_meta"]
@@ -3883,9 +3896,21 @@ def build_injection(spec: X3ProSpec, key: int, touch_ui: bool = True,
         a.pop(0x10, pc=True)
 
         # 1) 紧缩 9 张原生卡片（h=183 -> 152, Row0=14 / Row1=178 / Row2=342），幂等兼容正常/Legacy/Single 三模式
+        # TouchGFX 图标带透明边，单行中英文共用图标基线。双行时将
+        # 图标和整块文字一起居中，不能只上移第二行或裁短 TextArea。
+        card_h, icon_h, en_line, cn_line = 152, 75, 36, 39
+        gap = 8
+        icon_y = (card_h - icon_h - cn_line - gap) // 2
+        cn_y = icon_y + icon_h + gap
+        en_y = cn_y + (cn_line - en_line + 1) // 2
+        double_icon_y = (card_h - icon_h - 2 * en_line) // 2
+        double_y = double_icon_y + icon_h
+
         a.label("inj_pdm_relayout")
         a.push(0x70, lr=True)            # push {r4, r5, r6, lr}
         a.add_w_imm12(4, 0, 0x58)        # r4 = card 0 (this + 0x58)
+        _emit_addr(3, ex.g_sys_cfg + 9)
+        a.ldrb(3, 3, 0)                  # r3 = language, 0 = 中文
         a.movs(5, 0)                     # r5 = i (0..8)
         a.label("pdm_rl_loop")
         a.ldrh(0, 4, 6)                  # r0 = old_y
@@ -3903,7 +3928,7 @@ def build_injection(spec: X3ProSpec, key: int, touch_ui: bool = True,
         a.movs(6, 178)                   # Row 1: y=178 (178..330)
         a.label("pdm_rl_apply")
         a.strh(6, 4, 6)                  # card.y = ny
-        a.movs(1, 152)
+        a.movs(1, card_h)
         a.strh(1, 4, 10)                 # card.h = 152
         a.movs(1, 123)
         a.strh_w_imm12(1, 4, 0x036)      # mid fill Box.h = 123
@@ -3921,16 +3946,20 @@ def build_injection(spec: X3ProSpec, key: int, touch_ui: bool = True,
         a.movs(1, 148)
         a.strh_w_imm12(1, 4, 0x29A)      # focus border Bottom.y = 148
         # Icon (+0x2C0) / EN (+0x2EC) / CN (+0x334) 均直属于 PullDownMenu，使用抽屉绝对坐标
-        a.add_w_imm12(1, 6, 16)
-        a.strh_w_imm12(1, 4, 0x2C6)      # icon.y = ny + 16
-        a.add_w_imm12(1, 6, 104)
-        a.cmp_imm(5, 7)                  # card #7 = 双行英文 'Shutter\nControl'
-        a.bne("pdm_rl_en_st")
-        a.add_w_imm12(1, 6, 94)
-        a.label("pdm_rl_en_st")
-        a.strh_w_imm12(1, 4, 0x2F2)      # en_ta.y = ny + (94 if i==7 else 104)
-        a.add_w_imm12(1, 6, 103)
-        a.strh_w_imm12(1, 4, 0x33A)      # cn_ta.y = ny + 103
+        a.add_w_imm12(2, 6, icon_y)
+        a.add_w_imm12(1, 6, en_y)
+        a.ldrh_w_imm12(0, 4, 0x2F6)      # EN TextArea.h，不依赖卡片编号或排列
+        a.cmp_imm(0, en_line)
+        a.bls("pdm_rl_place")
+        a.add_w_imm12(1, 6, double_y)
+        a.cmp_imm(3, 0)
+        a.beq("pdm_rl_place")
+        a.add_w_imm12(2, 6, double_icon_y)
+        a.label("pdm_rl_place")
+        a.strh_w_imm12(2, 4, 0x2C6)
+        a.strh_w_imm12(1, 4, 0x2F2)
+        a.add_w_imm12(1, 6, cn_y)
+        a.strh_w_imm12(1, 4, 0x33A)
         a.add_w_imm12(4, 4, 0x37C)       # stride = 0x37C
         a.adds_imm3(5, 5, 1)
         a.cmp_imm(5, 9)
@@ -3984,10 +4013,11 @@ def build_injection(spec: X3ProSpec, key: int, touch_ui: bool = True,
         a.bl("inj_pdm_relayout")
         a.pop(0x10, pc=True)
 
-        # 4) PullDownMenu::setLang 尾部钩子：中英文切换时同步刷新「预设 / Preset」文案
+        # 4) setLang 的共享尾部仍持有 r4 = this，原栈帧 {r4, lr} 留给下方 pop。
         a.label("inj_pdm_setlang")
-        a.push(0x10, lr=True)
-        a.bl(ex.inv_fn)                  # 完成原版最后一枚 TextArea 失效重绘
+        a.bl(ex.inv_fn)                  # 原生最后一个 TextArea
+        a.mov(0, 4)
+        a.bl("inj_pdm_relayout")         # 随语言恢复图标与标题的相对位置
         _emit_addr(0, PRESET_ITEM_RAM)
         a.bl("pdm_set_preset_lang")
         a.pop(0x10, pc=True)
@@ -4482,8 +4512,8 @@ def _patched_regions(spec: X3ProSpec, key: int, touch_ui: bool = True,
             (ex.pdm_sng_caller, _bl_pdm(ex.pdm_sng_caller, ex.pdm_sng_fn),
              _bl_pdm(ex.pdm_sng_caller, layout["inj_pdm_sng_wrap"]),
              "PullDownMenu::setSingleMode 包装 -> Single 模式保持 9 卡紧缩布局"),
-            (ex.pdm_setlang_tail + 4, _bw(ex.pdm_setlang_tail + 4, ex.inv_fn),
-             _bw(ex.pdm_setlang_tail + 4, layout["inj_pdm_setlang"]),
+            (ex.pdm_setlang_tail, bytes.fromhex("bde81040"),
+             _bw(ex.pdm_setlang_tail, layout["inj_pdm_setlang"]),
              "PullDownMenu::setLang 尾部 -> 中英文切换同步刷新「预设 / Preset」"),
             (ex.pdm_sethl_disp, bytes.fromhex("019b591e"), _bw(ex.pdm_sethl_disp, layout["inj_pdm_sethl"]),
              "PullDownMenu::setHighlight -> 旋钮聚焦第 10 项高亮「预设 / Preset」"),
@@ -4512,6 +4542,7 @@ def _patched_regions(spec: X3ProSpec, key: int, touch_ui: bool = True,
     if spec.inj_base + len(inj_code) > shoot_x3.PRO:
         raise ValueError("X3 Pro All-Shoot overlaps the core")
     regions.extend(shoot_x3.regions(spec))
+    regions.extend(ui_motion.regions(spec.device_id))
     return regions
 
 
@@ -5366,7 +5397,7 @@ def _check_tgfx_glyphs(spec: X3ProSpec, patched: bytes,
         font_checks += [
             (8, "-0123456789./", "Min.Power 1/128..1/8192与负小数菜单"),
             (16, "-0123456789.", "4位分母与负小数动态缩放字号"),
-            (22, "v9.1.2", "固件版本号v9.1.2"),
+            (22, dv.TEXT, "固件版本号"),
             (44, "1.3024", "GroupCard大号功率"),
             (30, "1/0.9-", "GroupCard分数/小数"),
         ]
@@ -6314,31 +6345,14 @@ def check_power_ext_common(patched: bytes, base: int, ex: X3ProExtras,
     top_code = 0xFE if overdrive_en else 0x00
 
     out: list[tuple[bool, str]] = []
-    # 0) 静态检查固件版本号 v9.1.2 及真实 Font[22] 宽度（指针重指模式下同时断言原版 ver_addr 尾合并串完好）
-    if ex.ver_addr and ex.ver_orig:
-        ver_px_ok = True
-        ver_px = 0
-        if tgfx_get_text:
-            ver_px_ok, ver_px = _measure_font_string_px(patched, base, tgfx_get_text, 22, "v9.1.2")
-        if ex.ver_ptr_addr:
-            ptr_va = struct.unpack_from("<I", patched, ex.ver_ptr_addr - base)[0]
-            got_ver = (
-                bytes(patched[ptr_va - base:ptr_va - base + 8])
-                if base <= ptr_va <= base + len(patched) - 8
-                else b""
-            )
-            orig_intact = bytes(patched[ex.ver_addr - base:ex.ver_addr - base + len(ex.ver_orig)]) == ex.ver_orig
-            out.append((
-                got_ver == FW_VER_BRAND and orig_intact and ver_px_ok and ver_px <= 126,
-                "固件版本号指针 0x%08X->0x%08X=%r（原版尾合并串 0x%08X 完好=%s，Font[22]宽 %dpx <= 126px）"
-                % (ex.ver_ptr_addr, ptr_va, got_ver.rstrip(b"\x00").decode("ascii", errors="replace"),
-                   ex.ver_addr, orig_intact, ver_px),
-            ))
-        else:
-            got_ver = bytes(patched[ex.ver_addr - base:ex.ver_addr - base + 8])
-            out.append((got_ver == FW_VER_BRAND and ver_px_ok and ver_px <= 126,
-                        "固件版本号 0x%08X=%r（期望 'v9.1.2'，Font[22]实测宽 %dpx <= 126px）"
-                        % (ex.ver_addr, got_ver.rstrip(b"\x00").decode("ascii", errors="replace"), ver_px)))
+    px_ok, width = _measure_font_string_px(patched, base, tgfx_get_text, 22, dv.TEXT)
+    intact = patched[ex.ver_addr - base:ex.ver_addr - base + len(ex.ver_orig)] == ex.ver_orig
+    ptr = struct.unpack_from("<I", patched, ex.ver_ptr_addr - base)[0]
+    exact = (base <= ptr <= base + len(patched) - 28 and patched[ptr-base:ptr-base+28] == version_text())
+    exact &= all(patched[va - base:va - base + len(data)] == data
+                for va, _, data, _ in _version_regions(ex, ptr))
+    out.append((intact and exact and px_ok and width <= VERSION_WIDTH,
+                f"设备信息 {dv.TEXT}，字宽 {width}/{VERSION_WIDTH}px，共享原串完整={intact}"))
 
     if ex.step_wheel_n_addr:
         got_wn = patched[ex.step_wheel_n_addr - base]
@@ -7003,7 +7017,15 @@ def _check_pulldown_preset(spec: X3ProSpec, patched: bytes) -> list[tuple[bool, 
         if addr == sentinel:
             _u.emu_stop()
             return
-        if addr == ex.sv_item_ctor:
+        if addr == ex.pdm_ctor_tail:
+            # This isolated constructor runs without TouchGFX's bitmap/font
+            # database. Supply heights only, varying the two-line slot so a
+            # card-index workaround cannot pass. LCD tests use real resources.
+            for ci in range(9):
+                card = pdm_obj + 0x58 + ci * 0x37C
+                for offset, height in ((0x2CA, 75), (0x2F6, 72 if ci in (0, 7) else 36), (0x33E, 39)):
+                    _u.mem_write(card + offset, struct.pack("<H", height))
+        elif addr == ex.sv_item_ctor:
             obj = _u.reg_read(UC_ARM_REG_R0)
             calls.append(("sv_item_ctor", obj))
             _u.mem_write(obj, b"\x00" * 0x3E4)
@@ -7048,6 +7070,20 @@ def _check_pulldown_preset(spec: X3ProSpec, patched: bytes) -> list[tuple[bool, 
             disp_ids.append(_u.reg_read(UC_ARM_REG_R1) & 0xFF)
             _u.reg_write(UC_ARM_REG_PC, _u.reg_read(UC_ARM_REG_LR))
 
+    def _cards_fit(english: int) -> bool:
+        for ci in range(9):
+            card = pdm_obj + 0x58 + ci * 0x37C
+            if not uc.mem_read(card + 0x25, 1)[0]:
+                continue
+            y, h = struct.unpack("<h2xh", uc.mem_read(card + 6, 6))
+            iy, ih = struct.unpack("<h2xh", uc.mem_read(card + 0x2C6, 6))
+            text_y = card + (0x2F2 if english else 0x33A)
+            ty, th = struct.unpack("<h2xh", uc.mem_read(text_y, 6))
+            if not (y < iy < iy + ih <= ty < ty + th < y + h
+                    and abs((iy - y) - (y + h - ty - th)) <= 2):
+                return False
+        return True
+
     h = uc.hook_add(UC_HOOK_CODE, _hk)
     try:
         # 1) PullDownMenu::ctor 真实全流程（含尾部 inj_pdm_ctor_tail -> inj_pdm_relayout + 原生 SetView_Item「预设 / Preset」）
@@ -7079,12 +7115,9 @@ def _check_pulldown_preset(spec: X3ProSpec, patched: bytes) -> list[tuple[bool, 
                 mh = struct.unpack("<h", uc.mem_read(c + 0x036, 2))[0]
                 by = struct.unpack("<h", uc.mem_read(c + 0x08A, 2))[0]
                 fb = struct.unpack("<h", uc.mem_read(c + 0x29A, 2))[0]
-                iy = struct.unpack("<h", uc.mem_read(c + 0x2C6, 2))[0]
-                ey = struct.unpack("<h", uc.mem_read(c + 0x2F2, 2))[0]
-                cny = struct.unpack("<h", uc.mem_read(c + 0x33A, 2))[0]
-                if not (cy in (14, 178, 342) and ch == 152 and mh == 123 and by == 137 and fb == 148
-                        and iy == cy + 16 and ey == cy + (94 if ci == 7 else 104) and cny == cy + 103):
+                if not (cy in (14, 178, 342) and ch == 152 and mh == 123 and by == 137 and fb == 148):
                     cards_ok = False
+            cards_ok = cards_ok and _cards_fit(lang_v)
             ok_ctor = (
                 ret_r0 == pdm_obj and cards_ok
                 and (px, py, pw, ph) == (10, 510, 460, 90)
@@ -7099,21 +7132,11 @@ def _check_pulldown_preset(spec: X3ProSpec, patched: bytes) -> list[tuple[bool, 
                         % ("中文" if lang_v == 0 else "English", cards_ok, px, py, pw, ph, ptouch, txt)))
 
         # 2) Legacy / Single 包装重排验证：调用 pdm_leg_caller / pdm_sng_caller 对应包装后可见卡片仅占 Row 0/1 (14/178)
-        def _decode_bl(va: int) -> int:
-            o = _off(spec, va)
-            hw1, hw2 = struct.unpack_from("<HH", patched, o)
-            S = (hw1 >> 10) & 1
-            J1 = (hw2 >> 13) & 1
-            J2 = (hw2 >> 11) & 1
-            I1 = ~(J1 ^ S) & 1
-            I2 = ~(J2 ^ S) & 1
-            imm = (S << 24) | (I1 << 23) | (I2 << 22) | ((hw1 & 0x3FF) << 12) | ((hw2 & 0x7FF) << 1)
-            if S:
-                imm -= (1 << 25)
-            return va + 4 + imm
-
         for mode_lbl, caller_va in (("Legacy", ex.pdm_leg_caller), ("Single", ex.pdm_sng_caller)):
-            wrap_fn = _decode_bl(caller_va)
+            uc.mem_write(ex.g_sys_cfg + 9, b"\x01")
+            wrap_fn = thumb.decode_bl(patched, caller_va, spec.base)
+            if wrap_fn is None:
+                raise ValueError(f"Missing {mode_lbl} drawer wrapper")
             uc.mem_write(pdm_obj, b"\x00" * 0x2400)
             uc.reg_write(UC_ARM_REG_SP, stack_top)
             uc.reg_write(UC_ARM_REG_LR, sentinel | 1)
@@ -7134,7 +7157,7 @@ def _check_pulldown_preset(spec: X3ProSpec, patched: bytes) -> list[tuple[bool, 
                     all_h152 = False
                 if uc.mem_read(c + 0x25, 1)[0]:
                     vis_ys.append(cy)
-            ok_mode = all_h152 and len(vis_ys) >= 5 and all(y in (14, 178) for y in vis_ys)
+            ok_mode = all_h152 and _cards_fit(1) and len(vis_ys) >= 5 and all(y in (14, 178) for y in vis_ys)
             out.append((ok_mode, "下滑菜单 %s 模式重排: 全部h=152=%s 可见卡(%d张)全在Row0/1(y=%s)不遮挡底行预设"
                         % (mode_lbl, all_h152, len(vis_ys), sorted(set(vis_ys)))))
 
@@ -7144,14 +7167,16 @@ def _check_pulldown_preset(spec: X3ProSpec, patched: bytes) -> list[tuple[bool, 
             uc.mem_write(ex.g_sys_cfg + 9, bytes([lang_v]))
             uc.mem_write(PRESET_ITEM_RAM + 0x384, b"\x00" * 0x50)
             sp_sl = stack_top - 8
-            uc.mem_write(sp_sl, struct.pack("<II", pdm_obj, sentinel | 1))
+            uc.mem_write(sp_sl, struct.pack("<II", 0, sentinel | 1))
+            uc.reg_write(UC_ARM_REG_R4, pdm_obj)
             uc.reg_write(UC_ARM_REG_SP, sp_sl)
             uc.reg_write(UC_ARM_REG_R0, pdm_obj + 0x1BA8)
             uc.reg_write(UC_ARM_REG_CPSR, 0x01000000)
             uc.emu_start(ex.pdm_setlang_tail | 1, sentinel, count=20000)
             got_txt = _read_u16(PRESET_ITEM_RAM + (0x3AC if lang_v == 0 else 0x384))
             ok_sl = (
-                got_txt == exp_txt
+                got_txt == exp_txt and _cards_fit(lang_v)
+                and uc.reg_read(UC_ARM_REG_SP) == stack_top and uc.reg_read(UC_ARM_REG_R4) == 0
                 and ("inv", pdm_obj + 0x1BA8) in calls
                 and ("inv", PRESET_ITEM_RAM + 0x18C) in calls
                 and ("inv", PRESET_ITEM_RAM + 0x1D8) in calls

@@ -1,5 +1,7 @@
 package io.github.shengmojiaogexing.openflashtrigger
 
+import io.github.vailella.lumaflash.V100Image
+
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 
@@ -179,12 +181,18 @@ class G3Flasher(private val tx: FlashHidTransport) {
         }
         val payload = fw.payload
         val totalBytes = payload.size
+        val single = fw.v100Single || V100Image.detected(payload)
+        if (single && (!fw.valid || fw.g3IsV2Container || fw.protocol != "G3" ||
+                !V100Image.valid(payload) || FirmwareProbe.sha256Hex(payload) != fw.sha256)) {
+            throw G3ProtocolError(V100Image.DAMAGED)
+        }
         if (totalBytes <= 0) throw G3ProtocolError("G3 固件有效 payload 为空")
 
         progressCb?.invoke("init", 0, totalBytes, "开刷前实时 A0 握手复核...")
         val (liveV2, liveIdRaw) = probeDevice(tx, cancelCheck = cancelCheck)
         val liveId = liveIdRaw.trim()
         val expId = expectedDeviceId.trim()
+        if (single && (expectedV2 == true || liveV2)) throw G3ProtocolError("V100 单触点需要 G3 Legacy。")
 
         if (expectedV2 == false && liveV2) throw G3ProtocolError("硬件复核冲突：接入了 G3 V2.0 ('$liveId')，已中止")
         if (expectedV2 == true && !liveV2) throw G3ProtocolError("硬件复核失败：预期 G3 V2.0 ('$expId')，已拒绝降级为 Legacy")

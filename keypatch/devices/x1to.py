@@ -3,7 +3,7 @@
 
 固件格式
 --------
-* 原版文件：``devices/x1to/firmware/X1T-O_V06.dfu``（41,105 B，ST DfuSe v1.1a 容器，
+* 原版文件：``devices/x1to/firmware/X1T-O_app.dfu``（41,105 B，ST DfuSe v1.1a 容器，
   裸 Cortex-M0 payload 40,796 B，加载基址 ``0x08003000``）。
 * 保留 ST DfuSe v1.1a 格式，按菜单模块长度扩展并更新长度和 CRC。
 
@@ -35,7 +35,7 @@ DEVICE = {
     "kind": "trigger",
     "model": "X1T-O",
     "firmware_version": "V9.1.2",
-    "image": "devices/x1to/firmware/X1T-O_V06.dfu",
+    "image": "devices/x1to/firmware/X1T-O_app.dfu",
     "base": 0x08003000,
     "sha256": "c435539eca682f2ebfcc59cea08c34be07724fad0933604f2a86913167dbc0e1",
     "out_name": "X1T-O_V06_key{key:04X}.dfu",

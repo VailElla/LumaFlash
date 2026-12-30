@@ -14,6 +14,7 @@ HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[2]
 sys.path[:0] = [str(ROOT / "keypatch"), str(ROOT / "devices/it30pros/gr_scroll")]
 from families.shutter import CHOICES, COMPACT, EXPIRE, GR_PREPARE, LOCAL_METER, PANEL_CLOCKS, SITES, SMALL_CONTACT, TRIGGERS, contact_route
+from families import v100_contact
 import targets as it30
 
 spec = importlib.util.spec_from_file_location("v100", ROOT / "devices/v100s/gr_controls/targets.py")
@@ -55,7 +56,7 @@ def parameters(did, layout, gr):
         i = v100.DEVICES.index(did)
         return dict(packet=(0x2000123E, 0x2000123A, 0x200011FE, 0x200011EE, 0x2000123A)[i],
                     role=hw.role, shoe=hw.shoe, signal=hw.shoe + 5 + hw.first_row, shot=hw.flash_state,
-                    ready=hw.flash_state - 6, busy=(0x20000586, 0x20000584, 0x20000544, 0x20000536, 0x20000580)[i],
+                    ready=hw.flash_state - 6, busy=v100_contact.BOARDS[did].busy,
                     shoe_mode=hw.local_mode, channel=hw.channel, id=hw.id, it30=0, mount_c=int(did == "v100c"),
                     gr=int(gr), clock=layout.clock, state=layout.state, original=layout.original,
                     contact=layout.contact, digital=layout.digital, tcm=0)
@@ -105,7 +106,7 @@ def trigger_parameters(did, layout):
                 sync=0x200000A0 + {"x3c": 15, "x3o": 13}.get(did, 14))
 
 
-def build(folder, did, layout, gr):
+def build(folder, did, layout, gr, *, base=False, contact=None):
     for dep in ("shared/tcm.h", "shared/scene_fields.h"):
         if not (HERE.parents[1] / dep).is_file():
             raise FileNotFoundError(dep)
@@ -123,11 +124,25 @@ def build(folder, did, layout, gr):
         params["updates"] = GR_PREPARE["it30" if params["it30"] else "v100"] if gr else 0
         resume, sample, fec, switch = LOCAL_METER[did]
         params.update(resume=resume, sample=sample, fec=fec, switch=switch)
-        params["calculate"] = {
-            "v100c": 0x08008F1C, "v100n": 0x08012C0C, "v480c": 0x08008EBC, "v1midc": 0x08008EBC,
-            "v480n": 0x08012C24, "v1midn": 0x08012A40, "it30proc": 0x0800CE58,
-            "it30pron": 0x080173F0,
-        }.get(did, 0)
+        from families import head_direct, shoot_touch
+
+        # The Canon sender switch is separate from the Nikon group mask.
+        if did.endswith(("c", "n")):
+            if did.endswith("c"):
+                enable = {"v100c": 0x20000547, "v480c": 0x200005A3, "v1midc": 0x2000059F,
+                          "it30proc": 0x200005B3}[did]
+            elif params["compact"]:
+                enable = shoot_touch._LAYOUTS[did].enabled
+            elif params["it30"]:
+                enable = it30.profile(did).enabled
+            else:
+                enable = v100.profile(did).flag_first
+            params.update(calculate=head_direct.REFRESH[did], head_enable=enable)
+        else:
+            params.update(calculate=0, head_enable=0)
+        params["head_code"] = head_direct._layout(did)[0]
+        # IT_LINEAR normalizes the menu bit to a C boolean.
+        params["head_linear"] = 1 if params["it30"] else head_direct.preference(did, gr)[2]
         params["expire"] = EXPIRE.get(did, 0)
         if not (params["it30"] and gr):
             from families.compact_preferences import CENTER
@@ -144,9 +159,37 @@ def build(folder, did, layout, gr):
                               persist=ext.ext_sram + 0x13)
     if gr is not None:
         params["mount_o"] = int(did in ("it30proo", "v480o", "v1mido", "v100o"))
+    source = "trigger.c" if gr is None else "shutter.c"
+    start, limit = layout.start, layout.limit
+    if did in v100.DEVICES:
+        board = v100_contact.BOARDS[did]
+        hw = v100.profile(did)
+        if board.parser != hw.parser or hw.clock != layout.clock or hw.status != ext.ext_sram:
+            raise ValueError(f"{did}: camera and board maps disagree")
+        params.update(gpio=board.gpio, mask=board.mask)
+        if base:
+            source = "v100_contact.c"
+            start, limit = v100_contact.START, v100_contact.POLICY
+            # Only the board's physical and output interface is visible to
+            # the base. Neither the parser nor a camera callback is linked.
+            params = {key: params[key] for key in (
+                "contact", "gpio", "mask", "clock", "state", "busy", "ready",
+                "role", "shoe_mode", "shot", "mount_c", "gr", "slots")}
+            params.update(tick=hw.tick, latch=hw.status + v100_contact.LATCH, imr=board.imr,
+                          aux_gpio=board.aux_gpio, aux_mask=board.aux_mask, valid=board.busy - 4,
+                          protection=board.busy - 7,
+                          head=board.head, enabled=hw.flag_first, c_master=0x20000547,
+                          pending=board.pending, inhibit=board.inhibit, policy=v100_contact.POLICY,
+                          preload=0x15, radio=0x20000035, groups=0x1000FD18)
+        else:
+            params.update(manual_fn=contact["contact_manual"], ready_fn=contact["contact_ready"],
+                          digital_fn=contact["contact_digital"])
+    return compile_code(folder, source, params, start, limit, split=gr is None and not params["pro"])
+
+
+def compile_code(folder, source, params, start, limit, *, split=False):
     (folder / "layout.h").write_text("".join(f"#define K_{k.upper()} {v:#x}\n" for k, v in params.items()))
     script, elf, binary = (folder / f"shot.{suffix}" for suffix in ("ld", "elf", "bin"))
-    split = gr is None and not params["pro"]
     if split:
         contact = f"""
         .manual {SMALL_CONTACT:#x} : {{ *(.manual) }}
@@ -156,21 +199,21 @@ def build(folder, did, layout, gr):
         contact = ""
     script.write_text(f"""SECTIONS {{
         {contact}
-        . = {layout.start:#x};
+        . = {start:#x};
         .text : {{ *(.text*) *(.rodata*) *(.manual) }}
         .data : {{ *(.data*) *(.bss*) *(COMMON) }}
         ASSERT(SIZEOF(.data) == 0, "unexpected static RAM allocation")
-        ASSERT(. <= {layout.limit:#x}, "shutter exceeds reserved space")
+        ASSERT(. <= {limit:#x}, "shutter exceeds reserved space")
         /DISCARD/ : {{ *(.comment) *(.ARM.exidx*) *(.ARM.extab*) }}
     }}""")
     subprocess.run(["arm-none-eabi-gcc", "-std=c11", "-Os", "-Wall", "-Wextra", "-Werror",
                     "-mcpu=cortex-m4", "-mthumb", "-mfloat-abi=soft", "-ffreestanding",
-                    "-nostdlib", "-Wl,--build-id=none", "-I", folder, "-T", script, HERE / ("trigger.c" if gr is None else "shutter.c"),
+                    "-nostdlib", "-Wl,--build-id=none", "-I", folder, "-T", script, HERE / source,
                     "-o", elf], check=True)
     subprocess.run(["arm-none-eabi-objcopy", "-j", ".text", "-O", "binary", elf, binary], check=True)
     symbols = subprocess.check_output(["arm-none-eabi-nm", "-n", elf], text=True).splitlines()
     entries = {name: int(addr, 16) for addr, kind, name in map(str.split, symbols)
-               if kind == "T" and name.startswith("shot_")}
+               if kind == "T" and name.startswith(("shot_", "contact_", "record_"))}
     code = binary.read_bytes()
     menu = b""
     if split:
@@ -179,15 +222,45 @@ def build(folder, did, layout, gr):
     return entries, code, menu
 
 
+def records(folder):
+    from devices import load
+    from families import v100_single as single
+    from families.v100s_gr_code import VARIANTS
+
+    hw = v100.profile(single.LAYOUT)
+    ext = load(single.LAYOUT).SPEC.ext_sl
+    hooks = VARIANTS[single.LAYOUT][0]
+    params = dict(load=hooks["gr_load"], pack=hooks["gr_pack"], groups=0x1000FD18,
+                  write=hw.record, read=hw.read_record, multi=ext.multi_arr_ram,
+                  identity=v100_contact.IDENTITY, valid=v100_contact.BOARDS[single.LAYOUT].busy - 4,
+                  saved=hw.status + v100_contact.LATCH + 4,
+                  **{k: v100_contact.STARTUP["v100" + k].word for k in "cnso"})
+    return compile_code(folder, "v100_records.c", params, single.RECORDS, single.RECORD_END)
+
+
 def generate(folder):
-    lines = ['"""Camera dispatchers generated by devices/shared/shutter/rebuild.py."""', '', 'MODULES = {']
+    entries, code, _ = records(folder)
+    lines = ['"""Camera dispatchers generated by devices/shared/shutter/rebuild.py."""', '',
+             'RECORD_MODULE = (', f'    {entries},', f'    "{hashlib.sha256(code).hexdigest()}",',
+             '    bytes.fromhex(', *(f'        "{line}"' for line in textwrap.wrap(code.hex(), 96)),
+             '    ),', ')', '', 'CONTACT_MODULES = {']
+    contacts = {}
+    for did in v100.DEVICES:
+        for gr in (False, True):
+            entries, code, _ = build(folder, did, SITES[did], gr, base=True)
+            contacts[did, gr] = entries
+            lines.extend([f'    ("{did}", {gr}): (', f'        {entries},',
+                          f'        "{hashlib.sha256(code).hexdigest()}",', '        bytes.fromhex(',
+                          *(f'            "{line}"' for line in textwrap.wrap(code.hex(), 96)),
+                          f'        ), {v100.profile(did).tick:#x},', '    ),'])
+    lines.extend(["}", "", "MODULES = {"])
     for models, layers in ((SITES, (False, True)), (COMPACT, (False,)), (TRIGGERS, (None,))):
         if models is TRIGGERS:
             lines.extend(["}", "", "TRIGGER_MODULES = {"])
         for did, layout in models.items():
             for gr in layers:
                 key = f'"{did}"' if gr is None else f'("{did}", {gr})'
-                entries, code, menu = build(folder, did, layout, gr)
+                entries, code, menu = build(folder, did, layout, gr, contact=contacts.get((did, gr)))
                 lines.extend([f'    {key}: (', f'        {entries},',
                               f'        "{hashlib.sha256(code + menu).hexdigest()}",', '        bytes.fromhex(',
                               *(f'            "{line}"' for line in textwrap.wrap(code.hex(), 96)),

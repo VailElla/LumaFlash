@@ -6,6 +6,7 @@ import hashlib
 import struct
 
 import common
+from . import boot_screen
 from . import x3pro_battery, x3pro_continuous, x3pro_family, x3pro_panel, x3pro_scene, x3pro_usb
 from .control_code import expand
 from .x3pro_layout import LAYOUTS
@@ -140,10 +141,14 @@ def apply_device(spec, device, data, key, options):
     patched = install_views(spec, patched, log, enabled)
     if usb:
         patched = x3pro_usb.install(spec, patched, log)
-    return patched, log
+    return boot_screen.transform(spec.device_id, spec.base, patched, log), log
 
 
 def verify_device(spec, device, patched, key, options):
+    try:
+        patched = boot_screen.transform(spec.device_id, spec.base, patched)
+    except ValueError as exc:
+        return [(False, str(exc))]
     opts = common.normalize_options(device, options) if options is not None else None
     enabled = opts.pop("group_controls") if opts is not None else None
     usb = opts.pop("usb_trigger") if opts is not None else None

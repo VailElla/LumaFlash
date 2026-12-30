@@ -19,7 +19,8 @@ from verify_strobe_link import build
 TEXT = {
     (4, 279, 1): "MENU", (4, 125, 13): "Ver.",
     (4, 240, 96): "菜单", (4, 211, 96): "版本",
-    (4, 250, 61): "9", (4, 312, 61): "1", (4, 305, 61): "2",
+    # Ten digit sources in the controller table at 0x08016C90.
+    **{(4, x, 61): str(i) for i, x in enumerate((243, 312, 305, 297, 289, 281, 274, 266, 258, 250))},
     (4, 271, 73): "RECYC", (4, 119, 1): "LE",
     (4, 202, 61): "LANG", (4, 153, 61): "UAGE",
     (4, 271, 49): "RESET", (4, 42, 61): "TIMES",

@@ -3,7 +3,7 @@
 
 固件格式
 --------
-* 原版文件：``devices/ad600pro/firmware/AD600pro_V1.90.dfu``（68,409 B，ST DfuSe v1.1a 容器，
+* 原版文件：``devices/ad600pro/firmware/AD600pro_app.dfu``（68,409 B，ST DfuSe v1.1a 容器，
   裸 Cortex-M0 payload 68,100 B，加载基址 ``0x08003000``）。
 * 输出保持标准 ST DfuSe v1.1a 格式并重算 USB DFU CRC32，可直接用官方 Godox G2 刷入。
 
@@ -36,6 +36,7 @@
 """
 from __future__ import annotations
 
+import display_version as dv
 import os
 import struct
 import sys
@@ -58,7 +59,7 @@ DEVICE = {
     "kind": "flash",
     "model": "AD600Pro",
     "firmware_version": "V9.1.2",
-    "image": "devices/ad600pro/firmware/AD600pro_V1.90.dfu",
+    "image": "devices/ad600pro/firmware/AD600pro_app.dfu",
     "base": 0x08003000,
     "sha256": "c5ee8043cb2dc86ae2c54558820f21cc44d4b80067bd462a22e72687e72649ac",
     "out_name": "AD600pro_V9.1.2_key{key:04X}.dfu",
@@ -1326,17 +1327,7 @@ def _ad600pro_extra_patches(spec: fam.ModelSpec, norm_opts: dict) -> list[tuple[
     vc += fam.t_bn(va_v + len(vc), 0x080041D4)           # b.n 跳过数据表
     vc += fam.t_nop()                                    # 对齐至 0x080041B4
     assert va_v + len(vc) == va_v + 0x1C
-    vc += bytes([
-        0x92, 0x1F,  # 'V'
-        0x9C, 0x28,  # 'e'
-        0xA4, 0x35,  # 'r'
-        0xB0, 0x09,  # '9'
-        0xB8, 0x3F,  # '.'
-        0xBC, 0x01,  # '1'
-        0xC4, 0x3F,  # '.'
-        0xC8, 0x02,  # '2'
-        0xFF, 0xFF,
-    ])
+    vc += dv.table(210, 8, 4, 0x3F) + b"\xff\xff"
     vc += fam.t_nop() * ((60 - len(vc)) // 2)
     assert len(vc) == 60
     out.append((
@@ -1738,11 +1729,9 @@ def _ad600pro_extra_verify(spec: fam.ModelSpec, patched_pay: bytes, orig_pay: by
     fb_p3_edit = render_cfn(12, 1, 1)
 
     # Ver 9.1.2 在 page 0..2 x=0x92..0xD2
-    ver_lit = box_bits(fb_p0, 0, 2, 0x92, 0xD2)
-    ver_dot1 = box_bits(fb_p0, 0, 2, 0xB8, 0xBC)
-    ver_dot2 = box_bits(fb_p0, 0, 2, 0xC4, 0xC8)
-    ver_ok = ver_lit > 140 and ver_dot1 > 0 and ver_dot2 > 0
-    results.append((ver_ok, "点阵 Ver 9.1.2 渲染实测：像素=%d, 小数点1=%d, 小数点2=%d" % (ver_lit, ver_dot1, ver_dot2)))
+    xs = dv.positions(210, 8, 4)
+    lit = [box_bits(fb_p0, 0, 2, x, x + (4 if c == "." else 8)) for x, c in zip(xs, dv.TEXT)]
+    results.append((all(lit), f"点阵 {dv.TEXT} 各字形像素数 {lit}"))
 
     # Page 0 第 2 行 SLAVE -> RX (page 6..8, 'R' x=0x1E..0x28, 'X' x=0x29..0x33, 原 AVE x=0x35..0x55 须全空)
     rx_lit = box_bits(fb_p0, 6, 8, 0x1E, 0x35)

@@ -26,6 +26,7 @@ if _KEYPATCH_DIR not in sys.path:
     sys.path.insert(0, _KEYPATCH_DIR)
 from dataclasses import replace
 import common
+import display_version
 import radio_settings
 import mode_link
 from . import mode_control
@@ -96,12 +97,12 @@ def infer_patched_fw_version(
     panel_style: str = "",
     info: dict[str, Any] | None = None,
 ) -> str:
-    """返回设备运行补丁固件时的统一版本号（全系 122 款均为 'V9.1.2'）。"""
+    """返回设备运行补丁固件时的机内版本号。"""
     if isinstance(info, dict):
         explicit = info.get("patched_fw_version") or info.get("patched_firmware_version")
         if isinstance(explicit, str) and explicit.strip():
             return explicit.strip()
-    return "V9.1.2"
+    return display_version.for_device(device_id)
 
 
 _STOCK_VER_RE = re.compile(r"[Vv](\d+(?:[._]\d+)*)")
@@ -119,7 +120,7 @@ def infer_stock_fw_version(info: dict[str, Any] | None, fallback: str = "") -> s
                 m = _STOCK_VER_RE.search(os.path.basename(cand))
                 if m:
                     return "V" + m.group(1).replace("_", ".")
-    if fallback and fallback != "V9.1.2":
+    if fallback and fallback not in ("V9.1.2", display_version.TEXT, display_version.SEGMENT, display_version.for_device("x1rc")):
         return fallback
     return "Original"
 
@@ -643,7 +644,7 @@ class BaseSimNode:
         return frames
 
     def effective_fw_version(self) -> str:
-        """当前运行固件版本号：补丁模式统一返回 V9.1.2，原版模式返回原版基础版本。"""
+        """当前运行固件版本号：补丁模式显示发布版本或断码屏短码，原版模式返回原版基础版本。"""
         if self.firmware_mode == "patched":
             return infer_patched_fw_version(self.device_id, self.panel_style, self._device_info)
         return self.profile["identity"].get("input_version") or infer_stock_fw_version(self._device_info, self.firmware_version)

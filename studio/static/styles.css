@@ -290,3 +290,10 @@ pre {font:13px/1.65 var(--mono);white-space:pre-wrap;overflow-wrap:anywhere;marg
   #sendQueue {min-height:30px}
   .key-line {display:flex}
 }
+
+@media(max-width:860px) {
+  html:lang(en) .rail nav a {flex:none; min-width:max-content}
+}
+@media(max-width:450px) {
+  html:lang(en) .rail .brand {position:static}
+}

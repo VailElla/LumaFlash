@@ -7,7 +7,7 @@ import struct
 from common import normalize_options
 
 from families import avr_direct as ev
-from families import avr_dial, avr_manual, avr_mode, avr_shoe, shoot_avr
+from families import avr_dial, avr_manual, avr_mode, avr_shoe, head_avr, shoot_avr
 from families import g1_fri as v
 from families import panel_fri as container
 from families.avr_rx_settings import branch, persistence, position, receiver
@@ -528,7 +528,8 @@ def program(spec, rom, mask, key):
     _dial(a, ops, rom, spec, mask)
     _small_display(a, ops, rom, spec, mask)
     avr_shoe.connect(a, ops, rom, spec, mask, state)
-    avr_shoe.digital(a,ops,rom,spec,state)
+    avr_shoe.digital(a, ops, rom, spec, state)
+    head_avr.install(a, ops, rom, spec, state)
     return avr_mode.attach(
         spec, rom, dial + a.link(), ops, key, secure=bool(mask & 16),
         station=(mask >> 6) & 3, state=state,

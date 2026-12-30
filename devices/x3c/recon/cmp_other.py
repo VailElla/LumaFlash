@@ -1,8 +1,8 @@
 import sys
 from capstone import *
 md=Cs(CS_ARCH_ARM,CS_MODE_THUMB)
-a=open('devices/ad100pro/firmware/AD100pro_V1.2.bin','rb').read()
-b=open('devices/ad200pro/firmware/AD200pro_V1.60.bin','rb').read()
+a=open('devices/ad100pro/firmware/AD100pro_app.bin','rb').read()
+b=open('devices/ad200pro/firmware/AD200pro_app.bin','rb').read()
 for name,x in [('AD100',a),('AD200',b)]:
     print('==',name)
     for off in range(0x30c0,0x3100,16):

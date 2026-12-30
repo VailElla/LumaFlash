@@ -6,7 +6,7 @@ The main loop owns the wire buffer. Slot order matches BE v2 bytes 7..14.
 import hashlib
 
 CMD = 0xBE
-SLOTS = 0x400                 # L1..L4 × 8 bytes
+SLOTS = 0x400                 # L1..L6 × 8 bytes
 PENDING = 0x440               # u16 ready bitmap
 CURSOR = PENDING + 2          # next slot, round-robin
 SEQ = CURSOR + 1              # wraps independently of B8/B9/BA
@@ -72,7 +72,7 @@ def emit(a, spec, *, enabled, ticks, tx):
     a.cmp_imm(3, 0)
     a.bne_w("panel_idle")  # keep the fresh edit pending until the wire is clean
     a.ldrh_w(3, 4, PENDING)
-    a.and_imm8(3, 3, 15)
+    a.and_imm8(3, 3, 63)
     a.cmp_imm(3, 0)
     a.beq_w("panel_idle")
     a.ldr(0, 4, ticks)
@@ -80,14 +80,16 @@ def emit(a, spec, *, enabled, ticks, tx):
     a.bne_w("panel_idle")
     a.push_w(0x41F0)
     a.ldrb_w(5, 4, CURSOR)
-    a.and_imm8(5, 5, 3)
+    a.label("panel_wrap")
+    a.cmp_imm(5, 6)
+    a.bcc_w("panel_search")
+    a.movs(5, 0)
     a.label("panel_search")
     _slot_bit(a, 2, 5)
     a.tst(3, 2)
     a.bne_w("panel_claim")
     a.adds_imm8(5, 1)
-    a.and_imm8(5, 5, 3)
-    a.b_w("panel_search")
+    a.b_w("panel_wrap")
     a.label("panel_claim")
     a.mask_irqs(6)
     a.ldrh_w(3, 4, PENDING)
@@ -100,7 +102,10 @@ def emit(a, spec, *, enabled, ticks, tx):
     a.beq_w("panel_abort")
     a.ldr_w(8, 4, EPOCH)
     a.adds_imm3(0, 5, 1)
-    a.and_imm8(0, 0, 3)
+    a.cmp_imm(0, 6)
+    a.bcc_w("panel_cursor")
+    a.movs(0, 0)
+    a.label("panel_cursor")
     a.strb_w(0, 4, CURSOR)
     a.lsls_imm(7, 5, 3)
     a.add_reg(7, 4)

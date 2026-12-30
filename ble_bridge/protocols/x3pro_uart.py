@@ -1180,7 +1180,7 @@ CONTINUOUS_MODELS = {
 
 @dataclass(frozen=True)
 class BEContinuousChange:
-    """Version 2. Bind by connected transmitter and L1–L4, never by RF group."""
+    """Version 2. Bind by connected transmitter and LED slot, never by RF group."""
 
     model: int
     seq: int
@@ -1194,7 +1194,7 @@ class BEContinuousChange:
     changed: int  # bits 0..5 power, dim, cct, mode, hue, saturation
 
     def to_payload(self) -> bytes:
-        if _uint(self.model) not in CONTINUOUS_MODELS or not _uint(self.slot, 4):
+        if _uint(self.model) not in CONTINUOUS_MODELS or not _uint(self.slot, 6 if 1 <= self.model <= 5 else 4):
             raise ValueError("Unknown continuous model or slot")
         if not _uint(self.mode, 2) or not _uint(self.changed, 63):
             raise ValueError("Invalid light mode or empty mask")

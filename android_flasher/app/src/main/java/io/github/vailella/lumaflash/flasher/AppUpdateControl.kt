@@ -77,7 +77,7 @@ internal class AppUpdateControl(
         worker.shutdownNow()
     }
 
-    private fun message(text: String) = Toast.makeText(activity, text, Toast.LENGTH_LONG).show()
+    private fun message(text: String) = Toast.makeText(activity, Language.text(text), Toast.LENGTH_LONG).show()
 
     private fun run(background: () -> AppUpdate?, complete: (Result<AppUpdate?>) -> Unit) {
         button.isEnabled = false
@@ -106,10 +106,10 @@ internal class AppUpdateControl(
             if (!automatic) message(quotaMessage)
             return
         }
-        if (!automatic) button.text = "检查中…"
+        if (!automatic) button.localizedText = "检查中…"
         run({ updates.prepare(startup)?.also { validate(it) } }) { result ->
             ready = result.getOrNull()
-            button.text = if (ready != null) "新版已就绪" else "应用更新"
+            button.localizedText = if (ready != null) "新版已就绪" else "应用更新"
             val quota = result.exceptionOrNull() as? AppQuota
             if (quota != null) {
                 retryAt = quota.retryAt
@@ -127,7 +127,7 @@ internal class AppUpdateControl(
     private fun confirm(update: AppUpdate) {
         val allowed = pm.canRequestPackageInstalls()
         StudioDialog(activity)
-            .setTitle("更新 LumaFlash 至 " + update.version)
+            .setTitle("更新 LumaFlash 至 " + displayVersion(update.version))
             .setMessage("当前版本 " + BuildConfig.VERSION_NAME + "。安装包已验证，更新应用不会刷写设备。\n\n" +
                 if (allowed) "继续后请在系统安装界面确认。"
                 else "系统尚未允许 LumaFlash 请求安装。请在设置中允许后返回，再点「新版已就绪」。")
@@ -145,7 +145,7 @@ internal class AppUpdateControl(
         run({ validate(update); update }) { result ->
             if (result.isFailure) {
                 ready = null
-                button.text = "应用更新"
+                button.localizedText = "应用更新"
                 message("安装包已变化或失效，请重新检查更新。")
             } else if (activity.lifecycle.currentState == Lifecycle.State.RESUMED) {
                 if (busy() || !pm.canRequestPackageInstalls()) {

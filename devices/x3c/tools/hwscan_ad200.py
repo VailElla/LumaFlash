@@ -8,7 +8,7 @@ md = Cs(CS_ARCH_ARM, CS_MODE_THUMB)
 BASE = 0x08000000
 _REPO = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)),
                                      '..', '..', '..'))
-path = os.path.join(_REPO, 'devices', 'ad200pro', 'firmware', 'AD200pro_V1.60.bin')
+path = os.path.join(_REPO, 'devices', 'ad200pro', 'firmware', 'AD200pro_app.bin')
 b = open(path, 'rb').read()
 
 def d(va, n=24, label=''):

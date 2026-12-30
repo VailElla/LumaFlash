@@ -6,7 +6,7 @@ for hw in [0x4685,0x468d,0x4680,0x4681,0x468f]:
 print()
 # scan AD100 & X3 for startup patterns: ldr r0,[pc,#imm]; mov sp,r0 / ldr r0,=..; blx
 import re
-for path,base in [('devices/ad100pro/firmware/AD100pro_V1.2.bin',0x08000000),(r'devices/x3c/firmware/X3_C_v1.38_app.bin',0x08000000)]:
+for path,base in [('devices/ad100pro/firmware/AD100pro_app.bin',0x08000000),(r'devices/x3c/firmware/X3_C_app.bin',0x08000000)]:
     b=open(path,'rb').read()
     print('==',path)
     hits=[]

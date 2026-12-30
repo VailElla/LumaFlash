@@ -1,6 +1,6 @@
 # 03 · 2.4G 无线协议逆向（AD100 Pro V1.2）
 
-> 固件 `firmware/AD100pro_V1.2.bin`，加载基址 **0x08003000**，应用 0x08003000–0x0800F448。
+> 固件 `firmware/AD100pro_app.bin`，加载基址 **0x08003000**，应用 0x08003000–0x0800F448。
 > 工具：`tools\python\python.exe`（capstone 5.0.7，需 `CS_MODE_MCLASS` 才能解 MSR/PRIMASK）。
 > 本文所有地址均为固件内绝对地址；`/*?*/` 表示证据不足、待确认。
 

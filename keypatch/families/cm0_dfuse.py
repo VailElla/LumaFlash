@@ -35,6 +35,7 @@
 """
 from __future__ import annotations
 
+import display_version as dv
 from dataclasses import dataclass, field, replace
 import hashlib
 import os
@@ -3188,8 +3189,8 @@ def _tt350_build_always_on_regions(tspec: Tt350Spec, spec: ModelSpec, *, ar_on: 
     patches: list[tuple[int, bytes, bytes, str]] = []
 
     # 1) 版本号 U - 9.1
-    patches.append((tspec.ver_maj, tspec.orig_ver_maj, t_movs_imm(0, 9), "固件主版本号显示 -> 9 (U - 9.1)"))
-    patches.append((tspec.ver_min, tspec.orig_ver_min, t_movs_imm(0, 1), "固件次版本号显示 -> 1 (U - 9.1)"))
+    patches.append((tspec.ver_maj, tspec.orig_ver_maj, t_movs_imm(0, dv.TENS), f"版本 {dv.SEGMENT} 第 1 位"))
+    patches.append((tspec.ver_min, tspec.orig_ver_min, t_movs_imm(0, dv.ONES), f"版本 {dv.SEGMENT} 第 2 位"))
 
     # 2) C.Fn 扩展 N -> N+3 (Cd=KEY, oP=OPT, SH=ALL) + 隐藏槽 N+3 (EXT_GRP=0..15)
     cd_max = 2 if (ar_on and tspec.ee_save_va) else 1
@@ -3749,8 +3750,8 @@ def tt350_extra_verify(tspec: Tt350Spec, spec: ModelSpec,
         uc.mem_write(tspec.seg_buf, bytes(16))
         uc.emu_start((tspec.ver_maj - 2) | 1, tspec.ver_min + 6, 0, 1000)
         got_ver = bytes(uc.mem_read(tspec.seg_buf, 16))
-        gold_ver = eval_segs(orig_pay, [("d", 9, 0x11), ("d", 1, 0x0F)])
-        results.append((got_ver == gold_ver, "版本号段码实测：U - 9.1 渲染与黄金参考精确一致"))
+        gold_ver = eval_segs(orig_pay, [("d", dv.TENS, 0x11), ("d", dv.ONES, 0x0F)])
+        results.append((got_ver == gold_ver, f"版本号段码实测 U - {dv.SEGMENT} 与参考渲染一致"))
 
         # 2b) CFn_Disp 独立渲染 Cd(KEY) / oP(OPT) + 编辑闪烁 + oP=On 立即清 s1s2 + ID 透传
         def run_cfn_disp(idx: int, val: int, edit: int = 0, blink: int = 1, init_s1: int = 1) -> tuple[bytes, int]:
@@ -4524,36 +4525,17 @@ def _build_xpro_step_power(spec: ModelSpec, xspec: XproSpec, u1024: bool, od_on:
 def _build_xpro_ver912(xspec: XproSpec, tail_hook: bytes = b"") -> bytes:
     """72 B @ xspec.ver_va: 原位替换为表驱动 Ver 9.1.2；剩余 32 B (+0x28..+0x48) 可选放 XPro-S FR 钩子。"""
     a = xspec.ver_va
-    tbl = bytes([
-        0x5A, 0x1F,   # 'V'
-        0x61, 0x28,   # 'e'
-        0x68, 0x35,   # 'r'
-        0x70, 0x09,   # '9'
-        0x77, 0x40,   # '.'
-        0x7A, 0x01,   # '1'
-        0x81, 0x40,   # '.'
-        0x84, 0x02,   # '2'
-    ])
-    c = bytearray()
-    adr_t = len(c); c += b"\x00\x00"
-    c += t_movs_imm(5, 0)
+    # Fixed 7px pitch allows a full twelve-byte glyph array before the
+    # XPro-S reset hook at +44. The 144px panel leaves columns 0..55 free.
+    c = bytearray(t_adr(4, a, a + 28))
+    c += t_movs_imm(5, 140 - 7 * len(dv.TEXT))
     lp = a + len(c)
-    c += t_ldrb_reg(1, 4, 5)
-    c += t_adds_imm8(5, 1)
-    c += t_ldrb_reg(2, 4, 5)
-    c += t_adds_imm8(5, 1)
-    c += t_movs_imm(0, 0x11)
-    c += t_movs_imm(3, 0)
+    c += t_ldrb_imm(2, 4) + t_mov(1, 5) + t_movs_imm(0, 0x11) + t_movs_imm(3, 0)
     c += t_bl(a + len(c), xspec.draw_char_va)
-    c += t_cmp_imm(5, len(tbl))
-    c += t_bcond(a + len(c), lp, 0x3)
+    c += t_adds_imm8(4, 1) + t_adds_imm8(5, 7) + t_cmp_imm(5, 140)
+    c += t_bcond(a + len(c), lp, 3)
     c += t_bn(a + len(c), a + 72)
-    while (a + len(c)) % 4 != 0:
-        c += t_nop()
-    tbl_va = a + len(c)
-    c += tbl
-    c[adr_t:adr_t + 2] = t_adr(4, a + adr_t, tbl_va)
-    assert len(c) <= 44, len(c)
+    c += bytes(28 - len(c)) + dv.glyphs()
     while len(c) < 44:
         c += b"\x00"
     if tail_hook:
@@ -5581,7 +5563,7 @@ def verify_xpro_model(
     mu.emu_start(xspec.ver_va | 1, xspec.ver_va + 72, count=50000)
     fb_v = bytes(mu.mem_read(xspec.fb_addr, 0x90 * 18))
     got_g = [g for _, _, g, _ in v_calls]
-    exp_g = [0x1F, 0x28, 0x35, 0x09, 0x40, 0x01, 0x40, 0x02]
+    exp_g = list(dv.glyphs())
     checks.append((
         got_g == exp_g and sum(b != 0 for b in fb_v) > 20,
         f"Ver 9.1.2 实跑渲染: glyphs={got_g} fb_nz={sum(b != 0 for b in fb_v)}",
@@ -6261,13 +6243,13 @@ def _emit_x1t_row_and_helpers(
         # draw_ver91: 绘制 Row 2 "9.1" (配合原版 Row 1 "U-")
         ver91_va = r2_va + len(c)
         c += t_push(0, lr=True)
-        c += t_movs_imm(0, 9)
+        c += t_movs_imm(0, dv.TENS)
         c += t_movs_imm(1, 0x0E)
         c += t_bl(r2_va + len(c), xspec.lcd_draw_char)
         c += t_movs_imm(0, 0)
         c += t_movs_imm(1, 0x0F)
         c += t_bl(r2_va + len(c), xspec.lcd_set_seg)
-        c += t_movs_imm(0, 1)
+        c += t_movs_imm(0, dv.ONES)
         c += t_movs_imm(1, 0x10)
         c += t_bl(r2_va + len(c), xspec.lcd_draw_char)
         c += t_pop(0, pc=True)
@@ -6868,15 +6850,20 @@ def verify_x1t_model(
 
     # 2) 版本号 U- 9.1 段码实跑（Row1 'U','-', Row2 '9','.','1', CH digit 0x1C 干净清零）
     mu = new_mu()
+    digits = []
+    def capture_digit(uc, _pc, _size, _data):
+        digits.append((uc.reg_read(UC_ARM_REG_R0), uc.reg_read(UC_ARM_REG_R1)))
+    mu.hook_add(UC_HOOK_CODE, capture_digit, begin=xspec.lcd_draw_char, end=xspec.lcd_draw_char)
     mu.emu_start(xspec.ver_entry_va | 1, xspec.ver_exit_va, count=10000)
     fb_ver = bytes(mu.mem_read(xspec.lcd_fb_addr, 16))
     dp_row2 = read_seg_bit(mu, 0, 0x0F)
     dash_row1 = read_seg_bit(mu, 2, 0x17)
-    # 核对 '9'(0xCF) 在 0x0E、'1'(0x06) 在 0x10、无旧版 '7'/'6' 在 0x1C
+    # 核对实际两位绘制调用及旧 CH 位清零。
     old_ch_empty = all(read_seg_bit(mu, c, 0x1C) == 0 and read_seg_bit(mu, c, 0x1D) == 0 for c in range(4))
     checks.append((
-        dp_row2 == 1 and dash_row1 == 1 and old_ch_empty and sum(fb_ver) > 0,
-        f"版本号实跑 U- 9.1：Row1 '-'={dash_row1}, Row2 小数点={dp_row2}, CH位清零={old_ch_empty}",
+        dp_row2 == 1 and dash_row1 == 1 and old_ch_empty and sum(fb_ver) > 0
+        and digits[-2:] == [(dv.TENS, 0x0E), (dv.ONES, 0x10)],
+        f"版本号实跑 U- {dv.SEGMENT}：Row1 '-'={dash_row1}, Row2 小数点={dp_row2}, CH位清零={old_ch_empty}",
     ))
 
     # 3) C.Fn KEY 显示实跑 (0=--, 1=on, 2=Ar) + 组银行显示 (0=03, 1=05, 2=bF) + C.Fn 最大值钩子

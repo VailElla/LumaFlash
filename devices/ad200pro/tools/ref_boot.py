@@ -33,7 +33,7 @@ from unicorn.arm_const import (
 )
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-BIN = os.path.join(ROOT, "firmware", "AD200pro_V1.60.bin")
+BIN = os.path.join(ROOT, "firmware", "AD200pro_app.bin")
 IMAGE_BASE = 0x08003000
 # 注意：固件会在 0x0801F000（128KiB flash 的最后一页）读写参数区，
 # 因此 flash 必须映射到 0x08020000，而不是镜像尾 0x08010000。

@@ -63,6 +63,8 @@ _KEYPATCH_DIR = os.path.dirname(_HERE)
 if _KEYPATCH_DIR not in sys.path:
     sys.path.insert(0, _KEYPATCH_DIR)
 
+from identity_review import reviewed_layout, neutral_output  # noqa: E402
+
 import thumb_encoding as thumb
 
 import common  # noqa: E402
@@ -78,7 +80,7 @@ UI_SPEC = x3_family.X3Spec(
     name="Godox X3-S (X3 S trigger)",
     model="X3-S",
     firmware_version="V9.1.2",
-    image="devices/x3s/firmware/X3_S_v1.25_app.bin",
+    image="devices/x3s/firmware/X3_S_app.bin",
     sha256="3cd40ef3f91369d3147c538cf6745f9308d82e14ad94c9bad9c8f129e0753e4d",
     out_name="X3_S_v1.25_app_key{key:04X}.bin",
     container_name="X3S_v1.25_app_key{key:04X}_container.bin",
@@ -688,6 +690,7 @@ def apply_core(data: bytes, key: int, flag_ram: int | None = None,
     return patched, log
 
 
+@neutral_output(DEVICE)
 def apply(data: bytes, key: int, mode: str = "keybtn",
           options: dict | None = None) -> tuple[bytes, list[dict]]:
     """默认 keybtn：核心双发(KEY^eff_id) + 触屏 KEY Mode / 长按拨轮 + PA 满功率，常亮灯管理默认关闭。"""
@@ -956,6 +959,7 @@ def _uc_sync_probe(image: bytes, key: int, label: str) -> bool:
     return True
 
 
+@reviewed_layout(DEVICE, apply)
 def verify(patched: bytes, key: int, options: dict | None = None) -> list[tuple[bool, str]]:
     """自动识别补丁模式并验证（studio / CLI 共用）。"""
     key = common.validate_key(key)

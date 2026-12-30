@@ -24,6 +24,8 @@
 
 **模拟引闪**可在刷写前辅助验证分组、灯具设置和操作流程。
 
+当前源码另提供 [V100 单触点审查版](docs/V100-SINGLE.md)。C、N、S、F、O 用同一文件，保留各自的品牌版。已做离线回放，尚未实机验证。
+
 ## 固件下载与帮助
 
 [完整固件 ZIP · 兼容差分包](https://github.com/VailElla/LumaFlash/releases/tag/release-2026.12.30.1)

@@ -9,7 +9,7 @@ import struct
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(HERE, "..", "emu"))
 
-IMAGE = os.path.join(HERE, "..", "firmware", "X3_C_v1.38_app.bin")
+IMAGE = os.path.join(HERE, "..", "firmware", "X3_C_app.bin")
 
 from machine import Machine  # noqa: E402
 

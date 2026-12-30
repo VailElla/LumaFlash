@@ -3,7 +3,7 @@
 
 硬件与固件信息
 --------------
-* 原版文件：``devices/ad600bm_g3/firmware/AD600BM_V1.3.bin``（53,100 B，STM32F0 Cortex-M0，
+* 原版文件：``devices/ad600bm_g3/firmware/AD600BM_app.bin``（53,100 B，STM32F0 Cortex-M0，
   基址 ``0x08003000``，sha256 ``f7c3927c439a1723...``）。
 * 保留 53,100 B 主体，附加可核验的造型灯控制。G3 写入块须在设置区前结束。
 
@@ -26,6 +26,7 @@
 """
 from __future__ import annotations
 
+import display_version as dv
 from dataclasses import replace
 import os
 import struct
@@ -45,7 +46,7 @@ DEVICE = {
     "kind": "flash",
     "model": "AD600BM (G3)",
     "firmware_version": "V9.1.2",
-    "image": "devices/ad600bm_g3/firmware/AD600BM_V1.3.bin",
+    "image": "devices/ad600bm_g3/firmware/AD600BM_app.bin",
     "base": 0x08003000,
     "sha256": "f7c3927c439a17238a560b593dfff70f91ca80ef919a913de77a6f06e01ab5d7",
     "out_name": "AD600BM_V1.3_key{key:04X}.bin",
@@ -130,39 +131,31 @@ _DELAY48_ORIG = bytes.fromhex(
 def _build_ver_patch() -> bytes:
     """原位替换 0x08003B5E..0x08003B9B (62 B)：Ver 1.3 -> V9.1.2（完整保留 r7=0x22）。"""
     a = cm0_flash.Asm(0x08003B5E)
-    # 'V' @ x=0x26
-    a.emit(cm0_flash.t_movs_imm(1, 0x26))
-    a.emit(cm0_flash.t_movs_imm(2, 0x1F))
+    a.emit(cm0_flash.t_push(0x30))
+    a.adr_pc(4, "version")
+    a.emit(cm0_flash.t_movs_imm(5, 7 * len(dv.TEXT)))
+    a.label("loop")
+    a.emit(cm0_flash.t_mov(1, 5))
+    a.emit(cm0_flash.t_ldrb_imm(2, 4))
     a.emit(cm0_flash.t_movs_imm(0, 7))
+    a.emit(cm0_flash.t_cmp_imm(2, 0x3F))
+    a.branch("bne", "digit")
     a.bl(_DRAW_CHAR_FN)
-    # 必须保留原版 r7 = 0x22（后续各页第 3 字符列复用 r7）+ '9' @ x=0x1F
+    a.branch("b", "next")
+    a.label("digit")
+    a.bl(_DRAW_DIGIT_FN)
+    a.label("next")
+    a.emit(cm0_flash.t_adds_imm8(4, 1))
+    a.emit(cm0_flash.t_subs_imm8(5, 7))
+    a.branch("bne", "loop")
+    a.emit(cm0_flash.t_pop(0x30))
     a.emit(cm0_flash.t_movs_imm(7, 0x22))
-    a.emit(cm0_flash.t_movs_imm(2, 9))
-    a.emit(cm0_flash.t_movs_imm(1, 0x1F))
-    a.emit(cm0_flash.t_movs_imm(0, 7))
-    a.bl(_DRAW_DIGIT_FN)
-    # '.' @ x=0x18
-    a.emit(cm0_flash.t_movs_imm(2, 0x3F))
-    a.emit(cm0_flash.t_movs_imm(1, 0x18))
-    a.emit(cm0_flash.t_movs_imm(0, 7))
-    a.bl(_DRAW_CHAR_FN)
-    # '1' @ x=0x15
-    a.emit(cm0_flash.t_movs_imm(2, 1))
-    a.emit(cm0_flash.t_movs_imm(1, 0x15))
-    a.emit(cm0_flash.t_movs_imm(0, 7))
-    a.bl(_DRAW_DIGIT_FN)
-    # '.' @ x=0x0E
-    a.emit(cm0_flash.t_movs_imm(2, 0x3F))
-    a.emit(cm0_flash.t_movs_imm(1, 0x0E))
-    a.emit(cm0_flash.t_movs_imm(0, 7))
-    a.bl(_DRAW_CHAR_FN)
-    # '2' @ x=0x0B
-    a.emit(cm0_flash.t_movs_imm(2, 2))
-    a.emit(cm0_flash.t_movs_imm(1, 0x0B))
-    a.emit(cm0_flash.t_movs_imm(0, 7))
-    a.bl(_DRAW_DIGIT_FN)
-    blob = a.finish()
-    assert len(blob) == len(_ORIG_VER_62) == 62, len(blob)
+    a.branch("b", 0x08003B9C)
+    a.align4()
+    a.label("version")
+    a.emit(dv.glyphs(0x3F))
+    blob = a.finish().ljust(len(_ORIG_VER_62), b"\0")
+    assert len(blob) == len(_ORIG_VER_62)
     return blob
 
 
