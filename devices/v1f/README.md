@@ -6,7 +6,7 @@
 > 目标设备：Godox V1F（Fujifilm 卡口，STM32F0 / Cortex-M0 Thumb-1，2.4G CC2500 射频）
 > 补丁模块：[`keypatch/devices/v1f.py`](../../keypatch/devices/v1f.py)（共用引擎 [`keypatch/families/cm0_speedlite.py`](../../keypatch/families/cm0_speedlite.py)）
 >
-> ⚠️ **状态：静态反汇编 + Unicorn 2.1.4 全链路执行验证 PASS。** 刷机前请确认手头保留同版本原版固件以便回滚。
+> **静态反汇编 + Unicorn 2.1.4 全链路执行验证 PASS。** 刷机前请确认手头保留同版本原版固件以便回滚。
 
 ---
 

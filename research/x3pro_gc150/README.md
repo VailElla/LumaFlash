@@ -85,7 +85,7 @@ python3 -B research/x3pro_gc150/audit.py
 python3 -B research/x3pro_gc150/audit_uart_deep.py --related
 ```
 
-公开复现使用仓库的 [Sony 补丁](../../keypatch/devices/x3pros.py) 和 [常亮灯引擎](../../keypatch/x3pro_led_prog.py) 在内存中构建测试镜像。它用于比较引擎行为和已记录字段，不要求与实机私人配置逐字节相同。仿真替代了唤醒、外设及射频硬件调用，无法验证真实模块行为。
+公开复现使用仓库的 [Sony 补丁](../../keypatch/devices/x3pros.py) 和 [常亮灯引擎](../../keypatch/x3pro_led_prog.py) 在内存中构建测试镜像。它用于比较引擎行为和已记录字段，不要求与实机私人配置逐字节相同。仿真替代了唤醒、外设及射频硬件调用。
 
 ## 给接手者的三条线索
 

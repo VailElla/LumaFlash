@@ -134,6 +134,12 @@ class PublicationTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             pub.verify_bundle(bundle, self.tree, files)
 
+    def test_full_archive_readme_guides_selection_and_recovery(self):
+        text = pub.full.readme(dict(self.doc, version="26.12.28.1", count=127, targets=[])).decode()
+        for hint in ("型号、卡口、升级协议和基版", "SHA-256", "备份回退固件", "供电稳定",
+                     "请勿写入 ZIP、JSON", "刷入 X3 Pro N 会改写热靴固件", "关闭双芯片 TTL"):
+            self.assertIn(hint, text)
+
     def test_one_page_links_every_platform_and_category(self):
         title, notes = pub.release_page("release-2027.1.3", self.doc["commit"])
         self.assertIn("2027.1.3", title)
@@ -142,6 +148,8 @@ class PublicationTests(unittest.TestCase):
                      "SHA256SUMS", "D789", "X3 Pro N", *pub.full.contract.FULL_CATEGORIES):
             self.assertIn(text, notes)
         self.assertNotIn("/releases/tag/", notes)
+        self.assertIn("X3 Pro N 会改写热靴固件", notes)
+        self.assertIn("切勿写入 ZIP、清单或 .lfp", notes)
         for tag in ("apps-2027.1.3", "fw-27.1.3", "v27.1.3", "release-27.1.3"):
             with self.assertRaises(ValueError):
                 pub.release_page(tag, self.doc["commit"])

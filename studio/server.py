@@ -1421,7 +1421,7 @@ class Handler(BaseHTTPRequestHandler):
             live_hw_key = target_dev.to_dict().get("hardware_key", "")
             if expected_hw_key and live_hw_key and expected_hw_key != live_hw_key:
                 raise ApiError(
-                    "检测到当前连接的 USB 设备已发生变更或重新插拔，已中止刷写防误刷！请重新扫描并核对机身型号。",
+                    "检测到当前连接的 USB 设备已发生变更或重新插拔，已中止刷写。请重新扫描并核对机身型号。",
                     status=409,
                 )
 
@@ -1446,7 +1446,7 @@ class Handler(BaseHTTPRequestHandler):
             return
 
         if method == "POST" and path == "/api/flasher/direct-flash":
-            # 免导出内存中一键直刷：支持统一配置自动翻译选项 + 防变砖实时硬件核验与人工确认闸门
+            # 免导出内存中一键直刷：支持统一配置自动翻译选项 + 写入前设备复核与人工确认
             from flasher.auto_match import map_unified_options, match_connected_device
 
             body = self._read_json()
@@ -1595,11 +1595,11 @@ class Handler(BaseHTTPRequestHandler):
             live_hw_key = target_dev.to_dict().get("hardware_key", "")
             if expected_hw_key and live_hw_key and expected_hw_key != live_hw_key:
                 raise ApiError(
-                    "检测到当前连接的 USB 设备已变更或重新插拔（硬件指纹不一致），已中止刷写防误刷！请重新核对设备。",
+                    "检测到当前连接的 USB 设备已变更或重新插拔（硬件指纹不一致），已中止刷写。请重新核对设备。",
                     status=409,
                 )
 
-            # 无论是否显式传入 device_id，始终对照实时硬件自报身份执行防变砖互锁
+            # 无论是否显式传入 device_id，都要核对设备实时报告的型号
             live_match = match_connected_device(
                 target_dev.to_dict(),
                 catalog_rows,
@@ -1610,20 +1610,20 @@ class Handler(BaseHTTPRequestHandler):
             if not force and target_dev.backend != "dry_run":
                 if live_match.get("confidence") == "hardware_mismatch":
                     raise ApiError(
-                        live_match.get("reason") or "硬件自报型号与所选目标不匹配，已阻止刷写防变砖！",
+                        live_match.get("reason") or "硬件自报型号与所选目标不匹配，已阻止刷写。",
                         status=409,
                         match=live_match,
                     )
                 if live_match.get("confidence") == "hardware_exact" and live_match.get("matched_device_id") != device_id:
                     raise ApiError(
                         f"型号严重冲突！实际接入的硬件直报为「{live_match.get('matched_model')}」({live_match.get('matched_device_id')})，"
-                        f"而你准备刷入的是「{known[device_id]['model']}」({device_id})。已强制拦截防变砖！",
+                        f"而你准备刷入的是「{known[device_id]['model']}」({device_id})。已阻止刷写。",
                         status=409,
                         match=live_match,
                     )
                 if live_match.get("confidence") == "hardware_ambiguous" and device_id not in (live_match.get("candidates") or []):
                     raise ApiError(
-                        f"型号冲突！硬件直报型号不属于所选目标「{known[device_id]['model']}」，已强制拦截防变砖！",
+                        f"型号冲突，硬件直报型号不属于所选目标「{known[device_id]['model']}」，已阻止刷写。",
                         status=409,
                         match=live_match,
                     )

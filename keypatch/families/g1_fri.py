@@ -619,13 +619,11 @@ def make_device_info(spec: dict) -> dict:
         info["out_size_no_ar"] = spec["fri_size"]
     if dev_id == "ad600m":
         warn = (
-            "高危变砖警告：2021 年后改版主板的 AD600BM / AD600M 已改用 Godox G3（STM32F0，.bin 固件）刷写。"
-            "若 Godox G1 无法识别你的设备（仅 G3 显示「设备已连接」），切勿刷入本 G1 (.fri) 固件！"
-            "请改选本工坊的「Godox AD600BM (G3)」(ad600bm_g3 / AD600BM_V1.3.bin) 专用补丁，并通过内置 G3 刷机台刷入。"
-            "本 .fri 补丁仅限 Godox G1 可正常识别的老主板。"
+            "此 .fri 仅适用于 G1 老主板。2021 年后改版的 AD600BM / AD600M 使用 G3。"
+            "若仅 G3 能识别设备，请改选「Godox AD600BM (G3)」(ad600bm_g3 / AD600BM_V1.3.bin)。"
         )
         info["danger_warning"] = warn
-        info["notes"] = "【高危警告：仅限 G1 老主板，G3 新主板请改选 AD600BM (G3)】" + notes
+        info["notes"] = "【G1 老主板，G3 新主板请改选 AD600BM (G3)】" + notes
     elif dev_id == "v860iin":
         info["danger_warning"] = (
             "主板版本提示：本 .fri 补丁仅适用于 Godox G1 老主板（ATxmega）。"

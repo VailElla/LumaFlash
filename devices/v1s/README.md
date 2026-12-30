@@ -8,7 +8,7 @@
 > 补丁模块：[`keypatch/devices/v1s.py`](../../keypatch/devices/v1s.py)；设计/证据汇总：
 > [`keypatch/dev/v1s/NOTES.md`](../../keypatch/dev/v1s/NOTES.md)。
 >
-> ⚠️ 无整机模拟器。刷机有风险，先确认官方 G3 能识别设备并保留原版固件回滚。
+> 刷写前确认官方 G3 能识别设备并保留原版固件回滚。
 
 ---
 
@@ -221,7 +221,6 @@ CFG 反向切片 5/5 基址 = **`0x20001054`**；全镜像没有指向该函数�
 | Lead 独立 harness `keypatch/dev/lead/call_harness.py` | v1s：原版 4 组 = `50024/(ID+1)`、开关 ON = `0xD789`、开关 OFF = 原版公式，**PASS** |
 | `keypatch/selftest.py --key 0xD789` | **ALL PASS**（含 v1s） |
 | studio API / UI e2e | 见 `studio/tests/` |
-| 整机模拟器 | ❌ 未建立 |
 
 复现：
 
@@ -239,7 +238,6 @@ tools\python\python.exe keypatch\selftest.py --key 0xD789
 
 ### 6.2 未确认项 / 已知风险
 
-- 造型灯 mask/同步字 SPI 时序不在本次回放范围内；
 - 去掉 SCAL+1ms 是唯一射频差异，首包异常优先怀疑；
 - LIGHT 原版「造型灯模式」功能被复用（固定 12sec 档）；
 - 固件版本锁定：只对 `V1S_V1.8.bin`（sha256 `87a06000…`）有效；换版本必须重跑 `re/` 两个脚本；

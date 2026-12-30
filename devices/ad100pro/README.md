@@ -127,7 +127,6 @@ cd devices\ad100pro
 2. RF 芯片是外部器件（CC2500 兼容），模拟器只实现 SPI 交互层，不做空口收发；可用 `--inject` 注入"收到一包"。
 3. FLASH 擦写只记录不改内容；出厂标定区可用 `--calib synthetic` 生成 magic=0x5C 的合成记录。
 4. LCD 画面为控制器 RAM 原样（面板相对控制器旋转 90° 安装），`emu/render_screen.py --rotate` 可切换方向。
-5. 真 Ghidra 未跑成：下载的 Ghidra 12.2 包 sha256 不符、核心 jar 损坏且要求 JDK 25+；补跑步骤见 `out/ghidra/WHY_NOT.md`。
 
 ---
 

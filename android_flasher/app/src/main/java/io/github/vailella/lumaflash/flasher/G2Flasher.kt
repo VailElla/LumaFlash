@@ -99,7 +99,7 @@ class G2Flasher(
             if (start < minAddr || end > maxAddr) {
                 throw G2ProtocolError(
                     "固件目标区间 0x${start.toString(16)}..0x${end.toString(16)}（${size}B）" +
-                        "超出设备 Flash 物理边界 0x${minAddr.toString(16)}..0x${maxAddr.toString(16)}，已禁止擦除防变砖！"
+                        "超出设备 Flash 物理边界 0x${minAddr.toString(16)}..0x${maxAddr.toString(16)}，已禁止擦除。"
                 )
             }
             val overlapping = sectors.filter { it.start < end && it.end > start }.sortedBy { it.start }
@@ -109,7 +109,7 @@ class G2Flasher(
             val protected = overlapping.firstOrNull { !(it.erasable && it.writable) }
             if (protected != null) {
                 throw G2ProtocolError(
-                    "目标地址触及只读/受保护 Bootloader 分区 (0x${protected.start.toString(16)}..0x${protected.end.toString(16)})，已禁止擦除防变砖！"
+                    "目标地址触及只读/受保护 Bootloader 分区 (0x${protected.start.toString(16)}..0x${protected.end.toString(16)})，已禁止擦除。"
                 )
             }
             if (verify && overlapping.any { !it.readable }) {

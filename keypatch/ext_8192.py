@@ -61,16 +61,16 @@ X3_MIN_POWER_OPTION = {
         "自定义机内 Min.Power 滚轮与功率调节可下探的最低档位："
         "【1/512】为原版范围（原版滚轮仅 1/128、1/256、1/512 三档）；"
         "【1/1024】适配多数增强灯固件（默认）；"
-        "【1/2048 / 1/4096 / 1/8192】为高风险实验性超低功率档位（小数 -1.0~-3.0），需搭配支持对应档位的闪光灯固件；"
-        "灯端试刷如遇黑屏不开机或芯片位置发热，请立即拔电池断电并回刷稳定版。"
+        "1/2048、1/4096、1/8192 为实验档，需搭配支持对应档位的闪光灯固件。"
+        "灯端若黑屏或异常发热，请立即取下电池，冷却后刷回原版。"
     ),
     "type": "enum",
     "choices": [
         {"value": "stock", "label": "1/512（原版）"},
         {"value": "1024", "label": "1/1024（默认）"},
-        {"value": "2048", "label": "1/2048（实验·高风险）"},
-        {"value": "4096", "label": "1/4096（实验·高风险）"},
-        {"value": "8192", "label": "1/8192（实验·高风险）"},
+        {"value": "2048", "label": "1/2048（实验）"},
+        {"value": "4096", "label": "1/4096（实验）"},
+        {"value": "8192", "label": "1/8192（实验）"},
     ],
     "default": "1024",
     "filename_tag": {
@@ -86,10 +86,9 @@ UNLOCK_8192_OPTION = {
     "id": "unlock_8192",
     "label": "实验：解锁 1/4096 & 1/8192 超低功率（含 1/2048）",
     "description": (
-        "高风险实验功能：在 1/1024 基础上进一步下探至 1/2048 (0x6E) / 1/4096 (0x78) / 1/8192 (0x82)，"
-        "AD100 Pro OLED 清晰显示 4 位数（最低 14us），AD200 / AD200 Pro / VerA 段码屏显示 1/048、1/096、1/192（最低 22~75us）。"
-        "【特殊安全提醒】极短微脉宽逼近硬件与灯管极限；若刷入后出现黑屏不开机、仅响一声无显示、按键无响应或屏幕背面芯片位置异常发热，"
-        "请立即拔出电池彻底断电（切勿持续通电以防损坏主板），随后改刷关闭 1/8192 的稳定固件或原版固件，一切风险自担。"
+        "增加 1/2048 (0x6E)、1/4096 (0x78)、1/8192 (0x82)。"
+        "AD100 Pro OLED 显示四位数（最低 14us），AD200 / AD200 Pro / VerA 段码屏显示 1/048、1/096、1/192（最低 22~75us）。"
+        "若黑屏、仅响一声、按键无响应或异常发热，请立即取下电池。冷却后刷回原版或关闭此选项重新制作。"
     ),
     "type": "bool",
     "default": False,
@@ -101,17 +100,13 @@ OVERDRIVE_LEVEL_OPTION = {
     "id": "overdrive_level",
     "label": "最高功率上限（1/1 原版 / 1.1/1 / 1.3/1）",
     "description": (
-        "自由设定最高输出功率上限："
-        "【1/1 原版】彻底关闭超频，最高档止步原版 1/1；"
-        "【1.1/1】默认稳妥满放档；"
-        "【1.3/1】仅作娱乐测试，大幅拉长 IGBT 导通脉宽压榨余电（不升压但 IGBT/灯管发热陡增），"
-        "严禁高频连闪，一切硬件损坏风险完全自担。"
+        "1/1 关闭超频，1.1/1 为默认满放档。1.3/1 延长 IGBT 导通时间，不升压，但会增加灯管和 IGBT 发热。请勿连续闪光。"
     ),
     "type": "enum",
     "choices": [
         {"value": "off", "label": "1/1（原版 · 关闭超频）"},
         {"value": "1.1", "label": "1.1/1（默认）"},
-        {"value": "1.3", "label": "1.3/1（高风险 · 娱乐烧机自负）"},
+        {"value": "1.3", "label": "1.3/1（请勿连闪）"},
     ],
     "default": "1.1",
     "risk": "high",
@@ -1727,7 +1722,7 @@ def verify_ad200_v1_8192(patched_dfu: bytes) -> list[tuple[bool, str]]:
 
 
 # ===========================================================================
-# 6. 娱乐超频 1.3/1 叠加补丁（仅作娱乐测试，大幅拉长 IGBT 导通，烧机自负）
+# 6. 超频 1.3/1 叠加补丁（延长 IGBT 导通时间，避免连续闪光）
 # ===========================================================================
 def apply_x3_od13(buf: bytearray, spec) -> list[str]:
     """X3 全 6 卡口：在扩展 UI 代码洞内将 1.1/1 & 10.1 文案替换为 1.3/1 & 10.3。"""
@@ -1746,7 +1741,7 @@ def apply_x3_od13(buf: bytearray, spec) -> list[str]:
 
 
 def apply_ad100_od13(buf: bytearray) -> list[str]:
-    """AD100 Pro：1.3/1 娱乐超频（脉宽 7200->9600us，末级钳位 8500->11500us，OLED 1.1/1->1.3/1）。"""
+    """AD100 Pro：1.3/1 超频（脉宽 7200->9600us，末级钳位 8500->11500us，OLED 1.1/1->1.3/1）。"""
     FLASH_BASE = 0x08003000
     notes: list[str] = []
     # 1) CAVE_MD1_BASE (0x080055FE..+0x200): 7200us (e1 20 40 01) -> 9600us (96 20 80 01)
@@ -1757,7 +1752,7 @@ def apply_ad100_od13(buf: bytearray) -> list[str]:
     if pos < 0:
         raise ValueError("AD100 Pro 未定位到 7200us 满放指令")
     buf[c_off + pos:c_off + pos + 4] = bytes.fromhex("96208001")
-    notes.append("AD100 Pro 1.3/1 满放脉宽 7200us -> 9600us（娱乐超频）")
+    notes.append("AD100 Pro 1.3/1 满放脉宽 7200us -> 9600us（超频）")
 
     # 2) 0x0800AFC0 电压补偿末级钳位 8500 -> 11500
     clamp_off = 0x0800AFC0 - FLASH_BASE
@@ -1777,7 +1772,7 @@ def apply_ad100_od13(buf: bytearray) -> list[str]:
 
 
 def apply_ad200_od13(buf: bytearray) -> list[str]:
-    """AD200 Pro：1.3/1 娱乐超频（4灯头 8500/8200/8700/8700 -> 11000/10600/11500/11500us，上限 9000->12500，LCD 1.3）。"""
+    """AD200 Pro：1.3/1 超频（4灯头 8500/8200/8700/8700 -> 11000/10600/11500/11500us，上限 9000->12500，LCD 1.3）。"""
     FLASH_BASE = 0x08003000
     CAVE_OFF = 0x0800D18C - FLASH_BASE
     CAVE_END = CAVE_OFF + 660
@@ -1790,7 +1785,7 @@ def apply_ad200_od13(buf: bytearray) -> list[str]:
     if pos < 0:
         raise ValueError("AD200 Pro 未定位到 tbl_od11")
     buf[CAVE_OFF + pos:CAVE_OFF + pos + 8] = new_tbl
-    notes.append("AD200 Pro 1.3/1 4灯头满放脉宽 -> 11000/10600/11500/11500us（娱乐超频）")
+    notes.append("AD200 Pro 1.3/1 4灯头满放脉宽 -> 11000/10600/11500/11500us（超频）")
 
     clamp_off = 0x0800B16C - FLASH_BASE
     if struct.unpack_from("<I", buf, clamp_off)[0] == 9000:
@@ -1808,7 +1803,7 @@ def apply_ad200_od13(buf: bytearray) -> list[str]:
 
 
 def apply_ad200a_od13(buf: bytearray) -> list[str]:
-    """AD200 Pro VerA：1.3/1 娱乐超频（脉宽 13/8 -> 17/8=2.125x，钳位 9500->13000us，LCD 1.3）。"""
+    """AD200 Pro VerA：1.3/1 超频（脉宽 13/8 -> 17/8=2.125x，钳位 9500->13000us，LCD 1.3）。"""
     FLASH_BASE = 0x08003000
     CAVE_OFF = 0x0800D280 - FLASH_BASE
     CAVE_END = CAVE_OFF + 448
@@ -1825,7 +1820,7 @@ def apply_ad200a_od13(buf: bytearray) -> list[str]:
     p2 = region.find(bytes.fromhex("0d204543"))  # movs r0,#13; muls r5,r0
     if p2 >= 0:
         buf[CAVE_OFF + p2:CAVE_OFF + p2 + 2] = bytes.fromhex("1120")
-    notes.append("AD200 Pro VerA 1.3/1 脉宽倍率 13/8(1.625x) -> 17/8(2.125x)（娱乐超频）")
+    notes.append("AD200 Pro VerA 1.3/1 脉宽倍率 13/8(1.625x) -> 17/8(2.125x)（超频）")
 
     # 3) p_9500 -> 13000
     p3 = region.find(struct.pack("<I", 9500))
@@ -1844,7 +1839,7 @@ def apply_ad200a_od13(buf: bytearray) -> list[str]:
 
 
 def apply_ad200_v1_od13(pay: bytearray) -> list[str]:
-    """AD200 v1 (DFU)：1.3/1 娱乐超频（+3000 -> +6000us 即 11000/11600us，上限 9000->12500，LCD 1.3）。"""
+    """AD200 v1 (DFU)：1.3/1 超频（+3000 -> +6000us 即 11000/11600us，上限 9000->12500，LCD 1.3）。"""
     BASE = 0x08003000
     notes: list[str] = []
     # 1) 在 _CAVE_SCALE_VA (0x08007D78) 或 _AD200V1_CAVE_8192_VA (0x0800C680) 中把 3000 -> 6000
@@ -1858,7 +1853,7 @@ def apply_ad200_v1_od13(pay: bytearray) -> list[str]:
             replaced_add = True
     if not replaced_add:
         raise ValueError("AD200 v1 未定位到 +3000us 满放偏移量")
-    notes.append("AD200 v1 1.3/1 满放脉宽 +3000 -> +6000us (11000/11600us，娱乐超频)")
+    notes.append("AD200 v1 1.3/1 满放脉宽 +3000 -> +6000us (11000/11600us，超频)")
 
     # 2) 0x0800A73C 末级上限 9000 -> 12500
     clamp_off = 0x0800A73C - BASE
@@ -1878,7 +1873,7 @@ def apply_ad200_v1_od13(pay: bytearray) -> list[str]:
 
 
 def check_and_revert_ad100_od13(patched: bytes) -> tuple[bool, bytes, list[tuple[bool, str]]]:
-    """检测并校验 AD100 Pro 1.3/1 娱乐超频，返回 (is_od13, reverted_od11_bytes, extra_results)。"""
+    """检测并校验 AD100 Pro 1.3/1 超频，返回 (is_od13, reverted_od11_bytes, extra_results)。"""
     FLASH_BASE = 0x08003000
     if struct.unpack_from("<I", patched, 0x0800AFC0 - FLASH_BASE)[0] != 11500:
         return False, patched, []
@@ -1892,11 +1887,11 @@ def check_and_revert_ad100_od13(patched: bytes) -> tuple[bool, bytes, list[tuple
         buf[c_off + pos:c_off + pos + 4] = bytes.fromhex("e1204001")
         struct.pack_into("<I", buf, 0x0800AFC0 - FLASH_BASE, 8500)
         buf[tpos:tpos + len(old_tbl)] = bytes([34, 1, 39, 11, 42, 1, 48, 10])
-    return True, bytes(buf), [(ok, "1.3/1 娱乐超频校验：满放脉宽 9600us / 钳位 11500us / OLED 1.3/1")]
+    return True, bytes(buf), [(ok, "1.3/1 超频校验：满放脉宽 9600us / 钳位 11500us / OLED 1.3/1")]
 
 
 def check_and_revert_ad200_od13(patched: bytes) -> tuple[bool, bytes, list[tuple[bool, str]]]:
-    """检测并校验 AD200 Pro 1.3/1 娱乐超频，返回 (is_od13, reverted_od11_bytes, extra_results)。"""
+    """检测并校验 AD200 Pro 1.3/1 超频，返回 (is_od13, reverted_od11_bytes, extra_results)。"""
     FLASH_BASE = 0x08003000
     if struct.unpack_from("<I", patched, 0x0800B16C - FLASH_BASE)[0] != 12500:
         return False, patched, []
@@ -1910,11 +1905,11 @@ def check_and_revert_ad200_od13(patched: bytes) -> tuple[bool, bytes, list[tuple
         buf[CAVE_OFF + pos:CAVE_OFF + pos + 8] = struct.pack("<4H", 8500, 8200, 8700, 8700)
         struct.pack_into("<I", buf, 0x0800B16C - FLASH_BASE, 9000)
         buf[CAVE_OFF + dpos:CAVE_OFF + dpos + 4] = bytes.fromhex("01201021")
-    return True, bytes(buf), [(ok, "1.3/1 娱乐超频校验：4灯头 11000/10600/11500/11500us / 钳位 12500us / LCD 1.3")]
+    return True, bytes(buf), [(ok, "1.3/1 超频校验：4灯头 11000/10600/11500/11500us / 钳位 12500us / LCD 1.3")]
 
 
 def check_and_revert_ad200a_od13(patched: bytes) -> tuple[bool, bytes, list[tuple[bool, str]]]:
-    """检测并校验 AD200 Pro VerA 1.3/1 娱乐超频，返回 (is_od13, reverted_od11_bytes, extra_results)。"""
+    """检测并校验 AD200 Pro VerA 1.3/1 超频，返回 (is_od13, reverted_od11_bytes, extra_results)。"""
     FLASH_BASE = 0x08003000
     CAVE_OFF = 0x0800D280 - FLASH_BASE
     region = bytes(patched[CAVE_OFF:CAVE_OFF + 448])
@@ -1932,11 +1927,11 @@ def check_and_revert_ad200a_od13(patched: bytes) -> tuple[bool, bytes, list[tupl
             buf[CAVE_OFF + p2:CAVE_OFF + p2 + 2] = bytes.fromhex("0d20")
         struct.pack_into("<I", buf, CAVE_OFF + p3, 9500)
         buf[CAVE_OFF + p4:CAVE_OFF + p4 + 4] = bytes.fromhex("10210120")
-    return True, bytes(buf), [(ok, "1.3/1 娱乐超频校验：脉宽倍率 17/8(2.125x) / 钳位 13000us / LCD 1.3")]
+    return True, bytes(buf), [(ok, "1.3/1 超频校验：脉宽倍率 17/8(2.125x) / 钳位 13000us / LCD 1.3")]
 
 
 def check_and_revert_ad200_v1_od13(patched: bytes) -> tuple[bool, bytes, list[tuple[bool, str]]]:
-    """检测并校验 AD200 v1 (DFU) 1.3/1 娱乐超频，返回 (is_od13, reverted_od11_dfu, extra_results)。"""
+    """检测并校验 AD200 v1 (DFU) 1.3/1 超频，返回 (is_od13, reverted_od11_dfu, extra_results)。"""
     import dfuse
     BASE = 0x08003000
     info = dfuse.unpack_dfu(patched)
@@ -1957,4 +1952,4 @@ def check_and_revert_ad200_v1_od13(patched: bytes) -> tuple[bool, bytes, list[tu
         struct.pack_into("<I", pay, 0x0800A73C - BASE, 9000)
         pay[disp_off + dpos:disp_off + dpos + 2] = bytes.fromhex("1124")
     reverted = dfuse.repack_dfu(patched, bytes(pay))
-    return True, reverted, [(ok, "1.3/1 娱乐超频校验：DFU CRC OK / 满放 +6000us(11000/11600us) / 钳位 12500us / LCD 1.3")]
+    return True, reverted, [(ok, "1.3/1 超频校验：DFU CRC OK / 满放 +6000us(11000/11600us) / 钳位 12500us / LCD 1.3")]

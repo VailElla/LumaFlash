@@ -3,7 +3,7 @@
 `keypatch` 为闪光灯、引闪器和接收器制作增强固件，并在本机验证输出。可以用 `list` 查看支持的型号，或用 `info` 核对某个版本的选项。需要写入设备时，按[刷写指南](../docs/USAGE.zh-CN.md#flash)操作。
 
 - **不改变原版固件长度**，自动处理裸 `.bin`、G3 V2.0 容器（MD5 重签）、ST DfuSe `.dfu`（CRC-32 重算）与 G1 `.fri`（Intel HEX/MD5 封装）；
-- **核心能力**：独立菜单 `KEY (OFF / ON / AR)`、三层纵深抗重放（`12B SPECK-64/128` + 硬件白化 + 密钥频偏）、全系 16 分组（`A–F / 0–9`）、`1/1024..1/1..1.1/1` 功率扩展（10 款主力可选实验 `1/8192`，11 款主力可选高风险 `1.3/1` 娱乐超频）、X3 Type-C 手机直连触发、X3 Pro 常亮灯编程等；
+- **核心能力**：独立菜单 `KEY (OFF / ON / AR)`、三层纵深抗重放（`12B SPECK-64/128` + 硬件白化 + 密钥频偏）、全系 16 分组（`A–F / 0–9`）、`1/1024..1/1..1.1/1` 功率扩展（10 款主力可选实验 `1/8192`，11 款主力可选 `1.3/1` 超频）、X3 Type-C 手机直连触发、X3 Pro 常亮灯编程等；
 - **原版固件只读不改**。请保留原版文件，参见[使用注意事项](../DISCLAIMER.md)和[许可说明](../LEGAL.md)。
 
 ---
@@ -17,7 +17,7 @@
 | `devices/<id>.py` | 各机型补丁规格与验证模块（接口规范见 [`INTERFACE.md`](INTERFACE.md)） |
 | `families/` | 9 大硬件家族共享引擎：`x3_family`、`x3pro_family`、`cm4_proii`、`cm4_v100`、`cm0_flash`、`cm0_speedlite`、`cm0_dfuse`、`trigger_cm0_m4`、`g1_fri` |
 | `antireplay.py` | 三层抗重放核心（NSA SPECK-64/128 + Thumb-1 88B 生成器 + 独立自检） |
-| `ext_8192.py` | 10 款主力 `1/8192` 实验超低功率 & 11 款主力 `1.3/1` 娱乐超频扩展引擎 |
+| `ext_8192.py` | 10 款主力 `1/8192` 实验超低功率 & 11 款主力 `1.3/1` 超频扩展引擎 |
 | `container.py` / `dfuse.py` / `fri.py` | G3 V2.0 容器、ST DfuSe `.dfu` 与 G1 `.fri` 容器编解码 |
 | `selftest.py` | 全注册表或指定机型的多选项变体严格回归自检 |
 | [`verify_x3pro_scan.py`](verify_x3pro_scan.py) | X3 Pro 五个版本的[频道扫描回归与复现方法](../docs/X3Pro频道扫描.md) |
@@ -57,9 +57,9 @@ python keypatch/keypatch.py patch --device it30prol --key 0xD789 --opt tx_gr_scr
 python keypatch/keypatch.py patch --device x3c --key 0xD789 --ar-secret "你的独立口令或32位HEX" --verify
 #    - X3 / X3 Pro 原版最低 1/512 对应 stock。X2T / XPro II 的 1/512 对应 512。
 python keypatch/keypatch.py patch --device x3c --key 0xD789 --opt min_power=stock --opt overdrive_level=off --verify
-#    - 实验性 1/8192 超低功率（高风险：支持 X3×6 / AD100Pro / AD200Pro / AD200A / AD200ProII 普通 M / AD200 v1；遇黑屏发热立即拔电池断电）
+#    - 实验性 1/8192 超低功率（支持 X3×6 / AD100Pro / AD200Pro / AD200A / AD200ProII 普通 M / AD200 v1；遇黑屏发热立即拔电池断电）
 python keypatch/keypatch.py patch --device ad200 --key 0xD789 --opt unlock_8192=true --verify
-#    - 娱乐超频 1.3/1（高风险：仅作娱乐测试，严禁高频连闪，可能损坏设备；支持上述机型）
+#    - 超频 1.3/1（支持上述机型，请勿连续闪光）
 python keypatch/keypatch.py patch --device ad200 --key 0xD789 --opt overdrive_level=1.3 --verify
 #    - 多机位开启 AR 抗重放时，为副引闪器分配独立 TX_ID (1..3)
 python keypatch/keypatch.py patch --device x3s --key 0xD789 --opt tx_id=1 --verify

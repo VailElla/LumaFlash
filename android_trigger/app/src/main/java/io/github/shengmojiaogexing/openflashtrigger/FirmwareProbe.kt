@@ -9,7 +9,7 @@ import java.util.zip.CRC32
 import java.util.zip.ZipInputStream
 
 /**
- * 统一Godox固件格式解析、容器重封与防变砖主干匹配（与 PC 端 flasher/firmware_probe.py、keypatch/dfuse.py、keypatch/fri.py 100% 对齐）。
+ * 统一Godox固件格式解析、容器重封与型号主干匹配（与 PC 端 flasher/firmware_probe.py、keypatch/dfuse.py、keypatch/fri.py 100% 对齐）。
  */
 object FirmwareProbe {
 

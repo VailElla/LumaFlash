@@ -316,18 +316,18 @@ class G3Flasher:
         if expected_v2 is False and live_v2:
             raise G3ProtocolError(
                 f"硬件实时复核冲突：此前状态为 G3 Legacy，但当前实际接入的是 G3 V2.0 设备 ('{live_id or '未知'}')！"
-                "已中止擦除写入以防降级变砖，请重新扫描设备。"
+                "已中止擦除写入，请重新扫描设备。"
             )
         if (expected_v2 is True or expected_id) and not live_v2:
             raise G3ProtocolError(
                 f"硬件实时复核失败：预期为 G3 V2.0 设备 ('{expected_id or '未知'}')，"
-                "但开刷前 A0 握手未收到 V2.0 响应。已拒绝降级按 Legacy 写入以防变砖，请重新插拔数据线！"
+                "但开刷前 A0 握手未收到 V2.0 响应。已拒绝降级按 Legacy 写入，请重新插拔数据线！"
             )
         if live_v2 and not live_id:
             raise G3ProtocolError("G3 V2.0 实时握手未返回有效型号 ID，已中止刷写，请重新扫描设备。")
         if live_v2 and expected_id and live_id.lower() != expected_id.lower():
             raise G3ProtocolError(
-                f"硬件实时复核发现设备已更换：预期 '{expected_id}'，实测 '{live_id}'，已中止刷写防变砖！"
+                f"设备已更换：预期 '{expected_id}'，实测 '{live_id}'，已中止刷写。"
             )
 
         v2_mode = live_v2
@@ -339,7 +339,7 @@ class G3Flasher:
                 if fw.g3_is_v2_container:
                     raise G3ProtocolError(
                         f"G3 V2.0 设备 ID '{device_id or '未知'}' 与固件容器内嵌名 "
-                        f"'{fw.g3_container_name}'（文件 '{fw.filename}'）不匹配，已阻止写入！"
+                        f"'{fw.g3_container_name}'（文件 '{fw.filename}'）不匹配，已阻止写入。"
                     )
                 raise G3ProtocolError(
                     f"G3 V2.0 设备 '{device_id or '未知'}' 需要匹配的 V2.0 容器固件"
@@ -348,7 +348,7 @@ class G3Flasher:
         elif not v2_mode and fw.g3_is_v2_container:
             raise G3ProtocolError(
                 f"固件 '{fw.filename}' 为 G3 V2.0 容器（内嵌名 '{fw.g3_container_name}'），"
-                "但实测设备未响应 V2.0 握手（表现为 G3 Legacy）。已拒绝降级擦写以防变砖！"
+                "但实测设备未响应 V2.0 握手（表现为 G3 Legacy）。已拒绝降级擦写。"
             )
 
         total_blocks = (total_bytes + G3_BLOCK_SIZE - 1) // G3_BLOCK_SIZE

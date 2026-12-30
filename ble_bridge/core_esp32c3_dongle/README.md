@@ -26,7 +26,7 @@ Type-C 直连或近期收到 X3 串口帧时，USB 二进制和 BLE FEC7 将有�
 脱机 B3 的品牌掩码为 0 时不向灯具输出。WAIT 步先应用一次，再等待快门或 B2 试闪，即使关闭同步也能推进。B4 支持指定步数、1..254 轮、255 无限循环、暂停及原位继续。WAIT 优先于 FADE。单独 FADE、超过 5 秒的 B5 和 BD 需要连接 X3，脱机时 USB 不回 ACK，FEC7 拒绝该命令。
 
 ## 核心功能
-1. **双模 Type-C 防变砖机制**：上电前 3 秒强制保持 USB-Serial/JTAG；3 秒后自动检测 `usb_serial_jtag_is_connected()`，连电脑停留在 PC USB CLI，插Godox X3/充电宝自动切换 GPIO18/19 为 `UART1 (115200 8N1)` 对接 `0xF0 0xB0..0xBA` 与 `0xF0 0xC1 "GDBH-C301"`。
+1. **双模 Type-C 启动选择**：上电前 3 秒强制保持 USB-Serial/JTAG；3 秒后自动检测 `usb_serial_jtag_is_connected()`，连电脑停留在 PC USB CLI，插Godox X3/充电宝自动切换 GPIO18/19 为 `UART1 (115200 8N1)` 对接 `0xF0 0xB0..0xBA` 与 `0xF0 0xC1 "GDBH-C301"`。
 2. **三品牌 BLE 5.0 双角色引擎**：100% 复用已验证的 `x3pro_bridge_proto.c` 与 `brand_ble_encoders.c`，支持扫描展示最多 16 台 BLE 设备（含未知新灯）、并发连接最多 4 台常亮灯（Godox Mesh Proxy `0x1828/0x2ADD` + `AD Type 0x2A` 无连接广播直发 + V3 `0xF7` 硬件单次闪光、智云 `0xFEE9`、斯丹德 SIS `0xA002/0xC304` & Nor_Photo `6E400001/02`），同时暴露 `0xFFF0`/`0xFEC0` Peripheral 服务 (`GDBH-C301`)。
 3. **Wi-Fi SoftAP + 内置中文单页 Web 控制台**：SSID `OpenFlash-BLE-Bridge`、密码 `12345678`、地址 `http://192.168.4.1`，与 BLE 软件共存 (`CONFIG_ESP_COEX_SW_COEXIST_ENABLE=y`)。
 4. **USB-C 交互 CLI & 二进制 `0xF0` 透传**：支持 `help`、`status`、`scan`、`list`、`conn <idx>`、`disc <idx>`、`cct <K> <bri>`、`hsi <hue> <sat> <bri>`、`fx <grp> <sub1> <bri>`、`off`、`flash [ms]`、`prog <play|stop|preset N>`、`mesh <netkey32hex> <appkey32hex> <unicast_hex>`、`mode <x3|usb>`。

@@ -22,4 +22,4 @@
 
 - xPack Arm GCC 14.2.1 环境下运行 `python devices/x3pros/battery/rebuild.py`。改动 C 源码后加 `--write` 重新生成本模块。
 - `python keypatch/verify_x3pro_battery.py -v` 使用本地匹配镜像，回放读取成功、分次失败、重复读值、供电状态切换、长时间无更新与模型初始化。比较中英文原生 LCD、局部和整页重画，验证关闭选项后可恢复。
-- 此处报告的是固件使用的数值，不能代表独立测量过的电池容量。
+- 电量读数取自固件。

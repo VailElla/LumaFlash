@@ -5405,7 +5405,7 @@ def verify(patched: bytes, key: int, full: bool = True, options: dict | None = N
         ratio = p11_1 / p11_0
         if is_od13:
             check(1.9 <= ratio <= 2.1 and p11_1 == 10600 and p_od_h2 == 10000 and s_od_vdrop > 5500,
-                  "1.3/1 脉宽娱乐超频 %.2fx: H1=%dus, vdrop缩放=%dus (>5500), H2=%dus, t0.1=1/%d"
+                  "1.3/1 脉宽超频 %.2fx: H1=%dus, vdrop缩放=%dus (>5500), H2=%dus, t0.1=1/%d"
                   % (ratio, p11_1, s_od_vdrop, p_od_h2, t11_1))
         else:
             check(1.5 <= ratio <= 1.7 and p11_1 == 8480 and p_od_h2 == 8000 and s_od_vdrop > 5500,

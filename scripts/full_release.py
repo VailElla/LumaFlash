@@ -86,17 +86,17 @@ def readme(doc):
         f"**{doc['version']}** · 40 个型号 · {doc['count']} 个版本 · 默认配对 KEY D789", "",
         f"[整包与分类下载](https://github.com/{REPO}/releases/tag/{contract.PREFIX}{contract.normalized(doc['version'])}) · "
         f"[构建源码](https://github.com/VailElla/LumaFlash/tree/{doc['commit']}) · "
-        "[风险说明](https://github.com/VailElla/LumaFlash/blob/main/DISCLAIMER.md)", "",
+        "[刷写注意事项](https://github.com/VailElla/LumaFlash/blob/main/DISCLAIMER.md)", "",
         f"想安装 LumaFlash？[下载 Windows、macOS 或 Android 应用](https://github.com/{REPO}/releases/latest)。"
         "以下文件用于更新闪光灯、引闪器和接收器。", "",
         "1. 按型号、卡口、升级协议和基版选择。AD200 Pro 一代 G3 V1.60、X2T-C 和 X2T-S 的 G3 Legacy V1.4"
         " 各有候选 1、候选 2。根据原文件摘要选择。若不匹配，重新进入升级模式，换用同型号、同协议、同卡口、"
         "同基版的另一候选或恢复原固件。X2T-C G3 V2.0 和 X2T-N 的不同基版不可混用。",
-        "2. 打开 .bin、.dfu 或 .fri 文件，选择 Download raw file。整包用户先解压。"
+        "2. 解压后找到所选版本的 .bin、.dfu 或 .fri 文件。"
         "比对 info.json 中的 SHA-256 和文件大小，或在解压目录运行 shasum -a 256 -c SHA256SUMS。",
         "3. 备份回退固件并确保供电稳定。在 LumaFlash 中选择本地固件，核实设备、版本和协议，再确认写入。"
-        "请勿写入 ZIP、JSON 或其他卡口的文件。软件回放不能确认实机兼容性。", "",
-        "**X3 Pro** 各卡口标准固件已包含 LumaSync 联动与常亮灯控制。已回放面板事件。"
+        "请勿写入 ZIP、JSON 或其他卡口的文件。", "",
+        "**X3 Pro** 各卡口标准固件已包含 LumaSync 联动与常亮灯控制。"
         "**刷入 X3 Pro N 会改写热靴固件**，基于 1,939,048 字节的 V1.14。若需保留热靴，请改用桌面向导的本地制作并关闭双芯片 TTL。", "",
         "本项目由社区维护，与设备制造商无隶属关系。仅在有权使用的设备上操作。", "",
     ]

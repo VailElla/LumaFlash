@@ -1,12 +1,12 @@
 # -*- coding: utf-8 -*-
-"""Godox G1 / G2 / G3 自动硬件型号匹配与统一配置映射引擎（零瞎猜防变砖版）。
+"""Godox G1 / G2 / G3 自动硬件型号匹配与统一配置映射引擎。
 
-核心防变砖铁律：
+匹配规则：
 1. **只有硬件自身明确上报唯一精确型号 ID（`hardware_exact`）才允许 `auto_flash_safe = True`**；
    - G1 (`03EB:2FEA`/`2FED`)、G2 (`0483:DF11`)、G3 Legacy (`0483:572B` 无 A1 回复)
      底层 USB 协议均不上报具体机型与卡口，**永远** `auto_flash_safe = False` 且
      `requires_manual_confirm = True`，绝不允许倒计时自动刷入！
-2. **禁止子串瞎猜**：彻底取消 `needle in fw_path` 类危险子串匹配（杜绝 `XR` 撞 `XRS`、
+2. **精确匹配型号**：彻底取消 `needle in fw_path` 类危险子串匹配（杜绝 `XR` 撞 `XRS`、
    `X3Pro` 撞 `X3ProS`、`AD200` 撞 `AD200ProII`、`V1` 撞 `V100`、`V480S` 撞 `iT30ProS`）。
 3. **禁止硬件自报失配后跌落到队列**：只要硬件自身报告了非通用型号字符串（如 G3 V2.0
    `g3_device_id`），若未唯一命中设备库，必须返回 `hardware_mismatch` 或 `hardware_ambiguous`
@@ -260,7 +260,7 @@ def match_connected_device(
     done_ids: list[str] | None = None,
     repo_root: str = "",
 ) -> dict[str, Any]:
-    """对单台已连接 USB 设备执行严格防变砖型号匹配评估。
+    """对单台已连接 USB 设备核对型号与升级协议。
 
     分级结论（`confidence`）：
     - `hardware_exact`     : 硬件自报唯一精确型号，且驱动就绪时 `auto_flash_safe = True`；
@@ -382,7 +382,7 @@ def match_connected_device(
             "already_done": False,
             "reason": (
                 f"硬件直报型号 '{hw_probe_str}'，但工坊设备库中未找到精确匹配机型！"
-                "已禁止匹配待刷队列以防错刷变砖，请核对机身实际型号。"
+                "已禁止匹配待刷队列，请核对机身实际型号。"
             ),
             "candidates": [],
         }
@@ -462,7 +462,7 @@ def match_connected_device(
         v2_names = " / ".join(str(r.get("model") or r["id"]) for r in v2_only_in_queue[:3])
         reason = (
             f"当前 USB 设备表现为 G3 Legacy（未响应 V2.0 握手），但队列中的 {v2_names} 属于原生 G3 V2.0 机型！"
-            "已拦截匹配以防降级变砖；请核实是否插错了设备，或重新插拔数据线后点「立即扫描」。"
+            "已拦截匹配；请核实是否插错了设备，或重新插拔数据线后点「立即扫描」。"
         )
     elif q_list:
         reason = f"检测到 {proto} 设备，但当前待刷队列中已无兼容且未刷的 {proto} 机型（可勾选新设备或重置队列）"

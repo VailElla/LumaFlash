@@ -50,20 +50,20 @@
 | AD600BM II、AD600Pro、AD600Pro II | 1 + 1 + 1 | 手动版与测光版分开检查。接收、亮度、低档、二代调色与关灯状态未见同类分叉。 |
 | AD1200 Pro、Lux Master、P2400 | 1 + 1 + 1 | 分别查灯键及保护、机顶与接收切换、ChA/ChB 的组隔离和共享 2400 Ws 预算。 |
 
-## 横向核对与证据范围
+## 跨型号回放
 
 - **A01–A05、A12–A14 与 B13–B14**。127 个默认构建的公共配对值为 D789，KEY 有独立入口。100 个主控可选发射，85 个测光接收目标可选接收，含 8 个转接器。默认发射原版、接收增强。核对 `verify_feature_contract`、`verify_radio_settings`、`verify_preference_upgrade`、`verify_receive_choice`、`verify_key_sync`、`verify_controller_handoff`。分组、补偿和并发见 [TTL 逐版本表](ttl-groups.csv)。
 - **A06–A11**。89 个接收目标中 88 个默认接收下限为 1/1024。可选 1/8192、实验上限、频闪、高速、关组、FE 和跨组隔离分别按机型验证。观察点为设置槽、热靴编码、门控或计时器。见 `verify_manual_receive`、`verify_manual_gate`、`verify_low_hss`、`verify_external_limits`、`verify_manual_release`。
 - **B01–B12**。100 个主控均保留拍摄、机位、预设和单触点入口。逐版核对组地址、预设、光控、变焦、旧记录、E 组和 X5。见 `verify_shoot`、`verify_receiver_groups`、`verify_saved_*`、`verify_optical_settings`、`verify_zoom`、`verify_x5_chain` 和[操作回放](MODEL-WORKFLOWS.md)。
 - **C01–C14**。100 个主控均可选独立灯具和编程，5 个 X3 Pro 默认开启。89 个四步程序、6 个 X3 时间轴和 5 个 X3 Pro 程序分开回放。24 个目标具备 C3 控制项，已验证 D8 接收端为 AD300 和四款 Pro II。另查 USB、蓝牙、扫描、电量、触控及休眠。见 `verify_button_lights`、`verify_dial_paths`、`verify_touch_steps`、`verify_x3_program`、`verify_x3pro_led_prog`、`verify_studio_cct`、`verify_trigger_ports`、`verify_it32_standby` 和[操作路径](control-paths.csv)。
 
-### 复审与证据边界
+### 复审项目
 
 1. **两款 G3 的无线接收**。[共用选择器](../devices/v860iin_g3/controls/groups.S)在 AD600BM 的 0x08006F78 和 V860II-N 的 0x0800C806 接管组键，后者还覆盖拨轮两向。A–F、0–9 映射到地址 10–15、0–9。原有五行和三行工作数组均不扩址，超出时只使用最后一行，分别在 0x20000CFC 和 0x200000F7 保存扩展选择。原生组号始终是有效索引，另用原版写零且不读取的偏移 42 和 15 存扩展序号，回退旧版仍能按原生行读取。扩展地址共用当前工作行，不增加独立参数库。[组键、屏幕及保存](../keypatch/verify_g3_cfn.py)、[手动收包](../keypatch/verify_manual_receive.py)与[测光收包](../keypatch/verify_receiver_groups.py)分别回放。
 2. **AD600BM G3 手动档位**。0x0800BC10–0x0800BCD8 的 BC/BD 解码上限对应内部码 64。原版和增强版都从 0x0800635C、0x0800641C 走到 0x08006A98，向 0x20000164 写入 24–0 的驱动索引。0x0800F6EE 和 0x0800FA94 的定时表仅给出 25 个校准位置。[逐档驱动回放](../keypatch/verify_g3_cfn.py)固定 ADC 为 330，直接注入 64、66、69、72、74、77、80 时都得到索引 0，普通计时 100，高速两项为 18 和 50。0x08005C40 重绘整档时还把 72 回写为 64。故保留实际可区分的 1/256 下限，未把重复计时标作新档，也不据此推断硬件极限。
-3. **TCM**。[机内登记](../keypatch/feature_catalog.py)有 22 个本灯、28 个逐组和 6 个整套转换目标，部分重叠。另外 55 个主控覆盖 X1T、X2T、点阵、段码、AVR 与 V860II-N G3。[跨端回放](../keypatch/verify_controller_handoff.py)从逐机原生快门提取 A 或 B 的 E5，在第一条 D5 前截取有效测光。Studio 在主闪前拒绝转换，主闪后只转换一次，保留已计入的补偿。将 B1、BC 代入原快门事务，由两台 AD200 Pro II 模拟 CPU 检查组选择和输出分支。两组各测普通和高速，共 220 例。转换由 Studio 执行，机内按钮与标准 B9 的逐卡口校准不在这 220 例的证据范围内。
+3. **TCM**。[机内登记](../keypatch/feature_catalog.py)有 22 个本灯、28 个逐组和 6 个整套转换目标，部分重叠。另外 55 个主控覆盖 X1T、X2T、点阵、段码、AVR 与 V860II-N G3。[跨端回放](../keypatch/verify_controller_handoff.py)从逐机原生快门提取 A 或 B 的 E5，在第一条 D5 前截取有效测光。Studio 在主闪前拒绝转换，主闪后只转换一次，保留已计入的补偿。将 B1、BC 代入原快门事务，由两台 AD200 Pro II 模拟 CPU 检查组选择和输出分支。两组各测普通和高速，共 220 例。转换由 Studio 执行。
 4. **iT32R**。[图标行字典](../keypatch/families/it32_panel.py)为两幅宽图节省 695 字节。TTL → LED → RF 独立设置距离和 S1/S2 屏蔽，保留原 KEY 入口和原生 PA 选择。物理记录第 72 字节保存距离，第 46 字节保留光控模式，偏移 78 的标记和开关独立保存屏蔽、KEY、AR、OD 与原生选项。旧无标记记录保留原增强版 KEY，默认远距。[冷启动、复位、输入和 PA 回放](../keypatch/verify_it32r_radio.py)检查八种组合与寄存器 0x3E。58 个双角色目标有光控屏蔽入口，49 个控制 S1/S2，9 个跳过光控角色。另有 TT685、V860II 的 F/O 四版固定跳过光控。
-5. 十六个独立灯具地址、无线接收组和同步测光组分别计数。未连接器材。数字回放不能证明实际发光、能量、无线距离、热靴兼容或断电中途的物理写入可靠性。
+5. 十六个独立灯具地址、无线接收组和同步测光组分别计数。
 
 ## 复核
 

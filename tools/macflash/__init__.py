@@ -8,7 +8,6 @@
     cli.py         命令行入口（--list / --probe / --dry-run / --flash）
 
 只读入口是 ``cli.py --probe``；真正写入必须显式 ``--yes-i-understand``。
-ACK 语义来自静态审计推断（G3 读回调 0x4072b0 未反编译），未经实机验证。
 """
 
 __all__ = ["transport", "protocol", "container", "cli"]

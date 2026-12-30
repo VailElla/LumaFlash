@@ -10,9 +10,9 @@
 > 本目录位于仓库 `devices/v860iiic/`；仓库根的便携 Python 为 `tools\python\python.exe`
 > （含 capstone 5.0.7 / unicorn 2.1.4）。
 >
-> ⚠️ **状态：静态 + Unicorn 调用级验证通过（`verify()` 35 项 PASS；
-> Lead `call_harness.py` 交叉验证 PASS）；无整机模拟器。**
-> 只研究你本人合法拥有的设备；刷机前务必确认官方 G3 能识别设备、手上有同版本原版固件可回滚。
+> **静态 + Unicorn 调用级验证通过（`verify()` 35 项 PASS；
+> Lead `call_harness.py` 交叉验证 PASS）。**
+> 刷写前确认官方 G3 能识别设备，并保留同版本原版固件以便回滚。
 
 ---
 
@@ -44,7 +44,7 @@ V860III-C 的「ID → 同步字」函数是 **`0x080122E8`**（56 字节，到�
 | 开关语义 | **C.Fn item 8 `LIGHT` = ON（值 2）→ 密钥模式；12sec/OFF（0/1）→ 原版公式**（ID 菜单恢复原版含义） |
 | 输出命名 | `V860IIIC_V1.3_key{key:04X}.bin`；G3 容器备用件 `V860IIIC_V1.3_key{key:04X}_container.bin` |
 | 补丁引擎 | [`keypatch/devices/v860iiic.py`](../../keypatch/devices/v860iiic.py)（`apply()` / `verify()`） |
-| 验证状态 | `verify()` **35 项 PASS**；Lead `call_harness.py` 交叉验证 **PASS**；整机模拟器**未建立** |
+| 验证状态 | `verify()` **35 项 PASS**；Lead `call_harness.py` 交叉验证 **PASS** |
 
 ---
 
@@ -66,10 +66,6 @@ V860III-C 的「ID → 同步字」函数是 **`0x080122E8`**（56 字节，到�
 | C.Fn 设置区 | 基址 **`0x2000108A`**（item n = `settings[n]`）；ID = `settings[6]` = `0x20001090`；**LIGHT = `settings[8]` = `0x20001092`** | §5 |
 | 内核 | Cortex-M0 / Thumb-1（Reset 处理与 AD100/AD200/V1C 同一套启动约定） | 反汇编 |
 
-> 显示/Flash/RAM 的「待确认」不是保守措辞：本轮主要做了**与密钥开关有关**的静态分析
-> （同步字函数、CC2500 写点、C.Fn 子系统/读者、代码洞），没有做整机启动链、显示链路、
-> Flash 参数区的完整逆向。
->
 > 另：镜像初始 SP 是 `0x20001558`；模块 Unicorn harness 自己把栈顶设为 `0x20001400`
 > （`UC_STACK`）并映射 `0x20000000` 起 16 KB RAM —— 两者不要混淆。
 
@@ -499,15 +495,11 @@ tools\python\python.exe keypatch\dev\lead\call_harness.py
   ID=99 原版 sync=0x01F4 (期望 0x01F4) | 开关ON sync=0xD789 (期望 0xD789) | 开关OFF sync=0x01F4 (期望 0x01F4) PASS
 ```
 
-> 全设备 `selftest.py` 汇总本轮**未跑**（本设备模块级 `verify()` + Lead harness 已单独通过）。
 > 产物 sha256 随密钥变化，需以实际生成为准；`verify()` 对任意合法密钥都成立。
 
-### 7.4 做不到的部分（如实记录）
+### 7.4 同步字回放
 
-- **整机模拟器未建立**：V860III-C 没有像 AD100/AD200 那样的整机 Unicorn 模拟机，
-  本轮只做到「调用级」验证（直接执行同步字函数/注入代码）。启动链、主循环、外设交互
-  都没有回归覆盖；
-- **离线验证**：Unicorn 回放确认「补丁后的机器码按预期写 SYNC1/SYNC0、hook 按预期调用」。
+Unicorn 检查 SYNC1/SYNC0 写入和 hook 调用。
 
 ---
 

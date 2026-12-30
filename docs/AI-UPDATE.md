@@ -30,7 +30,7 @@ python3 scripts/ai_studio.py options x3pros
 
 - `history` 的 `jobs` 是本机更新任务。先确认哪条是同一台设备。只有 `working` 表示用户实测正常。复用时可以保留同款名称，例如 `update "AD200 Pro" --reuse 任务号 --latest`。如果上次确认的是候选 2（`ad200a`），本次只准备候选 2。部分设备没有唯一序列号，工具不能区分两台相同的机器。
 - `builds` 是当前项目和桌面版工坊默认目录里的生成记录。用 `saved` 编号选取。生成记录只能说明做过文件。若 `needs_profile` 为 true，清单缺少独立抗重放配置，请用完整的本机配置或原预设。便携版放在别处时，可用 `--profile` 指定本机清单。
-- `probe` 在设备进入升级模式后检查 USB 协议和设备能报告的型号。`identify "文件路径"` 按内容检查基础文件。两份文件即使同名也能区分。文件校验不能证明主板版本。
+- `probe` 在设备进入升级模式后检查 USB 协议和设备能报告的型号。`identify "文件路径"` 按内容检查基础文件。两份文件即使同名也能区分。主板版本请另查机身或升级记录。
 
 ### 2. 生成并检查定制文件
 
@@ -57,7 +57,7 @@ python3 scripts/ai_studio.py update x3pros --preset "常用配对" --latest
 
 - 用户确认功能正常，执行 `python3 scripts/ai_studio.py feedback 任务号 ok`。结果为 `working`，以后可在这台设备上复用。
 - 用户确认功能异常，执行 `python3 scripts/ai_studio.py feedback 任务号 abnormal`。看返回的状态决定下一步。
-- `writing` 表示仍在写入或进程意外中断。先确认进程是否结束。断线、超时、传输失败都不能证明主板版本不对。
+- `writing` 表示仍在写入或进程意外中断。先确认进程是否结束。若断线、超时或传输失败，先排查连接，不要直接换版。
 
 ## 同款有两版，查不到时怎么办
 

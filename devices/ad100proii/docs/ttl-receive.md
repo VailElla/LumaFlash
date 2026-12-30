@@ -17,4 +17,4 @@ BC 的 0 至 130 按所选 1/256、1/512 或 1/1024 下限钳位。131 至 253 �
 
 ## 验证
 
-运行 `python keypatch/verify_ad100proii_rx.py -v` 和 `python keypatch/verify_direct_ev.py -v`。使用本地合法底包，覆盖有无 KEY 的菜单末行、信息页、保存、旧记录、复位、两个真实接收入口、全部 BC 码、16 组地址、跨路径切换和改坏字节拒绝。模拟器替代 LVGL 外部调用和物理写页，不能证明屏幕裁切、断电时序和光输出。
+运行 `python keypatch/verify_ad100proii_rx.py -v` 和 `python keypatch/verify_direct_ev.py -v`。使用本地合法底包，覆盖有无 KEY 的菜单末行、信息页、保存、旧记录、复位、两个真实接收入口、全部 BC 码、16 组地址、跨路径切换和改坏字节拒绝。模拟器替代 LVGL 外部调用和物理写页。

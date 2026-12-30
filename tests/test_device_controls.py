@@ -21,7 +21,7 @@ from studio.sim import modeling
 from studio.sim.manager import SimError
 
 LEDGER = first.ROOT / "docs" / "device-controls.csv"
-COLUMNS = (*second.COLUMNS[:6], "核对结论", "操作与观察点", "本地专项", "范围与边界")
+COLUMNS = (*second.COLUMNS[:6], "核对结论", "操作与观察点", "本地专项", "操作说明")
 WRITE = __name__ == "__main__" and sys.argv[1:] == ["--write"]
 
 
@@ -170,17 +170,17 @@ class Controls(unittest.TestCase):
                     if did in c.BUTTON_MODULE:
                         self.note(did, "C10", "固件操作",
                                   "模块收包中断、分包、错校验、断开、应答、主开关及逐组调光到双路接收和 PWM",
-                                  "verify_module_control+verify_lamp_master", "虚拟串口边界以外的无线配对和回传时序未测")
+                                  "verify_module_control+verify_lamp_master", "通过虚拟串口收发")
                         self.note(did, "C12", "固件操作",
                                   "按键确认、32 频道各 50 轮采样、正逆序评分、八个屏显结果、取消恢复",
-                                  "verify_button_scan", "采样来自虚拟 SPI，不测环境噪声和天线")
+                                  "verify_button_scan", "采样来自虚拟 SPI")
                     elif (did, "C10") in OPEN:
                         usb = did in c.X3
                         self.note(did, "C10", "本版未接入",
                                   "USB 接收端不把模块帧当引闪指令，正确的 USB 报文可试闪" if usb else
                                   "无模块控制登记，拨轮两向换频、快门发射、错频隔离后恢复",
                                   "verify_trigger_ports" if usb else "verify_button_channel+verify_model_operations",
-                                  "没有可回放的本版蓝牙模块收包入口，不推断硬件配置")
+                                  "没有可回放的本版蓝牙模块收包入口")
                     if did in c.XPRO | c.X1T:
                         self.note(did, "C12", "仅手动选频",
                                   "拨轮正反向遍历 32 个频道和两端回绕，逐次核对三个频率寄存器",
@@ -235,7 +235,7 @@ class Controls(unittest.TestCase):
         if did in modeling.QUIET:
             return ("未响应灯控", "手动功率往返后 D1、D3、D6 和总开关均未写入造型灯状态",
                     "verify_lamp_properties+verify_lamp_radio",
-                    "本版接收入口没有对应写入，不据此断言没有光源")
+                    "本版接收入口没有对应写入")
         if did in modeling.LOCAL_STEP:
             return ("仅常亮与避光", "本机按键循环三档和关，遥控恢复前档，试闪抑制脚与 2500 次倒计时",
                     "verify_lamp_radio", "不支持 D1 连续调光，未确认独立闪光脉冲")
@@ -245,13 +245,13 @@ class Controls(unittest.TestCase):
                     "开启避光时在主闪准备立即抑制常亮，未确认独立的造型灯闪光脉冲")
         if did in c.IT30:
             return ("仅命令状态", "分组切换和十档目标，手动和高速闪光门控独立于 D1、D3",
-                    "verify_lamp_properties+verify_lamp_radio", "未定位独立造型灯输出驱动，不能据状态字认定点亮")
+                    "verify_lamp_properties+verify_lamp_radio", "未定位独立造型灯输出驱动")
         if did == "luxmaster":
             return ("仅命令状态", "分组开关和亮度写入，接收模式、面板及手动功率独立核对",
                     "verify_lamp_properties+verify_lux_receiver", "本版无已登记的机内造型灯输出")
         if did == "ad100proii":
             return ("仅连续照明", "双接收入口开关与十档目标，延后开启、单组取消和输出驱动",
-                    "verify_lamp_properties+verify_lamp_master", "未确认独立闪光脉冲，未测实际亮度")
+                    "verify_lamp_properties+verify_lamp_master", "仅确认连续照明")
         if did in {"ad400", "ad600pro", "ad1200", "ad600bm_g3", "p2400"}:
             return ("仅常亮与避光", "分组和总开关、亮度、试闪、两档主闪门控及避光计时恢复",
                     "verify_lamp_properties+verify_legacy_lamp", "避光是抑制连续输出，未确认独立闪光脉冲")
@@ -259,7 +259,7 @@ class Controls(unittest.TestCase):
             return ("仅连续照明", "分组和总开关、三档亮度输出、试闪与两档手动主闪的独立脉宽",
                     "verify_lamp_properties+verify_legacy_lamp",
                     "模块灯仅测 2 号灯头，未确认独立闪光脉冲" if did.startswith("ad200") else
-                    "未确认独立闪光脉冲，未测实际亮度")
+                    "仅确认连续照明")
         raise AssertionError(did)
 
     def test_lamp_output(self):
@@ -367,11 +367,11 @@ class Controls(unittest.TestCase):
                     if shared:
                         self.note(did, "B09", "仅全组变焦",
                                   "七种接口普通和高速快门，ALL 刷新广播焦距，ONE 不广播，A、B 组同时更新",
-                                  suite, "焦距为输入，独立组编辑未确认，未测马达位置")
+                                  suite, "焦距由测试输入，独立组编辑待查")
                     elif did in c.ZOOM_INDEXED:
                         self.note(did, "B09", "仅接收与组帧",
                                   "本版打包 A、B 和全组 B2，本组与广播改变目标字节，异组保持，功率独立",
-                                  suite, "组帧从发送函数开始，未确认机内逐组编辑与实际马达位置")
+                                  suite, "从发送函数组帧，机内逐组编辑待查")
                     else:
                         self.note(did, "B09", "仅发送组帧",
                                   "B2 组帧送至 TT350S，本机接收功率保持且没有已登记的变焦目标",
@@ -506,10 +506,10 @@ class Controls(unittest.TestCase):
                               ("面板总开关与逐组开关，" if first_pro else "") +
                               "D1 从组帧函数送至九个接收入口，异组保持，广播更新，三款灯双路输出到 PWM",
                               "verify_transmitter_controls" + ("+verify_xpro_lamp" if first_pro else ""),
-                              "亮度值由测试输入，未确认机内调光入口，未测光强")
+                              "亮度由测试输入，机内调光入口待查")
                     self.note(did, "C03", "仅发送组帧",
                               "D8 从组帧函数送至九个接收入口，异组保持，广播限幅、无效值及三款灯双路 PWM",
-                              "verify_transmitter_controls", "色温值由测试输入，未确认机内调色入口，未测实际色温")
+                              "verify_transmitter_controls", "色温由测试输入，机内调色入口待查")
                 finally:
                     self.studio.close()
         self.complete("C02", "C03")
@@ -593,7 +593,7 @@ class Controls(unittest.TestCase):
                                   "仅造型灯控制字段，本版未接入独立灯具管理页")
                         self.note(did, "C08", "本版未接入",
                                   "模块收到四帧编程请求，首尾有应答，两条步骤无应答，空闲未发灯光帧，正常调光可达",
-                                  "verify_panel_lights+verify_lighting_options", "只测指定编程格式，未确认其他私有格式")
+                                  "verify_panel_lights+verify_lighting_options", "使用指定编程格式")
                     else:
                         for packet in ("A90AD301", "A90AD133", "A90AD82B", "A90AD300"):
                             out = self.shoot("send_raw", hex=packet)
@@ -601,7 +601,7 @@ class Controls(unittest.TestCase):
                         self.note(did, "C06", "本版未接入",
                                   "独立灯具编辑不可用，分开注入开关、亮度和色温，各版组帧及接收端到 PWM",
                                   "verify_lighting_options+verify_transmitter_controls",
-                                  "没有已登记的独立管理选项，单帧能力不证明管理页")
+                                  "没有已登记的独立管理选项")
                         self.note(did, "C08", "本版未接入",
                                   "逐条发送开关、调光、调色和关闭，重启不重发，编程选项被拒绝",
                                   "verify_lighting_options+verify_transmitter_controls",

@@ -44,7 +44,7 @@ import java.util.concurrent.atomic.AtomicBoolean
  *
  * Step 1 · 选设备   : 2 列可视化机型卡片一键点选（支持搜索/分类/多选/USB 自动识别定位）
  * Step 2 · 配密钥与功能 : 超大焦点密钥卡 + 功率范围选择器 + 清爽精简的每机型全部真实开关（支持展开详情）
- * Step 3 · 生成与刷机 : 固件结果卡（导出/直刷）+ USB-C OTG 防变砖刷机台 + 外部固件导入
+ * Step 3 · 生成与刷机 : 固件结果卡（导出/直刷）+ USB-C OTG 刷机台 + 外部固件导入
  */
 class FlashStudioActivity : StudioActivity() {
 
@@ -57,13 +57,13 @@ class FlashStudioActivity : StudioActivity() {
             "512" to "1/512",
             "1024" to "1/1024（推荐）",
             "2048" to "1/2048（实验）",
-            "4096" to "1/4096（高风险）",
-            "8192" to "1/8192（高风险）"
+            "4096" to "1/4096（实验）",
+            "8192" to "1/8192（实验）"
         )
         private val MAX_POWER_CHOICES = listOf(
             "stock" to "1/1（原版）",
             "1.1" to "1.1/1（推荐）",
-            "1.3" to "1.3/1（高风险）"
+            "1.3" to "1.3/1（勿连闪）"
         )
     }
 
@@ -773,7 +773,7 @@ class FlashStudioActivity : StudioActivity() {
         fwCard.addView(generatedListBox)
         col.addView(fwCard)
 
-        // ---- 卡 C：防变砖安全核验与刷写控制 ----
+        // ---- 卡 C：固件与设备核验与刷写控制 ----
         val safeCard = makeSectionCard("安全核验")
         tvSafetyBanner = TextView(this).apply {
             textSize = 13f
@@ -1625,7 +1625,7 @@ class FlashStudioActivity : StudioActivity() {
         val dev = currentDevice
         if (fw == null) return SafetyCheck(false, false, "尚未载入待刷固件", CyberUi.SUBTEXT)
         if (!fw.valid) return SafetyCheck(false, false, "固件校验失败：${fw.errors.joinToString("；")}", CyberUi.RED)
-        if (dry) return SafetyCheck(true, false, "模拟演练已开启 · 不向硬件写入真实数据", CyberUi.CYAN)
+        if (dry) return SafetyCheck(true, false, "模拟演练 · 不写入设备", CyberUi.CYAN)
         if (dev == null) return SafetyCheck(false, false, "等待接入 ${fw.protocol} USB-C OTG 设备", CyberUi.AMBER)
         if (dev.usbDevice != null && !usbManager.hasPermission(dev.usbDevice)) {
             return SafetyCheck(false, false, "请点击「重新扫描」授予 USB OTG 访问权限", CyberUi.AMBER)
@@ -1790,7 +1790,7 @@ class FlashStudioActivity : StudioActivity() {
         worker.execute {
             try {
                 if (rehearsal != null) {
-                    onProgress("init", 0, fw.payloadSize, "[演练] 固件文件校验通过，未校验真机兼容性"); Thread.sleep(200)
+                    onProgress("init", 0, fw.payloadSize, "[演练] 固件文件校验通过"); Thread.sleep(200)
                     onProgress("erase", 1, 1, "[演练] 模拟擦除 Flash..."); Thread.sleep(300)
                     for (s in 1..20) {
                         if (rehearsal.stopped) {

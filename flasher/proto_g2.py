@@ -136,7 +136,7 @@ def validate_g2_range_against_sectors(
     if start < min_addr or end > max_addr:
         raise G2ProtocolError(
             f"固件目标区间 0x{start:08X}..0x{end:08X}（{size}B）超出设备 Flash 物理边界 "
-            f"0x{min_addr:08X}..0x{max_addr:08X}（{(max_addr - min_addr) // 1024}KB），已禁止擦除写入以防变砖"
+            f"0x{min_addr:08X}..0x{max_addr:08X}（{(max_addr - min_addr) // 1024}KB），已禁止擦除写入"
         )
 
     overlapping = [s for s in sectors if s.start < end and s.end > start]
@@ -150,7 +150,7 @@ def validate_g2_range_against_sectors(
         p0 = protected[0]
         raise G2ProtocolError(
             f"目标地址 0x{start:08X}..0x{end:08X} 触及只读/受保护 Bootloader 分区 "
-            f"(0x{p0.start:08X}..0x{p0.end:08X})，已拒绝擦除写入以防变砖"
+            f"(0x{p0.start:08X}..0x{p0.end:08X})，已拒绝擦除写入"
         )
     if verify and any(not s.readable for s in overlapping):
         raise G2ProtocolError("目标扇区不支持回读，无法执行 G2 校验，已禁止擦除")

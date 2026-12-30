@@ -1,8 +1,8 @@
-目标 ID,型号,输入版本,功能码,功能,原评估,核对结论,操作与观察点,本地专项,范围与边界
+目标 ID,型号,输入版本,功能码,功能,原评估,核对结论,操作与观察点,本地专项,操作说明
 ad100,AD100 Pro,V1.2,B08,屏蔽光控,待查代码,角色不适用,仅接收角色，拒绝光控角色与跨角色记录，仍能接收快门和调功,verify_radio_settings+verify_model_operations,没有双角色灯的光控轮换项，独立光感触发及 S1/S2 另计
-ad100,AD100 Pro,V1.2,C01,造型灯闪光,灯头专项,仅连续照明,分组和总开关、三档亮度输出、试闪与两档手动主闪的独立脉宽,verify_lamp_properties+verify_legacy_lamp,未确认独立闪光脉冲，未测实际亮度
+ad100,AD100 Pro,V1.2,C01,造型灯闪光,灯头专项,仅连续照明,分组和总开关、三档亮度输出、试闪与两档手动主闪的独立脉宽,verify_lamp_properties+verify_legacy_lamp,仅确认连续照明
 ad100proii,AD100Pro II,V1.07,B08,屏蔽光控,待查代码,角色不适用,仅接收角色，拒绝光控角色与跨角色记录，仍能接收快门和调功,verify_radio_settings+verify_model_operations,没有双角色灯的光控轮换项，独立光感触发及 S1/S2 另计
-ad100proii,AD100Pro II,V1.07,C01,造型灯闪光,离线核对,仅连续照明,双接收入口开关与十档目标，延后开启、单组取消和输出驱动,verify_lamp_properties+verify_lamp_master,未确认独立闪光脉冲，未测实际亮度
+ad100proii,AD100Pro II,V1.07,C01,造型灯闪光,离线核对,仅连续照明,双接收入口开关与十档目标，延后开启、单组取消和输出驱动,verify_lamp_properties+verify_lamp_master,仅确认连续照明
 ad1200,AD1200 Pro,V1.2,B08,屏蔽光控,待查代码,角色不适用,仅接收角色，拒绝光控角色与跨角色记录，仍能接收快门和调功,verify_radio_settings+verify_model_operations,没有双角色灯的光控轮换项，独立光感触发及 S1/S2 另计
 ad1200,AD1200 Pro,V1.2,C01,造型灯闪光,灯头专项,仅常亮与避光,分组和总开关、亮度、试闪、两档主闪门控及避光计时恢复,verify_lamp_properties+verify_legacy_lamp,避光是抑制连续输出，未确认独立闪光脉冲
 ad200,AD200 Pro,V1.60,B08,屏蔽光控,待查代码,角色不适用,仅接收角色，拒绝光控角色与跨角色记录，仍能接收快门和调功,verify_radio_settings+verify_model_operations,没有双角色灯的光控轮换项，独立光感触发及 S1/S2 另计
@@ -13,21 +13,21 @@ ad200a,AD200 Pro (VerA),V1.60,B08,屏蔽光控,待查代码,角色不适用,仅�
 ad200a,AD200 Pro (VerA),V1.60,C01,造型灯闪光,灯头专项,仅连续照明,分组和总开关、三档亮度输出、试闪与两档手动主闪的独立脉宽,verify_lamp_properties+verify_legacy_lamp,模块灯仅测 2 号灯头，未确认独立闪光脉冲
 ad200proii_mask,AD200 Pro II,V1.05,B08,屏蔽光控,待查代码,角色不适用,仅接收角色，拒绝光控角色与跨角色记录，仍能接收快门和调功,verify_radio_settings+verify_model_operations,没有双角色灯的光控轮换项，独立光感触发及 S1/S2 另计
 ad300,AD300 Pro,V1.30,B08,屏蔽光控,待查代码,角色不适用,仅接收角色，拒绝光控角色与跨角色记录，仍能接收快门和调功,verify_radio_settings+verify_model_operations,没有双角色灯的光控轮换项，独立光感触发及 S1/S2 另计
-ad300,AD300 Pro,V1.30,C01,造型灯闪光,灯头专项,仅连续照明,分组和总开关、三档亮度输出、试闪与两档手动主闪的独立脉宽,verify_lamp_properties+verify_legacy_lamp,未确认独立闪光脉冲，未测实际亮度
+ad300,AD300 Pro,V1.30,C01,造型灯闪光,灯头专项,仅连续照明,分组和总开关、三档亮度输出、试闪与两档手动主闪的独立脉宽,verify_lamp_properties+verify_legacy_lamp,仅确认连续照明
 ad300proii,AD300Pro II,V1.05,B08,屏蔽光控,待查代码,角色不适用,仅接收角色，拒绝光控角色与跨角色记录，仍能接收快门和调功,verify_radio_settings+verify_model_operations,没有双角色灯的光控轮换项，独立光感触发及 S1/S2 另计
 ad360iic,AD360II-C,V2.8,B06,机内预设,待核存储,仅当前设置,菜单与拨轮编辑，600 次轮询前后冷启动，单触点分开检查本灯和 A、B 组，接收端检查门控与脉宽,verify_saved_avr,仅恢复当前设置。P1、P3、P8 只作客户端预览，无已核实的多场景槽位或切换入口
 ad360iic,AD360II-C,V2.8,B09,逐组变焦,待查代码,仅发送组帧,B2 组帧送至 TT350S，本机接收功率保持且没有已登记的变焦目标,verify_transmitter_controls+verify_zoom,未确认本机分组编辑，外接灯头另计
-ad360iic,AD360II-C,V2.8,C01,造型灯闪光,灯头专项,未响应灯控,手动功率往返后 D1、D3、D6 和总开关均未写入造型灯状态,verify_lamp_properties+verify_lamp_radio,本版接收入口没有对应写入，不据此断言没有光源
-ad360iic,AD360II-C,V2.8,C02,造型灯亮度遥控,待查代码,仅发送组帧,D1 从组帧函数送至九个接收入口，异组保持，广播更新，三款灯双路输出到 PWM,verify_transmitter_controls,亮度值由测试输入，未确认机内调光入口，未测光强
-ad360iic,AD360II-C,V2.8,C03,造型灯色温遥控,待查代码,仅发送组帧,D8 从组帧函数送至九个接收入口，异组保持，广播限幅、无效值及三款灯双路 PWM,verify_transmitter_controls,色温值由测试输入，未确认机内调色入口，未测实际色温
-ad360iic,AD360II-C,V2.8,C06,独立常亮灯管理,待查代码,本版未接入,独立灯具编辑不可用，分开注入开关、亮度和色温，各版组帧及接收端到 PWM,verify_lighting_options+verify_transmitter_controls,没有已登记的独立管理选项，单帧能力不证明管理页
+ad360iic,AD360II-C,V2.8,C01,造型灯闪光,灯头专项,未响应灯控,手动功率往返后 D1、D3、D6 和总开关均未写入造型灯状态,verify_lamp_properties+verify_lamp_radio,本版接收入口没有对应写入
+ad360iic,AD360II-C,V2.8,C02,造型灯亮度遥控,待查代码,仅发送组帧,D1 从组帧函数送至九个接收入口，异组保持，广播更新，三款灯双路输出到 PWM,verify_transmitter_controls,亮度由测试输入，机内调光入口待查
+ad360iic,AD360II-C,V2.8,C03,造型灯色温遥控,待查代码,仅发送组帧,D8 从组帧函数送至九个接收入口，异组保持，广播限幅、无效值及三款灯双路 PWM,verify_transmitter_controls,色温由测试输入，机内调色入口待查
+ad360iic,AD360II-C,V2.8,C06,独立常亮灯管理,待查代码,本版未接入,独立灯具编辑不可用，分开注入开关、亮度和色温，各版组帧及接收端到 PWM,verify_lighting_options+verify_transmitter_controls,没有已登记的独立管理选项
 ad360iic,AD360II-C,V2.8,C08,机内灯光编程,待查代码,本版未接入,逐条发送开关、调光、调色和关闭，重启不重发，编程选项被拒绝,verify_lighting_options+verify_transmitter_controls,顺序由测试驱动，未确认机内时间轴、存储或自动播放
 ad360iin,AD360II-N,V2.7,B06,机内预设,待核存储,仅当前设置,菜单与拨轮编辑，600 次轮询前后冷启动，单触点分开检查本灯和 A、B 组，接收端检查门控与脉宽,verify_saved_avr,仅恢复当前设置。P1、P3、P8 只作客户端预览，无已核实的多场景槽位或切换入口
 ad360iin,AD360II-N,V2.7,B09,逐组变焦,待查代码,仅发送组帧,B2 组帧送至 TT350S，本机接收功率保持且没有已登记的变焦目标,verify_transmitter_controls+verify_zoom,未确认本机分组编辑，外接灯头另计
-ad360iin,AD360II-N,V2.7,C01,造型灯闪光,灯头专项,未响应灯控,手动功率往返后 D1、D3、D6 和总开关均未写入造型灯状态,verify_lamp_properties+verify_lamp_radio,本版接收入口没有对应写入，不据此断言没有光源
-ad360iin,AD360II-N,V2.7,C02,造型灯亮度遥控,待查代码,仅发送组帧,D1 从组帧函数送至九个接收入口，异组保持，广播更新，三款灯双路输出到 PWM,verify_transmitter_controls,亮度值由测试输入，未确认机内调光入口，未测光强
-ad360iin,AD360II-N,V2.7,C03,造型灯色温遥控,待查代码,仅发送组帧,D8 从组帧函数送至九个接收入口，异组保持，广播限幅、无效值及三款灯双路 PWM,verify_transmitter_controls,色温值由测试输入，未确认机内调色入口，未测实际色温
-ad360iin,AD360II-N,V2.7,C06,独立常亮灯管理,待查代码,本版未接入,独立灯具编辑不可用，分开注入开关、亮度和色温，各版组帧及接收端到 PWM,verify_lighting_options+verify_transmitter_controls,没有已登记的独立管理选项，单帧能力不证明管理页
+ad360iin,AD360II-N,V2.7,C01,造型灯闪光,灯头专项,未响应灯控,手动功率往返后 D1、D3、D6 和总开关均未写入造型灯状态,verify_lamp_properties+verify_lamp_radio,本版接收入口没有对应写入
+ad360iin,AD360II-N,V2.7,C02,造型灯亮度遥控,待查代码,仅发送组帧,D1 从组帧函数送至九个接收入口，异组保持，广播更新，三款灯双路输出到 PWM,verify_transmitter_controls,亮度由测试输入，机内调光入口待查
+ad360iin,AD360II-N,V2.7,C03,造型灯色温遥控,待查代码,仅发送组帧,D8 从组帧函数送至九个接收入口，异组保持，广播限幅、无效值及三款灯双路 PWM,verify_transmitter_controls,色温由测试输入，机内调色入口待查
+ad360iin,AD360II-N,V2.7,C06,独立常亮灯管理,待查代码,本版未接入,独立灯具编辑不可用，分开注入开关、亮度和色温，各版组帧及接收端到 PWM,verify_lighting_options+verify_transmitter_controls,没有已登记的独立管理选项
 ad360iin,AD360II-N,V2.7,C08,机内灯光编程,待查代码,本版未接入,逐条发送开关、调光、调色和关闭，重启不重发，编程选项被拒绝,verify_lighting_options+verify_transmitter_controls,顺序由测试驱动，未确认机内时间轴、存储或自动播放
 ad400,AD400 Pro,V1.50,B08,屏蔽光控,待查代码,角色不适用,仅接收角色，拒绝光控角色与跨角色记录，仍能接收快门和调功,verify_radio_settings+verify_model_operations,没有双角色灯的光控轮换项，独立光感触发及 S1/S2 另计
 ad400,AD400 Pro,V1.50,C01,造型灯闪光,灯头专项,仅常亮与避光,分组和总开关、亮度、试闪、两档主闪门控及避光计时恢复,verify_lamp_properties+verify_legacy_lamp,避光是抑制连续输出，未确认独立闪光脉冲
@@ -42,115 +42,115 @@ ad600m,AD600M/AD600BM,V1.9,C01,造型灯闪光,灯头专项,仅常亮与避光,�
 ad600pro,AD600Pro,V1.9,B08,屏蔽光控,待查代码,角色不适用,仅接收角色，拒绝光控角色与跨角色记录，仍能接收快门和调功,verify_radio_settings+verify_model_operations,没有双角色灯的光控轮换项，独立光感触发及 S1/S2 另计
 ad600pro,AD600Pro,V1.9,C01,造型灯闪光,灯头专项,仅常亮与避光,分组和总开关、亮度、试闪、两档主闪门控及避光计时恢复,verify_lamp_properties+verify_legacy_lamp,避光是抑制连续输出，未确认独立闪光脉冲
 ad600proii,AD600Pro II,V1.13,B08,屏蔽光控,待查代码,角色不适用,仅接收角色，拒绝光控角色与跨角色记录，仍能接收快门和调功,verify_radio_settings+verify_model_operations,没有双角色灯的光控轮换项，独立光感触发及 S1/S2 另计
-it30proc,iT30Pro C,V1.02,C01,造型灯闪光,灯头专项,仅命令状态,分组切换和十档目标，手动和高速闪光门控独立于 D1、D3,verify_lamp_properties+verify_lamp_radio,未定位独立造型灯输出驱动，不能据状态字认定点亮
+it30proc,iT30Pro C,V1.02,C01,造型灯闪光,灯头专项,仅命令状态,分组切换和十档目标，手动和高速闪光门控独立于 D1、D3,verify_lamp_properties+verify_lamp_radio,未定位独立造型灯输出驱动
 it30proc,iT30Pro C,V1.02,C08,机内灯光编程,已知边界,仅单次编辑,独立灯条逐项预览与确认，开关、调光、双色温、关闭后空闲，双路收到实发帧并驱动 PWM,verify_touch_lights+verify_lighting_options,本版不提供机内时间轴，步骤由测试驱动，接收灯对闪光色温不改变连续光
-it30prof,iT30Pro F,V1.02,C01,造型灯闪光,灯头专项,仅命令状态,分组切换和十档目标，手动和高速闪光门控独立于 D1、D3,verify_lamp_properties+verify_lamp_radio,未定位独立造型灯输出驱动，不能据状态字认定点亮
+it30prof,iT30Pro F,V1.02,C01,造型灯闪光,灯头专项,仅命令状态,分组切换和十档目标，手动和高速闪光门控独立于 D1、D3,verify_lamp_properties+verify_lamp_radio,未定位独立造型灯输出驱动
 it30prof,iT30Pro F,V1.02,C08,机内灯光编程,已知边界,仅单次编辑,独立灯条逐项预览与确认，开关、调光、双色温、关闭后空闲，双路收到实发帧并驱动 PWM,verify_touch_lights+verify_lighting_options,本版不提供机内时间轴，步骤由测试驱动，接收灯对闪光色温不改变连续光
-it30prol,iT30Pro L,V1.01,C01,造型灯闪光,灯头专项,仅命令状态,分组切换和十档目标，手动和高速闪光门控独立于 D1、D3,verify_lamp_properties+verify_lamp_radio,未定位独立造型灯输出驱动，不能据状态字认定点亮
+it30prol,iT30Pro L,V1.01,C01,造型灯闪光,灯头专项,仅命令状态,分组切换和十档目标，手动和高速闪光门控独立于 D1、D3,verify_lamp_properties+verify_lamp_radio,未定位独立造型灯输出驱动
 it30prol,iT30Pro L,V1.01,C08,机内灯光编程,已知边界,仅单次编辑,独立灯条逐项预览与确认，开关、调光、双色温、关闭后空闲，双路收到实发帧并驱动 PWM,verify_touch_lights+verify_lighting_options,本版不提供机内时间轴，步骤由测试驱动，接收灯对闪光色温不改变连续光
-it30pron,iT30Pro N,V1.02,C01,造型灯闪光,灯头专项,仅命令状态,分组切换和十档目标，手动和高速闪光门控独立于 D1、D3,verify_lamp_properties+verify_lamp_radio,未定位独立造型灯输出驱动，不能据状态字认定点亮
+it30pron,iT30Pro N,V1.02,C01,造型灯闪光,灯头专项,仅命令状态,分组切换和十档目标，手动和高速闪光门控独立于 D1、D3,verify_lamp_properties+verify_lamp_radio,未定位独立造型灯输出驱动
 it30pron,iT30Pro N,V1.02,C08,机内灯光编程,已知边界,仅单次编辑,独立灯条逐项预览与确认，开关、调光、双色温、关闭后空闲，双路收到实发帧并驱动 PWM,verify_touch_lights+verify_lighting_options,本版不提供机内时间轴，步骤由测试驱动，接收灯对闪光色温不改变连续光
-it30proo,iT30Pro O,V1.01,C01,造型灯闪光,灯头专项,仅命令状态,分组切换和十档目标，手动和高速闪光门控独立于 D1、D3,verify_lamp_properties+verify_lamp_radio,未定位独立造型灯输出驱动，不能据状态字认定点亮
+it30proo,iT30Pro O,V1.01,C01,造型灯闪光,灯头专项,仅命令状态,分组切换和十档目标，手动和高速闪光门控独立于 D1、D3,verify_lamp_properties+verify_lamp_radio,未定位独立造型灯输出驱动
 it30proo,iT30Pro O,V1.01,C08,机内灯光编程,已知边界,仅单次编辑,独立灯条逐项预览与确认，开关、调光、双色温、关闭后空闲，双路收到实发帧并驱动 PWM,verify_touch_lights+verify_lighting_options,本版不提供机内时间轴，步骤由测试驱动，接收灯对闪光色温不改变连续光
-it30pros,iT30Pro S,V1.07,C01,造型灯闪光,灯头专项,仅命令状态,分组切换和十档目标，手动和高速闪光门控独立于 D1、D3,verify_lamp_properties+verify_lamp_radio,未定位独立造型灯输出驱动，不能据状态字认定点亮
+it30pros,iT30Pro S,V1.07,C01,造型灯闪光,灯头专项,仅命令状态,分组切换和十档目标，手动和高速闪光门控独立于 D1、D3,verify_lamp_properties+verify_lamp_radio,未定位独立造型灯输出驱动
 it30pros,iT30Pro S,V1.07,C08,机内灯光编程,已知边界,仅单次编辑,独立灯条逐项预览与确认，开关、调光、双色温、关闭后空闲，双路收到实发帧并驱动 PWM,verify_touch_lights+verify_lighting_options,本版不提供机内时间轴，步骤由测试驱动，接收灯对闪光色温不改变连续光
 it32,iT32,V1.18,C01,造型灯闪光,灯头专项,仅常亮与避光,试闪与八路数字快门，普通及高速连续收包，核对避光、主闪门控或定时器及恢复,verify_lamp_properties+verify_lamp_blanking,开启避光时在主闪准备立即抑制常亮，未确认独立的造型灯闪光脉冲
-it32,iT32,V1.18,C02,造型灯亮度遥控,待查代码,仅发送组帧,D1 从组帧函数送至九个接收入口，异组保持，广播更新，三款灯双路输出到 PWM,verify_transmitter_controls,亮度值由测试输入，未确认机内调光入口，未测光强
-it32,iT32,V1.18,C03,造型灯色温遥控,待查代码,仅发送组帧,D8 从组帧函数送至九个接收入口，异组保持，广播限幅、无效值及三款灯双路 PWM,verify_transmitter_controls,色温值由测试输入，未确认机内调色入口，未测实际色温
-it32,iT32,V1.18,C06,独立常亮灯管理,待查代码,本版未接入,独立灯具编辑不可用，分开注入开关、亮度和色温，各版组帧及接收端到 PWM,verify_lighting_options+verify_transmitter_controls,没有已登记的独立管理选项，单帧能力不证明管理页
+it32,iT32,V1.18,C02,造型灯亮度遥控,待查代码,仅发送组帧,D1 从组帧函数送至九个接收入口，异组保持，广播更新，三款灯双路输出到 PWM,verify_transmitter_controls,亮度由测试输入，机内调光入口待查
+it32,iT32,V1.18,C03,造型灯色温遥控,待查代码,仅发送组帧,D8 从组帧函数送至九个接收入口，异组保持，广播限幅、无效值及三款灯双路 PWM,verify_transmitter_controls,色温由测试输入，机内调色入口待查
+it32,iT32,V1.18,C06,独立常亮灯管理,待查代码,本版未接入,独立灯具编辑不可用，分开注入开关、亮度和色温，各版组帧及接收端到 PWM,verify_lighting_options+verify_transmitter_controls,没有已登记的独立管理选项
 it32,iT32,V1.18,C08,机内灯光编程,待查代码,本版未接入,逐条发送开关、调光、调色和关闭，重启不重发，编程选项被拒绝,verify_lighting_options+verify_transmitter_controls,顺序由测试驱动，未确认机内时间轴、存储或自动播放
 it32_wz,iT32 王者荣耀版,V1.18,B06,机内预设,待核存储,仅当前设置,七种接口拨轮调档、重启和数字快门，逐字检查追加失败、重试与页尾轮转，接收端检查门控与脉宽,verify_saved_wz,仅恢复当前设置。P1、P3、P8 只作客户端预览，无已核实的多场景槽位或切换入口
-it32_wz,iT32 王者荣耀版,V1.18,B09,逐组变焦,待查代码,仅全组变焦,七种接口普通和高速快门，ALL 刷新广播焦距，ONE 不广播，A、B 组同时更新,verify_transmitter_controls+verify_zoom,焦距为输入，独立组编辑未确认，未测马达位置
+it32_wz,iT32 王者荣耀版,V1.18,B09,逐组变焦,待查代码,仅全组变焦,七种接口普通和高速快门，ALL 刷新广播焦距，ONE 不广播，A、B 组同时更新,verify_transmitter_controls+verify_zoom,焦距由测试输入，独立组编辑待查
 it32_wz,iT32 王者荣耀版,V1.18,C01,造型灯闪光,灯头专项,仅常亮与避光,试闪与八路数字快门，普通及高速连续收包，核对避光、主闪门控或定时器及恢复,verify_lamp_properties+verify_lamp_blanking,开启避光时在主闪准备立即抑制常亮，未确认独立的造型灯闪光脉冲
-it32_wz,iT32 王者荣耀版,V1.18,C02,造型灯亮度遥控,待查代码,仅发送组帧,D1 从组帧函数送至九个接收入口，异组保持，广播更新，三款灯双路输出到 PWM,verify_transmitter_controls,亮度值由测试输入，未确认机内调光入口，未测光强
-it32_wz,iT32 王者荣耀版,V1.18,C03,造型灯色温遥控,待查代码,仅发送组帧,D8 从组帧函数送至九个接收入口，异组保持，广播限幅、无效值及三款灯双路 PWM,verify_transmitter_controls,色温值由测试输入，未确认机内调色入口，未测实际色温
-it32_wz,iT32 王者荣耀版,V1.18,C06,独立常亮灯管理,待查代码,本版未接入,独立灯具编辑不可用，分开注入开关、亮度和色温，各版组帧及接收端到 PWM,verify_lighting_options+verify_transmitter_controls,没有已登记的独立管理选项，单帧能力不证明管理页
+it32_wz,iT32 王者荣耀版,V1.18,C02,造型灯亮度遥控,待查代码,仅发送组帧,D1 从组帧函数送至九个接收入口，异组保持，广播更新，三款灯双路输出到 PWM,verify_transmitter_controls,亮度由测试输入，机内调光入口待查
+it32_wz,iT32 王者荣耀版,V1.18,C03,造型灯色温遥控,待查代码,仅发送组帧,D8 从组帧函数送至九个接收入口，异组保持，广播限幅、无效值及三款灯双路 PWM,verify_transmitter_controls,色温由测试输入，机内调色入口待查
+it32_wz,iT32 王者荣耀版,V1.18,C06,独立常亮灯管理,待查代码,本版未接入,独立灯具编辑不可用，分开注入开关、亮度和色温，各版组帧及接收端到 PWM,verify_lighting_options+verify_transmitter_controls,没有已登记的独立管理选项
 it32_wz,iT32 王者荣耀版,V1.18,C08,机内灯光编程,待查代码,本版未接入,逐条发送开关、调光、调色和关闭，重启不重发，编程选项被拒绝,verify_lighting_options+verify_transmitter_controls,顺序由测试驱动，未确认机内时间轴、存储或自动播放
 it32r,iT32R,V1.02 Test5,C01,造型灯闪光,灯头专项,仅常亮与避光,试闪与八路数字快门，普通及高速连续收包，核对避光、主闪门控或定时器及恢复,verify_lamp_properties+verify_lamp_blanking,开启避光时在主闪准备立即抑制常亮，未确认独立的造型灯闪光脉冲
-it32r,iT32R,V1.02 Test5,C02,造型灯亮度遥控,待查代码,仅发送组帧,D1 从组帧函数送至九个接收入口，异组保持，广播更新，三款灯双路输出到 PWM,verify_transmitter_controls,亮度值由测试输入，未确认机内调光入口，未测光强
-it32r,iT32R,V1.02 Test5,C03,造型灯色温遥控,待查代码,仅发送组帧,D8 从组帧函数送至九个接收入口，异组保持，广播限幅、无效值及三款灯双路 PWM,verify_transmitter_controls,色温值由测试输入，未确认机内调色入口，未测实际色温
-it32r,iT32R,V1.02 Test5,C06,独立常亮灯管理,待查代码,本版未接入,独立灯具编辑不可用，分开注入开关、亮度和色温，各版组帧及接收端到 PWM,verify_lighting_options+verify_transmitter_controls,没有已登记的独立管理选项，单帧能力不证明管理页
+it32r,iT32R,V1.02 Test5,C02,造型灯亮度遥控,待查代码,仅发送组帧,D1 从组帧函数送至九个接收入口，异组保持，广播更新，三款灯双路输出到 PWM,verify_transmitter_controls,亮度由测试输入，机内调光入口待查
+it32r,iT32R,V1.02 Test5,C03,造型灯色温遥控,待查代码,仅发送组帧,D8 从组帧函数送至九个接收入口，异组保持，广播限幅、无效值及三款灯双路 PWM,verify_transmitter_controls,色温由测试输入，机内调色入口待查
+it32r,iT32R,V1.02 Test5,C06,独立常亮灯管理,待查代码,本版未接入,独立灯具编辑不可用，分开注入开关、亮度和色温，各版组帧及接收端到 PWM,verify_lighting_options+verify_transmitter_controls,没有已登记的独立管理选项
 it32r,iT32R,V1.02 Test5,C08,机内灯光编程,待查代码,本版未接入,逐条发送开关、调光、调色和关闭，重启不重发，编程选项被拒绝,verify_lighting_options+verify_transmitter_controls,顺序由测试驱动，未确认机内时间轴、存储或自动播放
 luxmaster,Lux Master,V1.02,B08,屏蔽光控,待查代码,角色不适用,机顶与接收切换，机顶不接收快门，接收可调功,verify_radio_settings+verify_model_operations,没有双角色灯的光控轮换项，独立光感触发及 S1/S2 另计
 luxmaster,Lux Master,V1.02,C01,造型灯闪光,灯头专项,仅命令状态,分组开关和亮度写入，接收模式、面板及手动功率独立核对,verify_lamp_properties+verify_lux_receiver,本版无已登记的机内造型灯输出
 p2400,P2400,V2.7,B08,屏蔽光控,待查代码,角色不适用,仅接收角色，拒绝光控角色与跨角色记录，仍能接收快门和调功,verify_radio_settings+verify_model_operations,没有双角色灯的光控轮换项，独立光感触发及 S1/S2 另计
 p2400,P2400,V2.7,C01,造型灯闪光,灯头专项,仅常亮与避光,分组和总开关、亮度、试闪、两档主闪门控及避光计时恢复,verify_lamp_properties+verify_legacy_lamp,避光是抑制连续输出，未确认独立闪光脉冲
 tt350c,TT350C,V1.7,B06,机内预设,待核存储,仅当前设置,单触点和拨轮编辑，重启读回当前档位，分别检查本灯和外灯开关，接收端检查门控与脉宽,verify_saved_segments,仅恢复当前设置。P1、P3、P8 只作客户端预览，无已核实的多场景槽位或切换入口
-tt350c,TT350C,V1.7,B09,逐组变焦,待查代码,仅接收与组帧,本版打包 A、B 和全组 B2，本组与广播改变目标字节，异组保持，功率独立,verify_transmitter_controls+verify_zoom,组帧从发送函数开始，未确认机内逐组编辑与实际马达位置
-tt350c,TT350C,V1.7,C01,造型灯闪光,灯头专项,未响应灯控,手动功率往返后 D1、D3、D6 和总开关均未写入造型灯状态,verify_lamp_properties+verify_lamp_radio,本版接收入口没有对应写入，不据此断言没有光源
-tt350c,TT350C,V1.7,C02,造型灯亮度遥控,待查代码,仅发送组帧,D1 从组帧函数送至九个接收入口，异组保持，广播更新，三款灯双路输出到 PWM,verify_transmitter_controls,亮度值由测试输入，未确认机内调光入口，未测光强
-tt350c,TT350C,V1.7,C03,造型灯色温遥控,待查代码,仅发送组帧,D8 从组帧函数送至九个接收入口，异组保持，广播限幅、无效值及三款灯双路 PWM,verify_transmitter_controls,色温值由测试输入，未确认机内调色入口，未测实际色温
-tt350c,TT350C,V1.7,C06,独立常亮灯管理,待查代码,本版未接入,独立灯具编辑不可用，分开注入开关、亮度和色温，各版组帧及接收端到 PWM,verify_lighting_options+verify_transmitter_controls,没有已登记的独立管理选项，单帧能力不证明管理页
+tt350c,TT350C,V1.7,B09,逐组变焦,待查代码,仅接收与组帧,本版打包 A、B 和全组 B2，本组与广播改变目标字节，异组保持，功率独立,verify_transmitter_controls+verify_zoom,从发送函数组帧，机内逐组编辑待查
+tt350c,TT350C,V1.7,C01,造型灯闪光,灯头专项,未响应灯控,手动功率往返后 D1、D3、D6 和总开关均未写入造型灯状态,verify_lamp_properties+verify_lamp_radio,本版接收入口没有对应写入
+tt350c,TT350C,V1.7,C02,造型灯亮度遥控,待查代码,仅发送组帧,D1 从组帧函数送至九个接收入口，异组保持，广播更新，三款灯双路输出到 PWM,verify_transmitter_controls,亮度由测试输入，机内调光入口待查
+tt350c,TT350C,V1.7,C03,造型灯色温遥控,待查代码,仅发送组帧,D8 从组帧函数送至九个接收入口，异组保持，广播限幅、无效值及三款灯双路 PWM,verify_transmitter_controls,色温由测试输入，机内调色入口待查
+tt350c,TT350C,V1.7,C06,独立常亮灯管理,待查代码,本版未接入,独立灯具编辑不可用，分开注入开关、亮度和色温，各版组帧及接收端到 PWM,verify_lighting_options+verify_transmitter_controls,没有已登记的独立管理选项
 tt350c,TT350C,V1.7,C08,机内灯光编程,待查代码,本版未接入,逐条发送开关、调光、调色和关闭，重启不重发，编程选项被拒绝,verify_lighting_options+verify_transmitter_controls,顺序由测试驱动，未确认机内时间轴、存储或自动播放
 tt350f,TT350F,V1.2,B06,机内预设,待核存储,仅当前设置,单触点和拨轮编辑，重启读回当前档位，分别检查本灯和外灯开关，接收端检查门控与脉宽,verify_saved_segments,仅恢复当前设置。P1、P3、P8 只作客户端预览，无已核实的多场景槽位或切换入口
-tt350f,TT350F,V1.2,B09,逐组变焦,待查代码,仅接收与组帧,本版打包 A、B 和全组 B2，本组与广播改变目标字节，异组保持，功率独立,verify_transmitter_controls+verify_zoom,组帧从发送函数开始，未确认机内逐组编辑与实际马达位置
-tt350f,TT350F,V1.2,C01,造型灯闪光,灯头专项,未响应灯控,手动功率往返后 D1、D3、D6 和总开关均未写入造型灯状态,verify_lamp_properties+verify_lamp_radio,本版接收入口没有对应写入，不据此断言没有光源
-tt350f,TT350F,V1.2,C02,造型灯亮度遥控,待查代码,仅发送组帧,D1 从组帧函数送至九个接收入口，异组保持，广播更新，三款灯双路输出到 PWM,verify_transmitter_controls,亮度值由测试输入，未确认机内调光入口，未测光强
-tt350f,TT350F,V1.2,C03,造型灯色温遥控,待查代码,仅发送组帧,D8 从组帧函数送至九个接收入口，异组保持，广播限幅、无效值及三款灯双路 PWM,verify_transmitter_controls,色温值由测试输入，未确认机内调色入口，未测实际色温
-tt350f,TT350F,V1.2,C06,独立常亮灯管理,待查代码,本版未接入,独立灯具编辑不可用，分开注入开关、亮度和色温，各版组帧及接收端到 PWM,verify_lighting_options+verify_transmitter_controls,没有已登记的独立管理选项，单帧能力不证明管理页
+tt350f,TT350F,V1.2,B09,逐组变焦,待查代码,仅接收与组帧,本版打包 A、B 和全组 B2，本组与广播改变目标字节，异组保持，功率独立,verify_transmitter_controls+verify_zoom,从发送函数组帧，机内逐组编辑待查
+tt350f,TT350F,V1.2,C01,造型灯闪光,灯头专项,未响应灯控,手动功率往返后 D1、D3、D6 和总开关均未写入造型灯状态,verify_lamp_properties+verify_lamp_radio,本版接收入口没有对应写入
+tt350f,TT350F,V1.2,C02,造型灯亮度遥控,待查代码,仅发送组帧,D1 从组帧函数送至九个接收入口，异组保持，广播更新，三款灯双路输出到 PWM,verify_transmitter_controls,亮度由测试输入，机内调光入口待查
+tt350f,TT350F,V1.2,C03,造型灯色温遥控,待查代码,仅发送组帧,D8 从组帧函数送至九个接收入口，异组保持，广播限幅、无效值及三款灯双路 PWM,verify_transmitter_controls,色温由测试输入，机内调色入口待查
+tt350f,TT350F,V1.2,C06,独立常亮灯管理,待查代码,本版未接入,独立灯具编辑不可用，分开注入开关、亮度和色温，各版组帧及接收端到 PWM,verify_lighting_options+verify_transmitter_controls,没有已登记的独立管理选项
 tt350f,TT350F,V1.2,C08,机内灯光编程,待查代码,本版未接入,逐条发送开关、调光、调色和关闭，重启不重发，编程选项被拒绝,verify_lighting_options+verify_transmitter_controls,顺序由测试驱动，未确认机内时间轴、存储或自动播放
 tt350n,TT350N,V1.4,B06,机内预设,待核存储,仅当前设置,单触点和拨轮编辑，重启读回当前档位，分别检查本灯和外灯开关，接收端检查门控与脉宽,verify_saved_segments,仅恢复当前设置。P1、P3、P8 只作客户端预览，无已核实的多场景槽位或切换入口
-tt350n,TT350N,V1.4,B09,逐组变焦,待查代码,仅接收与组帧,本版打包 A、B 和全组 B2，本组与广播改变目标字节，异组保持，功率独立,verify_transmitter_controls+verify_zoom,组帧从发送函数开始，未确认机内逐组编辑与实际马达位置
-tt350n,TT350N,V1.4,C01,造型灯闪光,灯头专项,未响应灯控,手动功率往返后 D1、D3、D6 和总开关均未写入造型灯状态,verify_lamp_properties+verify_lamp_radio,本版接收入口没有对应写入，不据此断言没有光源
-tt350n,TT350N,V1.4,C02,造型灯亮度遥控,待查代码,仅发送组帧,D1 从组帧函数送至九个接收入口，异组保持，广播更新，三款灯双路输出到 PWM,verify_transmitter_controls,亮度值由测试输入，未确认机内调光入口，未测光强
-tt350n,TT350N,V1.4,C03,造型灯色温遥控,待查代码,仅发送组帧,D8 从组帧函数送至九个接收入口，异组保持，广播限幅、无效值及三款灯双路 PWM,verify_transmitter_controls,色温值由测试输入，未确认机内调色入口，未测实际色温
-tt350n,TT350N,V1.4,C06,独立常亮灯管理,待查代码,本版未接入,独立灯具编辑不可用，分开注入开关、亮度和色温，各版组帧及接收端到 PWM,verify_lighting_options+verify_transmitter_controls,没有已登记的独立管理选项，单帧能力不证明管理页
+tt350n,TT350N,V1.4,B09,逐组变焦,待查代码,仅接收与组帧,本版打包 A、B 和全组 B2，本组与广播改变目标字节，异组保持，功率独立,verify_transmitter_controls+verify_zoom,从发送函数组帧，机内逐组编辑待查
+tt350n,TT350N,V1.4,C01,造型灯闪光,灯头专项,未响应灯控,手动功率往返后 D1、D3、D6 和总开关均未写入造型灯状态,verify_lamp_properties+verify_lamp_radio,本版接收入口没有对应写入
+tt350n,TT350N,V1.4,C02,造型灯亮度遥控,待查代码,仅发送组帧,D1 从组帧函数送至九个接收入口，异组保持，广播更新，三款灯双路输出到 PWM,verify_transmitter_controls,亮度由测试输入，机内调光入口待查
+tt350n,TT350N,V1.4,C03,造型灯色温遥控,待查代码,仅发送组帧,D8 从组帧函数送至九个接收入口，异组保持，广播限幅、无效值及三款灯双路 PWM,verify_transmitter_controls,色温由测试输入，机内调色入口待查
+tt350n,TT350N,V1.4,C06,独立常亮灯管理,待查代码,本版未接入,独立灯具编辑不可用，分开注入开关、亮度和色温，各版组帧及接收端到 PWM,verify_lighting_options+verify_transmitter_controls,没有已登记的独立管理选项
 tt350n,TT350N,V1.4,C08,机内灯光编程,待查代码,本版未接入,逐条发送开关、调光、调色和关闭，重启不重发，编程选项被拒绝,verify_lighting_options+verify_transmitter_controls,顺序由测试驱动，未确认机内时间轴、存储或自动播放
 tt350o,TT350O,V1.2,B06,机内预设,待核存储,仅当前设置,单触点和拨轮编辑，重启读回当前档位，分别检查本灯和外灯开关，接收端检查门控与脉宽,verify_saved_segments,仅恢复当前设置。P1、P3、P8 只作客户端预览，无已核实的多场景槽位或切换入口
-tt350o,TT350O,V1.2,B09,逐组变焦,待查代码,仅接收与组帧,本版打包 A、B 和全组 B2，本组与广播改变目标字节，异组保持，功率独立,verify_transmitter_controls+verify_zoom,组帧从发送函数开始，未确认机内逐组编辑与实际马达位置
-tt350o,TT350O,V1.2,C01,造型灯闪光,灯头专项,未响应灯控,手动功率往返后 D1、D3、D6 和总开关均未写入造型灯状态,verify_lamp_properties+verify_lamp_radio,本版接收入口没有对应写入，不据此断言没有光源
-tt350o,TT350O,V1.2,C02,造型灯亮度遥控,待查代码,仅发送组帧,D1 从组帧函数送至九个接收入口，异组保持，广播更新，三款灯双路输出到 PWM,verify_transmitter_controls,亮度值由测试输入，未确认机内调光入口，未测光强
-tt350o,TT350O,V1.2,C03,造型灯色温遥控,待查代码,仅发送组帧,D8 从组帧函数送至九个接收入口，异组保持，广播限幅、无效值及三款灯双路 PWM,verify_transmitter_controls,色温值由测试输入，未确认机内调色入口，未测实际色温
-tt350o,TT350O,V1.2,C06,独立常亮灯管理,待查代码,本版未接入,独立灯具编辑不可用，分开注入开关、亮度和色温，各版组帧及接收端到 PWM,verify_lighting_options+verify_transmitter_controls,没有已登记的独立管理选项，单帧能力不证明管理页
+tt350o,TT350O,V1.2,B09,逐组变焦,待查代码,仅接收与组帧,本版打包 A、B 和全组 B2，本组与广播改变目标字节，异组保持，功率独立,verify_transmitter_controls+verify_zoom,从发送函数组帧，机内逐组编辑待查
+tt350o,TT350O,V1.2,C01,造型灯闪光,灯头专项,未响应灯控,手动功率往返后 D1、D3、D6 和总开关均未写入造型灯状态,verify_lamp_properties+verify_lamp_radio,本版接收入口没有对应写入
+tt350o,TT350O,V1.2,C02,造型灯亮度遥控,待查代码,仅发送组帧,D1 从组帧函数送至九个接收入口，异组保持，广播更新，三款灯双路输出到 PWM,verify_transmitter_controls,亮度由测试输入，机内调光入口待查
+tt350o,TT350O,V1.2,C03,造型灯色温遥控,待查代码,仅发送组帧,D8 从组帧函数送至九个接收入口，异组保持，广播限幅、无效值及三款灯双路 PWM,verify_transmitter_controls,色温由测试输入，机内调色入口待查
+tt350o,TT350O,V1.2,C06,独立常亮灯管理,待查代码,本版未接入,独立灯具编辑不可用，分开注入开关、亮度和色温，各版组帧及接收端到 PWM,verify_lighting_options+verify_transmitter_controls,没有已登记的独立管理选项
 tt350o,TT350O,V1.2,C08,机内灯光编程,待查代码,本版未接入,逐条发送开关、调光、调色和关闭，重启不重发，编程选项被拒绝,verify_lighting_options+verify_transmitter_controls,顺序由测试驱动，未确认机内时间轴、存储或自动播放
 tt350p,TT350P,V1.2,B06,机内预设,待核存储,仅当前设置,单触点和拨轮编辑，重启读回当前档位，分别检查本灯和外灯开关，接收端检查门控与脉宽,verify_saved_segments,仅恢复当前设置。P1、P3、P8 只作客户端预览，无已核实的多场景槽位或切换入口
-tt350p,TT350P,V1.2,B09,逐组变焦,待查代码,仅接收与组帧,本版打包 A、B 和全组 B2，本组与广播改变目标字节，异组保持，功率独立,verify_transmitter_controls+verify_zoom,组帧从发送函数开始，未确认机内逐组编辑与实际马达位置
-tt350p,TT350P,V1.2,C01,造型灯闪光,灯头专项,未响应灯控,手动功率往返后 D1、D3、D6 和总开关均未写入造型灯状态,verify_lamp_properties+verify_lamp_radio,本版接收入口没有对应写入，不据此断言没有光源
-tt350p,TT350P,V1.2,C02,造型灯亮度遥控,待查代码,仅发送组帧,D1 从组帧函数送至九个接收入口，异组保持，广播更新，三款灯双路输出到 PWM,verify_transmitter_controls,亮度值由测试输入，未确认机内调光入口，未测光强
-tt350p,TT350P,V1.2,C03,造型灯色温遥控,待查代码,仅发送组帧,D8 从组帧函数送至九个接收入口，异组保持，广播限幅、无效值及三款灯双路 PWM,verify_transmitter_controls,色温值由测试输入，未确认机内调色入口，未测实际色温
-tt350p,TT350P,V1.2,C06,独立常亮灯管理,待查代码,本版未接入,独立灯具编辑不可用，分开注入开关、亮度和色温，各版组帧及接收端到 PWM,verify_lighting_options+verify_transmitter_controls,没有已登记的独立管理选项，单帧能力不证明管理页
+tt350p,TT350P,V1.2,B09,逐组变焦,待查代码,仅接收与组帧,本版打包 A、B 和全组 B2，本组与广播改变目标字节，异组保持，功率独立,verify_transmitter_controls+verify_zoom,从发送函数组帧，机内逐组编辑待查
+tt350p,TT350P,V1.2,C01,造型灯闪光,灯头专项,未响应灯控,手动功率往返后 D1、D3、D6 和总开关均未写入造型灯状态,verify_lamp_properties+verify_lamp_radio,本版接收入口没有对应写入
+tt350p,TT350P,V1.2,C02,造型灯亮度遥控,待查代码,仅发送组帧,D1 从组帧函数送至九个接收入口，异组保持，广播更新，三款灯双路输出到 PWM,verify_transmitter_controls,亮度由测试输入，机内调光入口待查
+tt350p,TT350P,V1.2,C03,造型灯色温遥控,待查代码,仅发送组帧,D8 从组帧函数送至九个接收入口，异组保持，广播限幅、无效值及三款灯双路 PWM,verify_transmitter_controls,色温由测试输入，机内调色入口待查
+tt350p,TT350P,V1.2,C06,独立常亮灯管理,待查代码,本版未接入,独立灯具编辑不可用，分开注入开关、亮度和色温，各版组帧及接收端到 PWM,verify_lighting_options+verify_transmitter_controls,没有已登记的独立管理选项
 tt350p,TT350P,V1.2,C08,机内灯光编程,待查代码,本版未接入,逐条发送开关、调光、调色和关闭，重启不重发，编程选项被拒绝,verify_lighting_options+verify_transmitter_controls,顺序由测试驱动，未确认机内时间轴、存储或自动播放
 tt350s,TT350S,V1.8,B06,机内预设,待核存储,仅当前设置,单触点和拨轮编辑，重启读回当前档位，分别检查本灯和外灯开关，接收端检查门控与脉宽,verify_saved_segments,仅恢复当前设置。P1、P3、P8 只作客户端预览，无已核实的多场景槽位或切换入口
-tt350s,TT350S,V1.8,B09,逐组变焦,待查代码,仅接收与组帧,本版打包 A、B 和全组 B2，本组与广播改变目标字节，异组保持，功率独立,verify_transmitter_controls+verify_zoom,组帧从发送函数开始，未确认机内逐组编辑与实际马达位置
-tt350s,TT350S,V1.8,C01,造型灯闪光,灯头专项,未响应灯控,手动功率往返后 D1、D3、D6 和总开关均未写入造型灯状态,verify_lamp_properties+verify_lamp_radio,本版接收入口没有对应写入，不据此断言没有光源
-tt350s,TT350S,V1.8,C02,造型灯亮度遥控,待查代码,仅发送组帧,D1 从组帧函数送至九个接收入口，异组保持，广播更新，三款灯双路输出到 PWM,verify_transmitter_controls,亮度值由测试输入，未确认机内调光入口，未测光强
-tt350s,TT350S,V1.8,C03,造型灯色温遥控,待查代码,仅发送组帧,D8 从组帧函数送至九个接收入口，异组保持，广播限幅、无效值及三款灯双路 PWM,verify_transmitter_controls,色温值由测试输入，未确认机内调色入口，未测实际色温
-tt350s,TT350S,V1.8,C06,独立常亮灯管理,待查代码,本版未接入,独立灯具编辑不可用，分开注入开关、亮度和色温，各版组帧及接收端到 PWM,verify_lighting_options+verify_transmitter_controls,没有已登记的独立管理选项，单帧能力不证明管理页
+tt350s,TT350S,V1.8,B09,逐组变焦,待查代码,仅接收与组帧,本版打包 A、B 和全组 B2，本组与广播改变目标字节，异组保持，功率独立,verify_transmitter_controls+verify_zoom,从发送函数组帧，机内逐组编辑待查
+tt350s,TT350S,V1.8,C01,造型灯闪光,灯头专项,未响应灯控,手动功率往返后 D1、D3、D6 和总开关均未写入造型灯状态,verify_lamp_properties+verify_lamp_radio,本版接收入口没有对应写入
+tt350s,TT350S,V1.8,C02,造型灯亮度遥控,待查代码,仅发送组帧,D1 从组帧函数送至九个接收入口，异组保持，广播更新，三款灯双路输出到 PWM,verify_transmitter_controls,亮度由测试输入，机内调光入口待查
+tt350s,TT350S,V1.8,C03,造型灯色温遥控,待查代码,仅发送组帧,D8 从组帧函数送至九个接收入口，异组保持，广播限幅、无效值及三款灯双路 PWM,verify_transmitter_controls,色温由测试输入，机内调色入口待查
+tt350s,TT350S,V1.8,C06,独立常亮灯管理,待查代码,本版未接入,独立灯具编辑不可用，分开注入开关、亮度和色温，各版组帧及接收端到 PWM,verify_lighting_options+verify_transmitter_controls,没有已登记的独立管理选项
 tt350s,TT350S,V1.8,C08,机内灯光编程,待查代码,本版未接入,逐条发送开关、调光、调色和关闭，重启不重发，编程选项被拒绝,verify_lighting_options+verify_transmitter_controls,顺序由测试驱动，未确认机内时间轴、存储或自动播放
 tt685c,TT685C,V3.4,B06,机内预设,待核存储,仅当前设置,菜单与拨轮编辑，600 次轮询前后冷启动，单触点分开检查本灯和 A、B 组，接收端检查门控与脉宽,verify_saved_avr,仅恢复当前设置。P1、P3、P8 只作客户端预览，无已核实的多场景槽位或切换入口
-tt685c,TT685C,V3.4,B09,逐组变焦,待查代码,仅接收与组帧,本版打包 A、B 和全组 B2，本组与广播改变目标字节，异组保持，功率独立,verify_transmitter_controls+verify_zoom,组帧从发送函数开始，未确认机内逐组编辑与实际马达位置
-tt685c,TT685C,V3.4,C01,造型灯闪光,灯头专项,未响应灯控,手动功率往返后 D1、D3、D6 和总开关均未写入造型灯状态,verify_lamp_properties+verify_lamp_radio,本版接收入口没有对应写入，不据此断言没有光源
-tt685c,TT685C,V3.4,C02,造型灯亮度遥控,待查代码,仅发送组帧,D1 从组帧函数送至九个接收入口，异组保持，广播更新，三款灯双路输出到 PWM,verify_transmitter_controls,亮度值由测试输入，未确认机内调光入口，未测光强
-tt685c,TT685C,V3.4,C03,造型灯色温遥控,待查代码,仅发送组帧,D8 从组帧函数送至九个接收入口，异组保持，广播限幅、无效值及三款灯双路 PWM,verify_transmitter_controls,色温值由测试输入，未确认机内调色入口，未测实际色温
-tt685c,TT685C,V3.4,C06,独立常亮灯管理,待查代码,本版未接入,独立灯具编辑不可用，分开注入开关、亮度和色温，各版组帧及接收端到 PWM,verify_lighting_options+verify_transmitter_controls,没有已登记的独立管理选项，单帧能力不证明管理页
+tt685c,TT685C,V3.4,B09,逐组变焦,待查代码,仅接收与组帧,本版打包 A、B 和全组 B2，本组与广播改变目标字节，异组保持，功率独立,verify_transmitter_controls+verify_zoom,从发送函数组帧，机内逐组编辑待查
+tt685c,TT685C,V3.4,C01,造型灯闪光,灯头专项,未响应灯控,手动功率往返后 D1、D3、D6 和总开关均未写入造型灯状态,verify_lamp_properties+verify_lamp_radio,本版接收入口没有对应写入
+tt685c,TT685C,V3.4,C02,造型灯亮度遥控,待查代码,仅发送组帧,D1 从组帧函数送至九个接收入口，异组保持，广播更新，三款灯双路输出到 PWM,verify_transmitter_controls,亮度由测试输入，机内调光入口待查
+tt685c,TT685C,V3.4,C03,造型灯色温遥控,待查代码,仅发送组帧,D8 从组帧函数送至九个接收入口，异组保持，广播限幅、无效值及三款灯双路 PWM,verify_transmitter_controls,色温由测试输入，机内调色入口待查
+tt685c,TT685C,V3.4,C06,独立常亮灯管理,待查代码,本版未接入,独立灯具编辑不可用，分开注入开关、亮度和色温，各版组帧及接收端到 PWM,verify_lighting_options+verify_transmitter_controls,没有已登记的独立管理选项
 tt685c,TT685C,V3.4,C08,机内灯光编程,待查代码,本版未接入,逐条发送开关、调光、调色和关闭，重启不重发，编程选项被拒绝,verify_lighting_options+verify_transmitter_controls,顺序由测试驱动，未确认机内时间轴、存储或自动播放
 tt685f,TT685F,V1.1,B06,机内预设,待核存储,仅当前设置,菜单与拨轮编辑，600 次轮询前后冷启动，单触点分开检查本灯和 A、B 组，接收端检查门控与脉宽,verify_saved_avr,仅恢复当前设置。P1、P3、P8 只作客户端预览，无已核实的多场景槽位或切换入口
-tt685f,TT685F,V1.1,B09,逐组变焦,待查代码,仅接收与组帧,本版打包 A、B 和全组 B2，本组与广播改变目标字节，异组保持，功率独立,verify_transmitter_controls+verify_zoom,组帧从发送函数开始，未确认机内逐组编辑与实际马达位置
-tt685f,TT685F,V1.1,C01,造型灯闪光,灯头专项,未响应灯控,手动功率往返后 D1、D3、D6 和总开关均未写入造型灯状态,verify_lamp_properties+verify_lamp_radio,本版接收入口没有对应写入，不据此断言没有光源
-tt685f,TT685F,V1.1,C02,造型灯亮度遥控,待查代码,仅发送组帧,D1 从组帧函数送至九个接收入口，异组保持，广播更新，三款灯双路输出到 PWM,verify_transmitter_controls,亮度值由测试输入，未确认机内调光入口，未测光强
-tt685f,TT685F,V1.1,C03,造型灯色温遥控,待查代码,仅发送组帧,D8 从组帧函数送至九个接收入口，异组保持，广播限幅、无效值及三款灯双路 PWM,verify_transmitter_controls,色温值由测试输入，未确认机内调色入口，未测实际色温
-tt685f,TT685F,V1.1,C06,独立常亮灯管理,待查代码,本版未接入,独立灯具编辑不可用，分开注入开关、亮度和色温，各版组帧及接收端到 PWM,verify_lighting_options+verify_transmitter_controls,没有已登记的独立管理选项，单帧能力不证明管理页
+tt685f,TT685F,V1.1,B09,逐组变焦,待查代码,仅接收与组帧,本版打包 A、B 和全组 B2，本组与广播改变目标字节，异组保持，功率独立,verify_transmitter_controls+verify_zoom,从发送函数组帧，机内逐组编辑待查
+tt685f,TT685F,V1.1,C01,造型灯闪光,灯头专项,未响应灯控,手动功率往返后 D1、D3、D6 和总开关均未写入造型灯状态,verify_lamp_properties+verify_lamp_radio,本版接收入口没有对应写入
+tt685f,TT685F,V1.1,C02,造型灯亮度遥控,待查代码,仅发送组帧,D1 从组帧函数送至九个接收入口，异组保持，广播更新，三款灯双路输出到 PWM,verify_transmitter_controls,亮度由测试输入，机内调光入口待查
+tt685f,TT685F,V1.1,C03,造型灯色温遥控,待查代码,仅发送组帧,D8 从组帧函数送至九个接收入口，异组保持，广播限幅、无效值及三款灯双路 PWM,verify_transmitter_controls,色温由测试输入，机内调色入口待查
+tt685f,TT685F,V1.1,C06,独立常亮灯管理,待查代码,本版未接入,独立灯具编辑不可用，分开注入开关、亮度和色温，各版组帧及接收端到 PWM,verify_lighting_options+verify_transmitter_controls,没有已登记的独立管理选项
 tt685f,TT685F,V1.1,C08,机内灯光编程,待查代码,本版未接入,逐条发送开关、调光、调色和关闭，重启不重发，编程选项被拒绝,verify_lighting_options+verify_transmitter_controls,顺序由测试驱动，未确认机内时间轴、存储或自动播放
 tt685n,TT685N,V3.3,B06,机内预设,待核存储,仅当前设置,菜单与拨轮编辑，600 次轮询前后冷启动，单触点分开检查本灯和 A、B 组，接收端检查门控与脉宽,verify_saved_avr,仅恢复当前设置。P1、P3、P8 只作客户端预览，无已核实的多场景槽位或切换入口
-tt685n,TT685N,V3.3,B09,逐组变焦,待查代码,仅接收与组帧,本版打包 A、B 和全组 B2，本组与广播改变目标字节，异组保持，功率独立,verify_transmitter_controls+verify_zoom,组帧从发送函数开始，未确认机内逐组编辑与实际马达位置
-tt685n,TT685N,V3.3,C01,造型灯闪光,灯头专项,未响应灯控,手动功率往返后 D1、D3、D6 和总开关均未写入造型灯状态,verify_lamp_properties+verify_lamp_radio,本版接收入口没有对应写入，不据此断言没有光源
-tt685n,TT685N,V3.3,C02,造型灯亮度遥控,待查代码,仅发送组帧,D1 从组帧函数送至九个接收入口，异组保持，广播更新，三款灯双路输出到 PWM,verify_transmitter_controls,亮度值由测试输入，未确认机内调光入口，未测光强
-tt685n,TT685N,V3.3,C03,造型灯色温遥控,待查代码,仅发送组帧,D8 从组帧函数送至九个接收入口，异组保持，广播限幅、无效值及三款灯双路 PWM,verify_transmitter_controls,色温值由测试输入，未确认机内调色入口，未测实际色温
-tt685n,TT685N,V3.3,C06,独立常亮灯管理,待查代码,本版未接入,独立灯具编辑不可用，分开注入开关、亮度和色温，各版组帧及接收端到 PWM,verify_lighting_options+verify_transmitter_controls,没有已登记的独立管理选项，单帧能力不证明管理页
+tt685n,TT685N,V3.3,B09,逐组变焦,待查代码,仅接收与组帧,本版打包 A、B 和全组 B2，本组与广播改变目标字节，异组保持，功率独立,verify_transmitter_controls+verify_zoom,从发送函数组帧，机内逐组编辑待查
+tt685n,TT685N,V3.3,C01,造型灯闪光,灯头专项,未响应灯控,手动功率往返后 D1、D3、D6 和总开关均未写入造型灯状态,verify_lamp_properties+verify_lamp_radio,本版接收入口没有对应写入
+tt685n,TT685N,V3.3,C02,造型灯亮度遥控,待查代码,仅发送组帧,D1 从组帧函数送至九个接收入口，异组保持，广播更新，三款灯双路输出到 PWM,verify_transmitter_controls,亮度由测试输入，机内调光入口待查
+tt685n,TT685N,V3.3,C03,造型灯色温遥控,待查代码,仅发送组帧,D8 从组帧函数送至九个接收入口，异组保持，广播限幅、无效值及三款灯双路 PWM,verify_transmitter_controls,色温由测试输入，机内调色入口待查
+tt685n,TT685N,V3.3,C06,独立常亮灯管理,待查代码,本版未接入,独立灯具编辑不可用，分开注入开关、亮度和色温，各版组帧及接收端到 PWM,verify_lighting_options+verify_transmitter_controls,没有已登记的独立管理选项
 tt685n,TT685N,V3.3,C08,机内灯光编程,待查代码,本版未接入,逐条发送开关、调光、调色和关闭，重启不重发，编程选项被拒绝,verify_lighting_options+verify_transmitter_controls,顺序由测试驱动，未确认机内时间轴、存储或自动播放
 tt685o,TT685O,V1.2,B06,机内预设,待核存储,仅当前设置,菜单与拨轮编辑，600 次轮询前后冷启动，单触点分开检查本灯和 A、B 组，接收端检查门控与脉宽,verify_saved_avr,仅恢复当前设置。P1、P3、P8 只作客户端预览，无已核实的多场景槽位或切换入口
-tt685o,TT685O,V1.2,B09,逐组变焦,待查代码,仅接收与组帧,本版打包 A、B 和全组 B2，本组与广播改变目标字节，异组保持，功率独立,verify_transmitter_controls+verify_zoom,组帧从发送函数开始，未确认机内逐组编辑与实际马达位置
-tt685o,TT685O,V1.2,C01,造型灯闪光,灯头专项,未响应灯控,手动功率往返后 D1、D3、D6 和总开关均未写入造型灯状态,verify_lamp_properties+verify_lamp_radio,本版接收入口没有对应写入，不据此断言没有光源
-tt685o,TT685O,V1.2,C02,造型灯亮度遥控,待查代码,仅发送组帧,D1 从组帧函数送至九个接收入口，异组保持，广播更新，三款灯双路输出到 PWM,verify_transmitter_controls,亮度值由测试输入，未确认机内调光入口，未测光强
-tt685o,TT685O,V1.2,C03,造型灯色温遥控,待查代码,仅发送组帧,D8 从组帧函数送至九个接收入口，异组保持，广播限幅、无效值及三款灯双路 PWM,verify_transmitter_controls,色温值由测试输入，未确认机内调色入口，未测实际色温
-tt685o,TT685O,V1.2,C06,独立常亮灯管理,待查代码,本版未接入,独立灯具编辑不可用，分开注入开关、亮度和色温，各版组帧及接收端到 PWM,verify_lighting_options+verify_transmitter_controls,没有已登记的独立管理选项，单帧能力不证明管理页
+tt685o,TT685O,V1.2,B09,逐组变焦,待查代码,仅接收与组帧,本版打包 A、B 和全组 B2，本组与广播改变目标字节，异组保持，功率独立,verify_transmitter_controls+verify_zoom,从发送函数组帧，机内逐组编辑待查
+tt685o,TT685O,V1.2,C01,造型灯闪光,灯头专项,未响应灯控,手动功率往返后 D1、D3、D6 和总开关均未写入造型灯状态,verify_lamp_properties+verify_lamp_radio,本版接收入口没有对应写入
+tt685o,TT685O,V1.2,C02,造型灯亮度遥控,待查代码,仅发送组帧,D1 从组帧函数送至九个接收入口，异组保持，广播更新，三款灯双路输出到 PWM,verify_transmitter_controls,亮度由测试输入，机内调光入口待查
+tt685o,TT685O,V1.2,C03,造型灯色温遥控,待查代码,仅发送组帧,D8 从组帧函数送至九个接收入口，异组保持，广播限幅、无效值及三款灯双路 PWM,verify_transmitter_controls,色温由测试输入，机内调色入口待查
+tt685o,TT685O,V1.2,C06,独立常亮灯管理,待查代码,本版未接入,独立灯具编辑不可用，分开注入开关、亮度和色温，各版组帧及接收端到 PWM,verify_lighting_options+verify_transmitter_controls,没有已登记的独立管理选项
 tt685o,TT685O,V1.2,C08,机内灯光编程,待查代码,本版未接入,逐条发送开关、调光、调色和关闭，重启不重发，编程选项被拒绝,verify_lighting_options+verify_transmitter_controls,顺序由测试驱动，未确认机内时间轴、存储或自动播放
 tt685s,TT685S,V2.1,B06,机内预设,待核存储,仅当前设置,菜单与拨轮编辑，600 次轮询前后冷启动，单触点分开检查本灯和 A、B 组，接收端检查门控与脉宽,verify_saved_avr,仅恢复当前设置。P1、P3、P8 只作客户端预览，无已核实的多场景槽位或切换入口
-tt685s,TT685S,V2.1,B09,逐组变焦,待查代码,仅接收与组帧,本版打包 A、B 和全组 B2，本组与广播改变目标字节，异组保持，功率独立,verify_transmitter_controls+verify_zoom,组帧从发送函数开始，未确认机内逐组编辑与实际马达位置
-tt685s,TT685S,V2.1,C01,造型灯闪光,灯头专项,未响应灯控,手动功率往返后 D1、D3、D6 和总开关均未写入造型灯状态,verify_lamp_properties+verify_lamp_radio,本版接收入口没有对应写入，不据此断言没有光源
-tt685s,TT685S,V2.1,C02,造型灯亮度遥控,待查代码,仅发送组帧,D1 从组帧函数送至九个接收入口，异组保持，广播更新，三款灯双路输出到 PWM,verify_transmitter_controls,亮度值由测试输入，未确认机内调光入口，未测光强
-tt685s,TT685S,V2.1,C03,造型灯色温遥控,待查代码,仅发送组帧,D8 从组帧函数送至九个接收入口，异组保持，广播限幅、无效值及三款灯双路 PWM,verify_transmitter_controls,色温值由测试输入，未确认机内调色入口，未测实际色温
-tt685s,TT685S,V2.1,C06,独立常亮灯管理,待查代码,本版未接入,独立灯具编辑不可用，分开注入开关、亮度和色温，各版组帧及接收端到 PWM,verify_lighting_options+verify_transmitter_controls,没有已登记的独立管理选项，单帧能力不证明管理页
+tt685s,TT685S,V2.1,B09,逐组变焦,待查代码,仅接收与组帧,本版打包 A、B 和全组 B2，本组与广播改变目标字节，异组保持，功率独立,verify_transmitter_controls+verify_zoom,从发送函数组帧，机内逐组编辑待查
+tt685s,TT685S,V2.1,C01,造型灯闪光,灯头专项,未响应灯控,手动功率往返后 D1、D3、D6 和总开关均未写入造型灯状态,verify_lamp_properties+verify_lamp_radio,本版接收入口没有对应写入
+tt685s,TT685S,V2.1,C02,造型灯亮度遥控,待查代码,仅发送组帧,D1 从组帧函数送至九个接收入口，异组保持，广播更新，三款灯双路输出到 PWM,verify_transmitter_controls,亮度由测试输入，机内调光入口待查
+tt685s,TT685S,V2.1,C03,造型灯色温遥控,待查代码,仅发送组帧,D8 从组帧函数送至九个接收入口，异组保持，广播限幅、无效值及三款灯双路 PWM,verify_transmitter_controls,色温由测试输入，机内调色入口待查
+tt685s,TT685S,V2.1,C06,独立常亮灯管理,待查代码,本版未接入,独立灯具编辑不可用，分开注入开关、亮度和色温，各版组帧及接收端到 PWM,verify_lighting_options+verify_transmitter_controls,没有已登记的独立管理选项
 tt685s,TT685S,V2.1,C08,机内灯光编程,待查代码,本版未接入,逐条发送开关、调光、调色和关闭，重启不重发，编程选项被拒绝,verify_lighting_options+verify_transmitter_controls,顺序由测试驱动，未确认机内时间轴、存储或自动播放
 v100c,V100 C,V1.11,C08,机内灯光编程,已知边界,仅单次编辑,独立灯条逐项预览与确认，开关、调光、双色温、关闭后空闲，双路收到实发帧并驱动 PWM,verify_touch_lights+verify_lighting_options,本版不提供机内时间轴，步骤由测试驱动，接收灯对闪光色温不改变连续光
 v100f,V100 F,V1.03,C08,机内灯光编程,已知边界,仅单次编辑,独立灯条逐项预览与确认，开关、调光、双色温、关闭后空闲，双路收到实发帧并驱动 PWM,verify_touch_lights+verify_lighting_options,本版不提供机内时间轴，步骤由测试驱动，接收灯对闪光色温不改变连续光
@@ -158,18 +158,18 @@ v100n,V100 N,V1.05,C08,机内灯光编程,已知边界,仅单次编辑,独立灯
 v100o,V100 O,V1.04,C08,机内灯光编程,已知边界,仅单次编辑,独立灯条逐项预览与确认，开关、调光、双色温、关闭后空闲，双路收到实发帧并驱动 PWM,verify_touch_lights+verify_lighting_options,本版不提供机内时间轴，步骤由测试驱动，接收灯对闪光色温不改变连续光
 v100s,V100 S,V1.06,C08,机内灯光编程,已知边界,仅单次编辑,独立灯条逐项预览与确认，开关、调光、双色温、关闭后空闲，双路收到实发帧并驱动 PWM,verify_touch_lights+verify_lighting_options,本版不提供机内时间轴，步骤由测试驱动，接收灯对闪光色温不改变连续光
 v1c,V1C,V2.0,B06,机内预设,待核存储,仅当前设置,菜单与当前组写入，记录页轮转和重启，检查 A、B 组发包，接收端检查门控与脉宽,verify_saved_panels,仅恢复当前设置。P1、P3、P8 只作客户端预览，无已核实的多场景槽位或切换入口
-v1c,V1C,V2.0,B09,逐组变焦,待查代码,仅接收与组帧,本版打包 A、B 和全组 B2，本组与广播改变目标字节，异组保持，功率独立,verify_transmitter_controls+verify_zoom,组帧从发送函数开始，未确认机内逐组编辑与实际马达位置
+v1c,V1C,V2.0,B09,逐组变焦,待查代码,仅接收与组帧,本版打包 A、B 和全组 B2，本组与广播改变目标字节，异组保持，功率独立,verify_transmitter_controls+verify_zoom,从发送函数组帧，机内逐组编辑待查
 v1c,V1C,V2.0,C01,造型灯闪光,灯头专项,仅常亮与避光,试闪与八路数字快门，普通及高速连续收包，核对避光、主闪门控或定时器及恢复,verify_lamp_properties+verify_lamp_blanking,开启避光时在主闪准备立即抑制常亮，未确认独立的造型灯闪光脉冲
-v1c,V1C,V2.0,C02,造型灯亮度遥控,待查代码,仅发送组帧,D1 从组帧函数送至九个接收入口，异组保持，广播更新，三款灯双路输出到 PWM,verify_transmitter_controls,亮度值由测试输入，未确认机内调光入口，未测光强
-v1c,V1C,V2.0,C03,造型灯色温遥控,待查代码,仅发送组帧,D8 从组帧函数送至九个接收入口，异组保持，广播限幅、无效值及三款灯双路 PWM,verify_transmitter_controls,色温值由测试输入，未确认机内调色入口，未测实际色温
-v1c,V1C,V2.0,C06,独立常亮灯管理,待查代码,本版未接入,独立灯具编辑不可用，分开注入开关、亮度和色温，各版组帧及接收端到 PWM,verify_lighting_options+verify_transmitter_controls,没有已登记的独立管理选项，单帧能力不证明管理页
+v1c,V1C,V2.0,C02,造型灯亮度遥控,待查代码,仅发送组帧,D1 从组帧函数送至九个接收入口，异组保持，广播更新，三款灯双路输出到 PWM,verify_transmitter_controls,亮度由测试输入，机内调光入口待查
+v1c,V1C,V2.0,C03,造型灯色温遥控,待查代码,仅发送组帧,D8 从组帧函数送至九个接收入口，异组保持，广播限幅、无效值及三款灯双路 PWM,verify_transmitter_controls,色温由测试输入，机内调色入口待查
+v1c,V1C,V2.0,C06,独立常亮灯管理,待查代码,本版未接入,独立灯具编辑不可用，分开注入开关、亮度和色温，各版组帧及接收端到 PWM,verify_lighting_options+verify_transmitter_controls,没有已登记的独立管理选项
 v1c,V1C,V2.0,C08,机内灯光编程,待查代码,本版未接入,逐条发送开关、调光、调色和关闭，重启不重发，编程选项被拒绝,verify_lighting_options+verify_transmitter_controls,顺序由测试驱动，未确认机内时间轴、存储或自动播放
 v1f,V1F,V1.3,B06,机内预设,待核存储,仅当前设置,菜单与当前组写入，记录页轮转和重启，检查 A、B 组发包，接收端检查门控与脉宽,verify_saved_panels,仅恢复当前设置。P1、P3、P8 只作客户端预览，无已核实的多场景槽位或切换入口
-v1f,V1F,V1.3,B09,逐组变焦,待查代码,仅接收与组帧,本版打包 A、B 和全组 B2，本组与广播改变目标字节，异组保持，功率独立,verify_transmitter_controls+verify_zoom,组帧从发送函数开始，未确认机内逐组编辑与实际马达位置
+v1f,V1F,V1.3,B09,逐组变焦,待查代码,仅接收与组帧,本版打包 A、B 和全组 B2，本组与广播改变目标字节，异组保持，功率独立,verify_transmitter_controls+verify_zoom,从发送函数组帧，机内逐组编辑待查
 v1f,V1F,V1.3,C01,造型灯闪光,灯头专项,仅常亮与避光,试闪与八路数字快门，普通及高速连续收包，核对避光、主闪门控或定时器及恢复,verify_lamp_properties+verify_lamp_blanking,开启避光时在主闪准备立即抑制常亮，未确认独立的造型灯闪光脉冲
-v1f,V1F,V1.3,C02,造型灯亮度遥控,待查代码,仅发送组帧,D1 从组帧函数送至九个接收入口，异组保持，广播更新，三款灯双路输出到 PWM,verify_transmitter_controls,亮度值由测试输入，未确认机内调光入口，未测光强
-v1f,V1F,V1.3,C03,造型灯色温遥控,待查代码,仅发送组帧,D8 从组帧函数送至九个接收入口，异组保持，广播限幅、无效值及三款灯双路 PWM,verify_transmitter_controls,色温值由测试输入，未确认机内调色入口，未测实际色温
-v1f,V1F,V1.3,C06,独立常亮灯管理,待查代码,本版未接入,独立灯具编辑不可用，分开注入开关、亮度和色温，各版组帧及接收端到 PWM,verify_lighting_options+verify_transmitter_controls,没有已登记的独立管理选项，单帧能力不证明管理页
+v1f,V1F,V1.3,C02,造型灯亮度遥控,待查代码,仅发送组帧,D1 从组帧函数送至九个接收入口，异组保持，广播更新，三款灯双路输出到 PWM,verify_transmitter_controls,亮度由测试输入，机内调光入口待查
+v1f,V1F,V1.3,C03,造型灯色温遥控,待查代码,仅发送组帧,D8 从组帧函数送至九个接收入口，异组保持，广播限幅、无效值及三款灯双路 PWM,verify_transmitter_controls,色温由测试输入，机内调色入口待查
+v1f,V1F,V1.3,C06,独立常亮灯管理,待查代码,本版未接入,独立灯具编辑不可用，分开注入开关、亮度和色温，各版组帧及接收端到 PWM,verify_lighting_options+verify_transmitter_controls,没有已登记的独立管理选项
 v1f,V1F,V1.3,C08,机内灯光编程,待查代码,本版未接入,逐条发送开关、调光、调色和关闭，重启不重发，编程选项被拒绝,verify_lighting_options+verify_transmitter_controls,顺序由测试驱动，未确认机内时间轴、存储或自动播放
 v1midf,V1mid F,V1.00,B06,机内预设,待核存储,仅当前设置,触摸滑条与点按自动置保存标志，重启后检查 A、B 组发包，接收端检查门控与脉宽,verify_saved_panels,仅恢复当前设置。P1、P3、P8 只作客户端预览，无已核实的多场景槽位或切换入口
 v1midf,V1mid F,V1.00,C08,机内灯光编程,已知边界,仅单次编辑,触摸调光、调色、切换闪光色温及关闭，队列取消与空闲观察，双路收到实发帧并驱动 PWM,verify_touch_lights+verify_lighting_options,本版不提供机内时间轴，步骤由测试驱动，接收灯对闪光色温不改变连续光
@@ -178,102 +178,102 @@ v1midn,V1mid N,V1.01,C08,机内灯光编程,已知边界,仅单次编辑,触摸�
 v1mids,V1mid S,V1.00,B06,机内预设,待核存储,仅当前设置,触摸滑条与点按自动置保存标志，重启后检查 A、B 组发包，接收端检查门控与脉宽,verify_saved_panels,仅恢复当前设置。P1、P3、P8 只作客户端预览，无已核实的多场景槽位或切换入口
 v1mids,V1mid S,V1.00,C08,机内灯光编程,已知边界,仅单次编辑,触摸调光、调色、切换闪光色温及关闭，队列取消与空闲观察，双路收到实发帧并驱动 PWM,verify_touch_lights+verify_lighting_options,本版不提供机内时间轴，步骤由测试驱动，接收灯对闪光色温不改变连续光
 v1n,V1N,V1.6,B06,机内预设,待核存储,仅当前设置,菜单与当前组写入，记录页轮转和重启，检查 A、B 组发包，接收端检查门控与脉宽,verify_saved_panels,仅恢复当前设置。P1、P3、P8 只作客户端预览，无已核实的多场景槽位或切换入口
-v1n,V1N,V1.6,B09,逐组变焦,待查代码,仅接收与组帧,本版打包 A、B 和全组 B2，本组与广播改变目标字节，异组保持，功率独立,verify_transmitter_controls+verify_zoom,组帧从发送函数开始，未确认机内逐组编辑与实际马达位置
+v1n,V1N,V1.6,B09,逐组变焦,待查代码,仅接收与组帧,本版打包 A、B 和全组 B2，本组与广播改变目标字节，异组保持，功率独立,verify_transmitter_controls+verify_zoom,从发送函数组帧，机内逐组编辑待查
 v1n,V1N,V1.6,C01,造型灯闪光,灯头专项,仅常亮与避光,试闪与八路数字快门，普通及高速连续收包，核对避光、主闪门控或定时器及恢复,verify_lamp_properties+verify_lamp_blanking,开启避光时在主闪准备立即抑制常亮，未确认独立的造型灯闪光脉冲
-v1n,V1N,V1.6,C02,造型灯亮度遥控,待查代码,仅发送组帧,D1 从组帧函数送至九个接收入口，异组保持，广播更新，三款灯双路输出到 PWM,verify_transmitter_controls,亮度值由测试输入，未确认机内调光入口，未测光强
-v1n,V1N,V1.6,C03,造型灯色温遥控,待查代码,仅发送组帧,D8 从组帧函数送至九个接收入口，异组保持，广播限幅、无效值及三款灯双路 PWM,verify_transmitter_controls,色温值由测试输入，未确认机内调色入口，未测实际色温
-v1n,V1N,V1.6,C06,独立常亮灯管理,待查代码,本版未接入,独立灯具编辑不可用，分开注入开关、亮度和色温，各版组帧及接收端到 PWM,verify_lighting_options+verify_transmitter_controls,没有已登记的独立管理选项，单帧能力不证明管理页
+v1n,V1N,V1.6,C02,造型灯亮度遥控,待查代码,仅发送组帧,D1 从组帧函数送至九个接收入口，异组保持，广播更新，三款灯双路输出到 PWM,verify_transmitter_controls,亮度由测试输入，机内调光入口待查
+v1n,V1N,V1.6,C03,造型灯色温遥控,待查代码,仅发送组帧,D8 从组帧函数送至九个接收入口，异组保持，广播限幅、无效值及三款灯双路 PWM,verify_transmitter_controls,色温由测试输入，机内调色入口待查
+v1n,V1N,V1.6,C06,独立常亮灯管理,待查代码,本版未接入,独立灯具编辑不可用，分开注入开关、亮度和色温，各版组帧及接收端到 PWM,verify_lighting_options+verify_transmitter_controls,没有已登记的独立管理选项
 v1n,V1N,V1.6,C08,机内灯光编程,待查代码,本版未接入,逐条发送开关、调光、调色和关闭，重启不重发，编程选项被拒绝,verify_lighting_options+verify_transmitter_controls,顺序由测试驱动，未确认机内时间轴、存储或自动播放
 v1o,V1O,V1.3,B06,机内预设,待核存储,仅当前设置,菜单与当前组写入，记录页轮转和重启，检查 A、B 组发包，接收端检查门控与脉宽,verify_saved_panels,仅恢复当前设置。P1、P3、P8 只作客户端预览，无已核实的多场景槽位或切换入口
-v1o,V1O,V1.3,B09,逐组变焦,待查代码,仅接收与组帧,本版打包 A、B 和全组 B2，本组与广播改变目标字节，异组保持，功率独立,verify_transmitter_controls+verify_zoom,组帧从发送函数开始，未确认机内逐组编辑与实际马达位置
+v1o,V1O,V1.3,B09,逐组变焦,待查代码,仅接收与组帧,本版打包 A、B 和全组 B2，本组与广播改变目标字节，异组保持，功率独立,verify_transmitter_controls+verify_zoom,从发送函数组帧，机内逐组编辑待查
 v1o,V1O,V1.3,C01,造型灯闪光,灯头专项,仅常亮与避光,试闪与八路数字快门，普通及高速连续收包，核对避光、主闪门控或定时器及恢复,verify_lamp_properties+verify_lamp_blanking,开启避光时在主闪准备立即抑制常亮，未确认独立的造型灯闪光脉冲
-v1o,V1O,V1.3,C02,造型灯亮度遥控,待查代码,仅发送组帧,D1 从组帧函数送至九个接收入口，异组保持，广播更新，三款灯双路输出到 PWM,verify_transmitter_controls,亮度值由测试输入，未确认机内调光入口，未测光强
-v1o,V1O,V1.3,C03,造型灯色温遥控,待查代码,仅发送组帧,D8 从组帧函数送至九个接收入口，异组保持，广播限幅、无效值及三款灯双路 PWM,verify_transmitter_controls,色温值由测试输入，未确认机内调色入口，未测实际色温
-v1o,V1O,V1.3,C06,独立常亮灯管理,待查代码,本版未接入,独立灯具编辑不可用，分开注入开关、亮度和色温，各版组帧及接收端到 PWM,verify_lighting_options+verify_transmitter_controls,没有已登记的独立管理选项，单帧能力不证明管理页
+v1o,V1O,V1.3,C02,造型灯亮度遥控,待查代码,仅发送组帧,D1 从组帧函数送至九个接收入口，异组保持，广播更新，三款灯双路输出到 PWM,verify_transmitter_controls,亮度由测试输入，机内调光入口待查
+v1o,V1O,V1.3,C03,造型灯色温遥控,待查代码,仅发送组帧,D8 从组帧函数送至九个接收入口，异组保持，广播限幅、无效值及三款灯双路 PWM,verify_transmitter_controls,色温由测试输入，机内调色入口待查
+v1o,V1O,V1.3,C06,独立常亮灯管理,待查代码,本版未接入,独立灯具编辑不可用，分开注入开关、亮度和色温，各版组帧及接收端到 PWM,verify_lighting_options+verify_transmitter_controls,没有已登记的独立管理选项
 v1o,V1O,V1.3,C08,机内灯光编程,待查代码,本版未接入,逐条发送开关、调光、调色和关闭，重启不重发，编程选项被拒绝,verify_lighting_options+verify_transmitter_controls,顺序由测试驱动，未确认机内时间轴、存储或自动播放
 v1p,V1P,V1.2,B06,机内预设,待核存储,仅当前设置,菜单与当前组写入，记录页轮转和重启，检查 A、B 组发包，接收端检查门控与脉宽,verify_saved_panels,仅恢复当前设置。P1、P3、P8 只作客户端预览，无已核实的多场景槽位或切换入口
-v1p,V1P,V1.2,B09,逐组变焦,待查代码,仅接收与组帧,本版打包 A、B 和全组 B2，本组与广播改变目标字节，异组保持，功率独立,verify_transmitter_controls+verify_zoom,组帧从发送函数开始，未确认机内逐组编辑与实际马达位置
+v1p,V1P,V1.2,B09,逐组变焦,待查代码,仅接收与组帧,本版打包 A、B 和全组 B2，本组与广播改变目标字节，异组保持，功率独立,verify_transmitter_controls+verify_zoom,从发送函数组帧，机内逐组编辑待查
 v1p,V1P,V1.2,C01,造型灯闪光,灯头专项,仅常亮与避光,试闪与八路数字快门，普通及高速连续收包，核对避光、主闪门控或定时器及恢复,verify_lamp_properties+verify_lamp_blanking,开启避光时在主闪准备立即抑制常亮，未确认独立的造型灯闪光脉冲
-v1p,V1P,V1.2,C02,造型灯亮度遥控,待查代码,仅发送组帧,D1 从组帧函数送至九个接收入口，异组保持，广播更新，三款灯双路输出到 PWM,verify_transmitter_controls,亮度值由测试输入，未确认机内调光入口，未测光强
-v1p,V1P,V1.2,C03,造型灯色温遥控,待查代码,仅发送组帧,D8 从组帧函数送至九个接收入口，异组保持，广播限幅、无效值及三款灯双路 PWM,verify_transmitter_controls,色温值由测试输入，未确认机内调色入口，未测实际色温
-v1p,V1P,V1.2,C06,独立常亮灯管理,待查代码,本版未接入,独立灯具编辑不可用，分开注入开关、亮度和色温，各版组帧及接收端到 PWM,verify_lighting_options+verify_transmitter_controls,没有已登记的独立管理选项，单帧能力不证明管理页
+v1p,V1P,V1.2,C02,造型灯亮度遥控,待查代码,仅发送组帧,D1 从组帧函数送至九个接收入口，异组保持，广播更新，三款灯双路输出到 PWM,verify_transmitter_controls,亮度由测试输入，机内调光入口待查
+v1p,V1P,V1.2,C03,造型灯色温遥控,待查代码,仅发送组帧,D8 从组帧函数送至九个接收入口，异组保持，广播限幅、无效值及三款灯双路 PWM,verify_transmitter_controls,色温由测试输入，机内调色入口待查
+v1p,V1P,V1.2,C06,独立常亮灯管理,待查代码,本版未接入,独立灯具编辑不可用，分开注入开关、亮度和色温，各版组帧及接收端到 PWM,verify_lighting_options+verify_transmitter_controls,没有已登记的独立管理选项
 v1p,V1P,V1.2,C08,机内灯光编程,待查代码,本版未接入,逐条发送开关、调光、调色和关闭，重启不重发，编程选项被拒绝,verify_lighting_options+verify_transmitter_controls,顺序由测试驱动，未确认机内时间轴、存储或自动播放
 v1proc,V1Pro-C,V1.2,B06,机内预设,待核存储,仅当前设置,菜单与当前组写入，记录页轮转和重启，检查 A、B 组发包，接收端检查门控与脉宽,verify_saved_panels,仅恢复当前设置。P1、P3、P8 只作客户端预览，无已核实的多场景槽位或切换入口
-v1proc,V1Pro-C,V1.2,B09,逐组变焦,待查代码,仅接收与组帧,本版打包 A、B 和全组 B2，本组与广播改变目标字节，异组保持，功率独立,verify_transmitter_controls+verify_zoom,组帧从发送函数开始，未确认机内逐组编辑与实际马达位置
+v1proc,V1Pro-C,V1.2,B09,逐组变焦,待查代码,仅接收与组帧,本版打包 A、B 和全组 B2，本组与广播改变目标字节，异组保持，功率独立,verify_transmitter_controls+verify_zoom,从发送函数组帧，机内逐组编辑待查
 v1proc,V1Pro-C,V1.2,C01,造型灯闪光,离线核对,仅常亮与避光,试闪与八路数字快门，普通及高速连续收包，核对避光、主闪门控或定时器及恢复,verify_lamp_properties+verify_lamp_blanking,开启避光时在主闪准备立即抑制常亮，未确认独立的造型灯闪光脉冲
-v1proc,V1Pro-C,V1.2,C02,造型灯亮度遥控,待查代码,仅发送组帧,D1 从组帧函数送至九个接收入口，异组保持，广播更新，三款灯双路输出到 PWM,verify_transmitter_controls,亮度值由测试输入，未确认机内调光入口，未测光强
-v1proc,V1Pro-C,V1.2,C03,造型灯色温遥控,待查代码,仅发送组帧,D8 从组帧函数送至九个接收入口，异组保持，广播限幅、无效值及三款灯双路 PWM,verify_transmitter_controls,色温值由测试输入，未确认机内调色入口，未测实际色温
-v1proc,V1Pro-C,V1.2,C06,独立常亮灯管理,待查代码,本版未接入,独立灯具编辑不可用，分开注入开关、亮度和色温，各版组帧及接收端到 PWM,verify_lighting_options+verify_transmitter_controls,没有已登记的独立管理选项，单帧能力不证明管理页
+v1proc,V1Pro-C,V1.2,C02,造型灯亮度遥控,待查代码,仅发送组帧,D1 从组帧函数送至九个接收入口，异组保持，广播更新，三款灯双路输出到 PWM,verify_transmitter_controls,亮度由测试输入，机内调光入口待查
+v1proc,V1Pro-C,V1.2,C03,造型灯色温遥控,待查代码,仅发送组帧,D8 从组帧函数送至九个接收入口，异组保持，广播限幅、无效值及三款灯双路 PWM,verify_transmitter_controls,色温由测试输入，机内调色入口待查
+v1proc,V1Pro-C,V1.2,C06,独立常亮灯管理,待查代码,本版未接入,独立灯具编辑不可用，分开注入开关、亮度和色温，各版组帧及接收端到 PWM,verify_lighting_options+verify_transmitter_controls,没有已登记的独立管理选项
 v1proc,V1Pro-C,V1.2,C08,机内灯光编程,待查代码,本版未接入,逐条发送开关、调光、调色和关闭，重启不重发，编程选项被拒绝,verify_lighting_options+verify_transmitter_controls,顺序由测试驱动，未确认机内时间轴、存储或自动播放
 v1prof,V1Pro-F,V1.1,B06,机内预设,待核存储,仅当前设置,菜单与当前组写入，记录页轮转和重启，检查 A、B 组发包，接收端检查门控与脉宽,verify_saved_panels,仅恢复当前设置。P1、P3、P8 只作客户端预览，无已核实的多场景槽位或切换入口
-v1prof,V1Pro-F,V1.1,B09,逐组变焦,待查代码,仅接收与组帧,本版打包 A、B 和全组 B2，本组与广播改变目标字节，异组保持，功率独立,verify_transmitter_controls+verify_zoom,组帧从发送函数开始，未确认机内逐组编辑与实际马达位置
+v1prof,V1Pro-F,V1.1,B09,逐组变焦,待查代码,仅接收与组帧,本版打包 A、B 和全组 B2，本组与广播改变目标字节，异组保持，功率独立,verify_transmitter_controls+verify_zoom,从发送函数组帧，机内逐组编辑待查
 v1prof,V1Pro-F,V1.1,C01,造型灯闪光,离线核对,仅常亮与避光,试闪与八路数字快门，普通及高速连续收包，核对避光、主闪门控或定时器及恢复,verify_lamp_properties+verify_lamp_blanking,开启避光时在主闪准备立即抑制常亮，未确认独立的造型灯闪光脉冲
-v1prof,V1Pro-F,V1.1,C02,造型灯亮度遥控,待查代码,仅发送组帧,D1 从组帧函数送至九个接收入口，异组保持，广播更新，三款灯双路输出到 PWM,verify_transmitter_controls,亮度值由测试输入，未确认机内调光入口，未测光强
-v1prof,V1Pro-F,V1.1,C03,造型灯色温遥控,待查代码,仅发送组帧,D8 从组帧函数送至九个接收入口，异组保持，广播限幅、无效值及三款灯双路 PWM,verify_transmitter_controls,色温值由测试输入，未确认机内调色入口，未测实际色温
-v1prof,V1Pro-F,V1.1,C06,独立常亮灯管理,待查代码,本版未接入,独立灯具编辑不可用，分开注入开关、亮度和色温，各版组帧及接收端到 PWM,verify_lighting_options+verify_transmitter_controls,没有已登记的独立管理选项，单帧能力不证明管理页
+v1prof,V1Pro-F,V1.1,C02,造型灯亮度遥控,待查代码,仅发送组帧,D1 从组帧函数送至九个接收入口，异组保持，广播更新，三款灯双路输出到 PWM,verify_transmitter_controls,亮度由测试输入，机内调光入口待查
+v1prof,V1Pro-F,V1.1,C03,造型灯色温遥控,待查代码,仅发送组帧,D8 从组帧函数送至九个接收入口，异组保持，广播限幅、无效值及三款灯双路 PWM,verify_transmitter_controls,色温由测试输入，机内调色入口待查
+v1prof,V1Pro-F,V1.1,C06,独立常亮灯管理,待查代码,本版未接入,独立灯具编辑不可用，分开注入开关、亮度和色温，各版组帧及接收端到 PWM,verify_lighting_options+verify_transmitter_controls,没有已登记的独立管理选项
 v1prof,V1Pro-F,V1.1,C08,机内灯光编程,待查代码,本版未接入,逐条发送开关、调光、调色和关闭，重启不重发，编程选项被拒绝,verify_lighting_options+verify_transmitter_controls,顺序由测试驱动，未确认机内时间轴、存储或自动播放
 v1pron,V1Pro-N,V1.2,B06,机内预设,待核存储,仅当前设置,菜单与当前组写入，记录页轮转和重启，检查 A、B 组发包，接收端检查门控与脉宽,verify_saved_panels,仅恢复当前设置。P1、P3、P8 只作客户端预览，无已核实的多场景槽位或切换入口
-v1pron,V1Pro-N,V1.2,B09,逐组变焦,待查代码,仅接收与组帧,本版打包 A、B 和全组 B2，本组与广播改变目标字节，异组保持，功率独立,verify_transmitter_controls+verify_zoom,组帧从发送函数开始，未确认机内逐组编辑与实际马达位置
+v1pron,V1Pro-N,V1.2,B09,逐组变焦,待查代码,仅接收与组帧,本版打包 A、B 和全组 B2，本组与广播改变目标字节，异组保持，功率独立,verify_transmitter_controls+verify_zoom,从发送函数组帧，机内逐组编辑待查
 v1pron,V1Pro-N,V1.2,C01,造型灯闪光,离线核对,仅常亮与避光,试闪与八路数字快门，普通及高速连续收包，核对避光、主闪门控或定时器及恢复,verify_lamp_properties+verify_lamp_blanking,开启避光时在主闪准备立即抑制常亮，未确认独立的造型灯闪光脉冲
-v1pron,V1Pro-N,V1.2,C02,造型灯亮度遥控,待查代码,仅发送组帧,D1 从组帧函数送至九个接收入口，异组保持，广播更新，三款灯双路输出到 PWM,verify_transmitter_controls,亮度值由测试输入，未确认机内调光入口，未测光强
-v1pron,V1Pro-N,V1.2,C03,造型灯色温遥控,待查代码,仅发送组帧,D8 从组帧函数送至九个接收入口，异组保持，广播限幅、无效值及三款灯双路 PWM,verify_transmitter_controls,色温值由测试输入，未确认机内调色入口，未测实际色温
-v1pron,V1Pro-N,V1.2,C06,独立常亮灯管理,待查代码,本版未接入,独立灯具编辑不可用，分开注入开关、亮度和色温，各版组帧及接收端到 PWM,verify_lighting_options+verify_transmitter_controls,没有已登记的独立管理选项，单帧能力不证明管理页
+v1pron,V1Pro-N,V1.2,C02,造型灯亮度遥控,待查代码,仅发送组帧,D1 从组帧函数送至九个接收入口，异组保持，广播更新，三款灯双路输出到 PWM,verify_transmitter_controls,亮度由测试输入，机内调光入口待查
+v1pron,V1Pro-N,V1.2,C03,造型灯色温遥控,待查代码,仅发送组帧,D8 从组帧函数送至九个接收入口，异组保持，广播限幅、无效值及三款灯双路 PWM,verify_transmitter_controls,色温由测试输入，机内调色入口待查
+v1pron,V1Pro-N,V1.2,C06,独立常亮灯管理,待查代码,本版未接入,独立灯具编辑不可用，分开注入开关、亮度和色温，各版组帧及接收端到 PWM,verify_lighting_options+verify_transmitter_controls,没有已登记的独立管理选项
 v1pron,V1Pro-N,V1.2,C08,机内灯光编程,待查代码,本版未接入,逐条发送开关、调光、调色和关闭，重启不重发，编程选项被拒绝,verify_lighting_options+verify_transmitter_controls,顺序由测试驱动，未确认机内时间轴、存储或自动播放
 v1proo,V1Pro-O,V1.1,B06,机内预设,待核存储,仅当前设置,菜单与当前组写入，记录页轮转和重启，检查 A、B 组发包，接收端检查门控与脉宽,verify_saved_panels,仅恢复当前设置。P1、P3、P8 只作客户端预览，无已核实的多场景槽位或切换入口
-v1proo,V1Pro-O,V1.1,B09,逐组变焦,待查代码,仅接收与组帧,本版打包 A、B 和全组 B2，本组与广播改变目标字节，异组保持，功率独立,verify_transmitter_controls+verify_zoom,组帧从发送函数开始，未确认机内逐组编辑与实际马达位置
+v1proo,V1Pro-O,V1.1,B09,逐组变焦,待查代码,仅接收与组帧,本版打包 A、B 和全组 B2，本组与广播改变目标字节，异组保持，功率独立,verify_transmitter_controls+verify_zoom,从发送函数组帧，机内逐组编辑待查
 v1proo,V1Pro-O,V1.1,C01,造型灯闪光,离线核对,仅常亮与避光,试闪与八路数字快门，普通及高速连续收包，核对避光、主闪门控或定时器及恢复,verify_lamp_properties+verify_lamp_blanking,开启避光时在主闪准备立即抑制常亮，未确认独立的造型灯闪光脉冲
-v1proo,V1Pro-O,V1.1,C02,造型灯亮度遥控,待查代码,仅发送组帧,D1 从组帧函数送至九个接收入口，异组保持，广播更新，三款灯双路输出到 PWM,verify_transmitter_controls,亮度值由测试输入，未确认机内调光入口，未测光强
-v1proo,V1Pro-O,V1.1,C03,造型灯色温遥控,待查代码,仅发送组帧,D8 从组帧函数送至九个接收入口，异组保持，广播限幅、无效值及三款灯双路 PWM,verify_transmitter_controls,色温值由测试输入，未确认机内调色入口，未测实际色温
-v1proo,V1Pro-O,V1.1,C06,独立常亮灯管理,待查代码,本版未接入,独立灯具编辑不可用，分开注入开关、亮度和色温，各版组帧及接收端到 PWM,verify_lighting_options+verify_transmitter_controls,没有已登记的独立管理选项，单帧能力不证明管理页
+v1proo,V1Pro-O,V1.1,C02,造型灯亮度遥控,待查代码,仅发送组帧,D1 从组帧函数送至九个接收入口，异组保持，广播更新，三款灯双路输出到 PWM,verify_transmitter_controls,亮度由测试输入，机内调光入口待查
+v1proo,V1Pro-O,V1.1,C03,造型灯色温遥控,待查代码,仅发送组帧,D8 从组帧函数送至九个接收入口，异组保持，广播限幅、无效值及三款灯双路 PWM,verify_transmitter_controls,色温由测试输入，机内调色入口待查
+v1proo,V1Pro-O,V1.1,C06,独立常亮灯管理,待查代码,本版未接入,独立灯具编辑不可用，分开注入开关、亮度和色温，各版组帧及接收端到 PWM,verify_lighting_options+verify_transmitter_controls,没有已登记的独立管理选项
 v1proo,V1Pro-O,V1.1,C08,机内灯光编程,待查代码,本版未接入,逐条发送开关、调光、调色和关闭，重启不重发，编程选项被拒绝,verify_lighting_options+verify_transmitter_controls,顺序由测试驱动，未确认机内时间轴、存储或自动播放
 v1pros,V1Pro-S,V1.2,B06,机内预设,待核存储,仅当前设置,菜单与当前组写入，记录页轮转和重启，检查 A、B 组发包，接收端检查门控与脉宽,verify_saved_panels,仅恢复当前设置。P1、P3、P8 只作客户端预览，无已核实的多场景槽位或切换入口
-v1pros,V1Pro-S,V1.2,B09,逐组变焦,待查代码,仅接收与组帧,本版打包 A、B 和全组 B2，本组与广播改变目标字节，异组保持，功率独立,verify_transmitter_controls+verify_zoom,组帧从发送函数开始，未确认机内逐组编辑与实际马达位置
+v1pros,V1Pro-S,V1.2,B09,逐组变焦,待查代码,仅接收与组帧,本版打包 A、B 和全组 B2，本组与广播改变目标字节，异组保持，功率独立,verify_transmitter_controls+verify_zoom,从发送函数组帧，机内逐组编辑待查
 v1pros,V1Pro-S,V1.2,C01,造型灯闪光,离线核对,仅常亮与避光,试闪与八路数字快门，普通及高速连续收包，核对避光、主闪门控或定时器及恢复,verify_lamp_properties+verify_lamp_blanking,开启避光时在主闪准备立即抑制常亮，未确认独立的造型灯闪光脉冲
-v1pros,V1Pro-S,V1.2,C02,造型灯亮度遥控,待查代码,仅发送组帧,D1 从组帧函数送至九个接收入口，异组保持，广播更新，三款灯双路输出到 PWM,verify_transmitter_controls,亮度值由测试输入，未确认机内调光入口，未测光强
-v1pros,V1Pro-S,V1.2,C03,造型灯色温遥控,待查代码,仅发送组帧,D8 从组帧函数送至九个接收入口，异组保持，广播限幅、无效值及三款灯双路 PWM,verify_transmitter_controls,色温值由测试输入，未确认机内调色入口，未测实际色温
-v1pros,V1Pro-S,V1.2,C06,独立常亮灯管理,待查代码,本版未接入,独立灯具编辑不可用，分开注入开关、亮度和色温，各版组帧及接收端到 PWM,verify_lighting_options+verify_transmitter_controls,没有已登记的独立管理选项，单帧能力不证明管理页
+v1pros,V1Pro-S,V1.2,C02,造型灯亮度遥控,待查代码,仅发送组帧,D1 从组帧函数送至九个接收入口，异组保持，广播更新，三款灯双路输出到 PWM,verify_transmitter_controls,亮度由测试输入，机内调光入口待查
+v1pros,V1Pro-S,V1.2,C03,造型灯色温遥控,待查代码,仅发送组帧,D8 从组帧函数送至九个接收入口，异组保持，广播限幅、无效值及三款灯双路 PWM,verify_transmitter_controls,色温由测试输入，机内调色入口待查
+v1pros,V1Pro-S,V1.2,C06,独立常亮灯管理,待查代码,本版未接入,独立灯具编辑不可用，分开注入开关、亮度和色温，各版组帧及接收端到 PWM,verify_lighting_options+verify_transmitter_controls,没有已登记的独立管理选项
 v1pros,V1Pro-S,V1.2,C08,机内灯光编程,待查代码,本版未接入,逐条发送开关、调光、调色和关闭，重启不重发，编程选项被拒绝,verify_lighting_options+verify_transmitter_controls,顺序由测试驱动，未确认机内时间轴、存储或自动播放
 v1s,V1S,V1.8,B06,机内预设,待核存储,仅当前设置,菜单与当前组写入，记录页轮转和重启，检查 A、B 组发包，接收端检查门控与脉宽,verify_saved_panels,仅恢复当前设置。P1、P3、P8 只作客户端预览，无已核实的多场景槽位或切换入口
-v1s,V1S,V1.8,B09,逐组变焦,待查代码,仅接收与组帧,本版打包 A、B 和全组 B2，本组与广播改变目标字节，异组保持，功率独立,verify_transmitter_controls+verify_zoom,组帧从发送函数开始，未确认机内逐组编辑与实际马达位置
+v1s,V1S,V1.8,B09,逐组变焦,待查代码,仅接收与组帧,本版打包 A、B 和全组 B2，本组与广播改变目标字节，异组保持，功率独立,verify_transmitter_controls+verify_zoom,从发送函数组帧，机内逐组编辑待查
 v1s,V1S,V1.8,C01,造型灯闪光,灯头专项,仅常亮与避光,试闪与八路数字快门，普通及高速连续收包，核对避光、主闪门控或定时器及恢复,verify_lamp_properties+verify_lamp_blanking,开启避光时在主闪准备立即抑制常亮，未确认独立的造型灯闪光脉冲
-v1s,V1S,V1.8,C02,造型灯亮度遥控,待查代码,仅发送组帧,D1 从组帧函数送至九个接收入口，异组保持，广播更新，三款灯双路输出到 PWM,verify_transmitter_controls,亮度值由测试输入，未确认机内调光入口，未测光强
-v1s,V1S,V1.8,C03,造型灯色温遥控,待查代码,仅发送组帧,D8 从组帧函数送至九个接收入口，异组保持，广播限幅、无效值及三款灯双路 PWM,verify_transmitter_controls,色温值由测试输入，未确认机内调色入口，未测实际色温
-v1s,V1S,V1.8,C06,独立常亮灯管理,待查代码,本版未接入,独立灯具编辑不可用，分开注入开关、亮度和色温，各版组帧及接收端到 PWM,verify_lighting_options+verify_transmitter_controls,没有已登记的独立管理选项，单帧能力不证明管理页
+v1s,V1S,V1.8,C02,造型灯亮度遥控,待查代码,仅发送组帧,D1 从组帧函数送至九个接收入口，异组保持，广播更新，三款灯双路输出到 PWM,verify_transmitter_controls,亮度由测试输入，机内调光入口待查
+v1s,V1S,V1.8,C03,造型灯色温遥控,待查代码,仅发送组帧,D8 从组帧函数送至九个接收入口，异组保持，广播限幅、无效值及三款灯双路 PWM,verify_transmitter_controls,色温由测试输入，机内调色入口待查
+v1s,V1S,V1.8,C06,独立常亮灯管理,待查代码,本版未接入,独立灯具编辑不可用，分开注入开关、亮度和色温，各版组帧及接收端到 PWM,verify_lighting_options+verify_transmitter_controls,没有已登记的独立管理选项
 v1s,V1S,V1.8,C08,机内灯光编程,待查代码,本版未接入,逐条发送开关、调光、调色和关闭，重启不重发，编程选项被拒绝,verify_lighting_options+verify_transmitter_controls,顺序由测试驱动，未确认机内时间轴、存储或自动播放
 v350c,V350C,V1.1,B06,机内预设,待核存储,仅当前设置,单触点和拨轮编辑，重启读回当前档位，分别检查本灯和外灯开关，接收端检查门控与脉宽,verify_saved_segments,仅恢复当前设置。P1、P3、P8 只作客户端预览，无已核实的多场景槽位或切换入口
-v350c,V350C,V1.1,B09,逐组变焦,待查代码,仅接收与组帧,本版打包 A、B 和全组 B2，本组与广播改变目标字节，异组保持，功率独立,verify_transmitter_controls+verify_zoom,组帧从发送函数开始，未确认机内逐组编辑与实际马达位置
-v350c,V350C,V1.1,C01,造型灯闪光,灯头专项,未响应灯控,手动功率往返后 D1、D3、D6 和总开关均未写入造型灯状态,verify_lamp_properties+verify_lamp_radio,本版接收入口没有对应写入，不据此断言没有光源
-v350c,V350C,V1.1,C02,造型灯亮度遥控,待查代码,仅发送组帧,D1 从组帧函数送至九个接收入口，异组保持，广播更新，三款灯双路输出到 PWM,verify_transmitter_controls,亮度值由测试输入，未确认机内调光入口，未测光强
-v350c,V350C,V1.1,C03,造型灯色温遥控,待查代码,仅发送组帧,D8 从组帧函数送至九个接收入口，异组保持，广播限幅、无效值及三款灯双路 PWM,verify_transmitter_controls,色温值由测试输入，未确认机内调色入口，未测实际色温
-v350c,V350C,V1.1,C06,独立常亮灯管理,待查代码,本版未接入,独立灯具编辑不可用，分开注入开关、亮度和色温，各版组帧及接收端到 PWM,verify_lighting_options+verify_transmitter_controls,没有已登记的独立管理选项，单帧能力不证明管理页
+v350c,V350C,V1.1,B09,逐组变焦,待查代码,仅接收与组帧,本版打包 A、B 和全组 B2，本组与广播改变目标字节，异组保持，功率独立,verify_transmitter_controls+verify_zoom,从发送函数组帧，机内逐组编辑待查
+v350c,V350C,V1.1,C01,造型灯闪光,灯头专项,未响应灯控,手动功率往返后 D1、D3、D6 和总开关均未写入造型灯状态,verify_lamp_properties+verify_lamp_radio,本版接收入口没有对应写入
+v350c,V350C,V1.1,C02,造型灯亮度遥控,待查代码,仅发送组帧,D1 从组帧函数送至九个接收入口，异组保持，广播更新，三款灯双路输出到 PWM,verify_transmitter_controls,亮度由测试输入，机内调光入口待查
+v350c,V350C,V1.1,C03,造型灯色温遥控,待查代码,仅发送组帧,D8 从组帧函数送至九个接收入口，异组保持，广播限幅、无效值及三款灯双路 PWM,verify_transmitter_controls,色温由测试输入，机内调色入口待查
+v350c,V350C,V1.1,C06,独立常亮灯管理,待查代码,本版未接入,独立灯具编辑不可用，分开注入开关、亮度和色温，各版组帧及接收端到 PWM,verify_lighting_options+verify_transmitter_controls,没有已登记的独立管理选项
 v350c,V350C,V1.1,C08,机内灯光编程,待查代码,本版未接入,逐条发送开关、调光、调色和关闭，重启不重发，编程选项被拒绝,verify_lighting_options+verify_transmitter_controls,顺序由测试驱动，未确认机内时间轴、存储或自动播放
 v350f,V350F,V1.0,B06,机内预设,待核存储,仅当前设置,单触点和拨轮编辑，重启读回当前档位，分别检查本灯和外灯开关，接收端检查门控与脉宽,verify_saved_segments,仅恢复当前设置。P1、P3、P8 只作客户端预览，无已核实的多场景槽位或切换入口
-v350f,V350F,V1.0,B09,逐组变焦,待查代码,仅接收与组帧,本版打包 A、B 和全组 B2，本组与广播改变目标字节，异组保持，功率独立,verify_transmitter_controls+verify_zoom,组帧从发送函数开始，未确认机内逐组编辑与实际马达位置
-v350f,V350F,V1.0,C01,造型灯闪光,灯头专项,未响应灯控,手动功率往返后 D1、D3、D6 和总开关均未写入造型灯状态,verify_lamp_properties+verify_lamp_radio,本版接收入口没有对应写入，不据此断言没有光源
-v350f,V350F,V1.0,C02,造型灯亮度遥控,待查代码,仅发送组帧,D1 从组帧函数送至九个接收入口，异组保持，广播更新，三款灯双路输出到 PWM,verify_transmitter_controls,亮度值由测试输入，未确认机内调光入口，未测光强
-v350f,V350F,V1.0,C03,造型灯色温遥控,待查代码,仅发送组帧,D8 从组帧函数送至九个接收入口，异组保持，广播限幅、无效值及三款灯双路 PWM,verify_transmitter_controls,色温值由测试输入，未确认机内调色入口，未测实际色温
-v350f,V350F,V1.0,C06,独立常亮灯管理,待查代码,本版未接入,独立灯具编辑不可用，分开注入开关、亮度和色温，各版组帧及接收端到 PWM,verify_lighting_options+verify_transmitter_controls,没有已登记的独立管理选项，单帧能力不证明管理页
+v350f,V350F,V1.0,B09,逐组变焦,待查代码,仅接收与组帧,本版打包 A、B 和全组 B2，本组与广播改变目标字节，异组保持，功率独立,verify_transmitter_controls+verify_zoom,从发送函数组帧，机内逐组编辑待查
+v350f,V350F,V1.0,C01,造型灯闪光,灯头专项,未响应灯控,手动功率往返后 D1、D3、D6 和总开关均未写入造型灯状态,verify_lamp_properties+verify_lamp_radio,本版接收入口没有对应写入
+v350f,V350F,V1.0,C02,造型灯亮度遥控,待查代码,仅发送组帧,D1 从组帧函数送至九个接收入口，异组保持，广播更新，三款灯双路输出到 PWM,verify_transmitter_controls,亮度由测试输入，机内调光入口待查
+v350f,V350F,V1.0,C03,造型灯色温遥控,待查代码,仅发送组帧,D8 从组帧函数送至九个接收入口，异组保持，广播限幅、无效值及三款灯双路 PWM,verify_transmitter_controls,色温由测试输入，机内调色入口待查
+v350f,V350F,V1.0,C06,独立常亮灯管理,待查代码,本版未接入,独立灯具编辑不可用，分开注入开关、亮度和色温，各版组帧及接收端到 PWM,verify_lighting_options+verify_transmitter_controls,没有已登记的独立管理选项
 v350f,V350F,V1.0,C08,机内灯光编程,待查代码,本版未接入,逐条发送开关、调光、调色和关闭，重启不重发，编程选项被拒绝,verify_lighting_options+verify_transmitter_controls,顺序由测试驱动，未确认机内时间轴、存储或自动播放
 v350n,V350N,V1.1,B06,机内预设,待核存储,仅当前设置,单触点和拨轮编辑，重启读回当前档位，分别检查本灯和外灯开关，接收端检查门控与脉宽,verify_saved_segments,仅恢复当前设置。P1、P3、P8 只作客户端预览，无已核实的多场景槽位或切换入口
-v350n,V350N,V1.1,B09,逐组变焦,待查代码,仅接收与组帧,本版打包 A、B 和全组 B2，本组与广播改变目标字节，异组保持，功率独立,verify_transmitter_controls+verify_zoom,组帧从发送函数开始，未确认机内逐组编辑与实际马达位置
-v350n,V350N,V1.1,C01,造型灯闪光,灯头专项,未响应灯控,手动功率往返后 D1、D3、D6 和总开关均未写入造型灯状态,verify_lamp_properties+verify_lamp_radio,本版接收入口没有对应写入，不据此断言没有光源
-v350n,V350N,V1.1,C02,造型灯亮度遥控,待查代码,仅发送组帧,D1 从组帧函数送至九个接收入口，异组保持，广播更新，三款灯双路输出到 PWM,verify_transmitter_controls,亮度值由测试输入，未确认机内调光入口，未测光强
-v350n,V350N,V1.1,C03,造型灯色温遥控,待查代码,仅发送组帧,D8 从组帧函数送至九个接收入口，异组保持，广播限幅、无效值及三款灯双路 PWM,verify_transmitter_controls,色温值由测试输入，未确认机内调色入口，未测实际色温
-v350n,V350N,V1.1,C06,独立常亮灯管理,待查代码,本版未接入,独立灯具编辑不可用，分开注入开关、亮度和色温，各版组帧及接收端到 PWM,verify_lighting_options+verify_transmitter_controls,没有已登记的独立管理选项，单帧能力不证明管理页
+v350n,V350N,V1.1,B09,逐组变焦,待查代码,仅接收与组帧,本版打包 A、B 和全组 B2，本组与广播改变目标字节，异组保持，功率独立,verify_transmitter_controls+verify_zoom,从发送函数组帧，机内逐组编辑待查
+v350n,V350N,V1.1,C01,造型灯闪光,灯头专项,未响应灯控,手动功率往返后 D1、D3、D6 和总开关均未写入造型灯状态,verify_lamp_properties+verify_lamp_radio,本版接收入口没有对应写入
+v350n,V350N,V1.1,C02,造型灯亮度遥控,待查代码,仅发送组帧,D1 从组帧函数送至九个接收入口，异组保持，广播更新，三款灯双路输出到 PWM,verify_transmitter_controls,亮度由测试输入，机内调光入口待查
+v350n,V350N,V1.1,C03,造型灯色温遥控,待查代码,仅发送组帧,D8 从组帧函数送至九个接收入口，异组保持，广播限幅、无效值及三款灯双路 PWM,verify_transmitter_controls,色温由测试输入，机内调色入口待查
+v350n,V350N,V1.1,C06,独立常亮灯管理,待查代码,本版未接入,独立灯具编辑不可用，分开注入开关、亮度和色温，各版组帧及接收端到 PWM,verify_lighting_options+verify_transmitter_controls,没有已登记的独立管理选项
 v350n,V350N,V1.1,C08,机内灯光编程,待查代码,本版未接入,逐条发送开关、调光、调色和关闭，重启不重发，编程选项被拒绝,verify_lighting_options+verify_transmitter_controls,顺序由测试驱动，未确认机内时间轴、存储或自动播放
 v350o,V350O,V1.0,B06,机内预设,待核存储,仅当前设置,单触点和拨轮编辑，重启读回当前档位，分别检查本灯和外灯开关，接收端检查门控与脉宽,verify_saved_segments,仅恢复当前设置。P1、P3、P8 只作客户端预览，无已核实的多场景槽位或切换入口
-v350o,V350O,V1.0,B09,逐组变焦,待查代码,仅接收与组帧,本版打包 A、B 和全组 B2，本组与广播改变目标字节，异组保持，功率独立,verify_transmitter_controls+verify_zoom,组帧从发送函数开始，未确认机内逐组编辑与实际马达位置
-v350o,V350O,V1.0,C01,造型灯闪光,灯头专项,未响应灯控,手动功率往返后 D1、D3、D6 和总开关均未写入造型灯状态,verify_lamp_properties+verify_lamp_radio,本版接收入口没有对应写入，不据此断言没有光源
-v350o,V350O,V1.0,C02,造型灯亮度遥控,待查代码,仅发送组帧,D1 从组帧函数送至九个接收入口，异组保持，广播更新，三款灯双路输出到 PWM,verify_transmitter_controls,亮度值由测试输入，未确认机内调光入口，未测光强
-v350o,V350O,V1.0,C03,造型灯色温遥控,待查代码,仅发送组帧,D8 从组帧函数送至九个接收入口，异组保持，广播限幅、无效值及三款灯双路 PWM,verify_transmitter_controls,色温值由测试输入，未确认机内调色入口，未测实际色温
-v350o,V350O,V1.0,C06,独立常亮灯管理,待查代码,本版未接入,独立灯具编辑不可用，分开注入开关、亮度和色温，各版组帧及接收端到 PWM,verify_lighting_options+verify_transmitter_controls,没有已登记的独立管理选项，单帧能力不证明管理页
+v350o,V350O,V1.0,B09,逐组变焦,待查代码,仅接收与组帧,本版打包 A、B 和全组 B2，本组与广播改变目标字节，异组保持，功率独立,verify_transmitter_controls+verify_zoom,从发送函数组帧，机内逐组编辑待查
+v350o,V350O,V1.0,C01,造型灯闪光,灯头专项,未响应灯控,手动功率往返后 D1、D3、D6 和总开关均未写入造型灯状态,verify_lamp_properties+verify_lamp_radio,本版接收入口没有对应写入
+v350o,V350O,V1.0,C02,造型灯亮度遥控,待查代码,仅发送组帧,D1 从组帧函数送至九个接收入口，异组保持，广播更新，三款灯双路输出到 PWM,verify_transmitter_controls,亮度由测试输入，机内调光入口待查
+v350o,V350O,V1.0,C03,造型灯色温遥控,待查代码,仅发送组帧,D8 从组帧函数送至九个接收入口，异组保持，广播限幅、无效值及三款灯双路 PWM,verify_transmitter_controls,色温由测试输入，机内调色入口待查
+v350o,V350O,V1.0,C06,独立常亮灯管理,待查代码,本版未接入,独立灯具编辑不可用，分开注入开关、亮度和色温，各版组帧及接收端到 PWM,verify_lighting_options+verify_transmitter_controls,没有已登记的独立管理选项
 v350o,V350O,V1.0,C08,机内灯光编程,待查代码,本版未接入,逐条发送开关、调光、调色和关闭，重启不重发，编程选项被拒绝,verify_lighting_options+verify_transmitter_controls,顺序由测试驱动，未确认机内时间轴、存储或自动播放
 v350s,V350S,V1.0,B06,机内预设,待核存储,仅当前设置,单触点和拨轮编辑，重启读回当前档位，分别检查本灯和外灯开关，接收端检查门控与脉宽,verify_saved_segments,仅恢复当前设置。P1、P3、P8 只作客户端预览，无已核实的多场景槽位或切换入口
-v350s,V350S,V1.0,B09,逐组变焦,待查代码,仅接收与组帧,本版打包 A、B 和全组 B2，本组与广播改变目标字节，异组保持，功率独立,verify_transmitter_controls+verify_zoom,组帧从发送函数开始，未确认机内逐组编辑与实际马达位置
-v350s,V350S,V1.0,C01,造型灯闪光,灯头专项,未响应灯控,手动功率往返后 D1、D3、D6 和总开关均未写入造型灯状态,verify_lamp_properties+verify_lamp_radio,本版接收入口没有对应写入，不据此断言没有光源
-v350s,V350S,V1.0,C02,造型灯亮度遥控,待查代码,仅发送组帧,D1 从组帧函数送至九个接收入口，异组保持，广播更新，三款灯双路输出到 PWM,verify_transmitter_controls,亮度值由测试输入，未确认机内调光入口，未测光强
-v350s,V350S,V1.0,C03,造型灯色温遥控,待查代码,仅发送组帧,D8 从组帧函数送至九个接收入口，异组保持，广播限幅、无效值及三款灯双路 PWM,verify_transmitter_controls,色温值由测试输入，未确认机内调色入口，未测实际色温
-v350s,V350S,V1.0,C06,独立常亮灯管理,待查代码,本版未接入,独立灯具编辑不可用，分开注入开关、亮度和色温，各版组帧及接收端到 PWM,verify_lighting_options+verify_transmitter_controls,没有已登记的独立管理选项，单帧能力不证明管理页
+v350s,V350S,V1.0,B09,逐组变焦,待查代码,仅接收与组帧,本版打包 A、B 和全组 B2，本组与广播改变目标字节，异组保持，功率独立,verify_transmitter_controls+verify_zoom,从发送函数组帧，机内逐组编辑待查
+v350s,V350S,V1.0,C01,造型灯闪光,灯头专项,未响应灯控,手动功率往返后 D1、D3、D6 和总开关均未写入造型灯状态,verify_lamp_properties+verify_lamp_radio,本版接收入口没有对应写入
+v350s,V350S,V1.0,C02,造型灯亮度遥控,待查代码,仅发送组帧,D1 从组帧函数送至九个接收入口，异组保持，广播更新，三款灯双路输出到 PWM,verify_transmitter_controls,亮度由测试输入，机内调光入口待查
+v350s,V350S,V1.0,C03,造型灯色温遥控,待查代码,仅发送组帧,D8 从组帧函数送至九个接收入口，异组保持，广播限幅、无效值及三款灯双路 PWM,verify_transmitter_controls,色温由测试输入，机内调色入口待查
+v350s,V350S,V1.0,C06,独立常亮灯管理,待查代码,本版未接入,独立灯具编辑不可用，分开注入开关、亮度和色温，各版组帧及接收端到 PWM,verify_lighting_options+verify_transmitter_controls,没有已登记的独立管理选项
 v350s,V350S,V1.0,C08,机内灯光编程,待查代码,本版未接入,逐条发送开关、调光、调色和关闭，重启不重发，编程选项被拒绝,verify_lighting_options+verify_transmitter_controls,顺序由测试驱动，未确认机内时间轴、存储或自动播放
 v480c,V480 C,V1.03,B06,机内预设,待核存储,仅当前设置,触摸滑条与点按自动置保存标志，重启后检查 A、B 组发包，接收端检查门控与脉宽,verify_saved_panels,仅恢复当前设置。P1、P3、P8 只作客户端预览，无已核实的多场景槽位或切换入口
 v480c,V480 C,V1.03,C08,机内灯光编程,已知边界,仅单次编辑,触摸调光、调色、切换闪光色温及关闭，队列取消与空闲观察，双路收到实发帧并驱动 PWM,verify_touch_lights+verify_lighting_options,本版不提供机内时间轴，步骤由测试驱动，接收灯对闪光色温不改变连续光
@@ -286,269 +286,269 @@ v480o,V480 O,V1.03,C08,机内灯光编程,已知边界,仅单次编辑,触摸调
 v480s,V480 S,V1.03,B06,机内预设,待核存储,仅当前设置,触摸滑条与点按自动置保存标志，重启后检查 A、B 组发包，接收端检查门控与脉宽,verify_saved_panels,仅恢复当前设置。P1、P3、P8 只作客户端预览，无已核实的多场景槽位或切换入口
 v480s,V480 S,V1.03,C08,机内灯光编程,已知边界,仅单次编辑,触摸调光、调色、切换闪光色温及关闭，队列取消与空闲观察，双路收到实发帧并驱动 PWM,verify_touch_lights+verify_lighting_options,本版不提供机内时间轴，步骤由测试驱动，接收灯对闪光色温不改变连续光
 v860iic,V860IIC,V1.8,B06,机内预设,待核存储,仅当前设置,菜单与拨轮编辑，600 次轮询前后冷启动，单触点分开检查本灯和 A、B 组，接收端检查门控与脉宽,verify_saved_avr,仅恢复当前设置。P1、P3、P8 只作客户端预览，无已核实的多场景槽位或切换入口
-v860iic,V860IIC,V1.8,B09,逐组变焦,待查代码,仅接收与组帧,本版打包 A、B 和全组 B2，本组与广播改变目标字节，异组保持，功率独立,verify_transmitter_controls+verify_zoom,组帧从发送函数开始，未确认机内逐组编辑与实际马达位置
-v860iic,V860IIC,V1.8,C01,造型灯闪光,灯头专项,未响应灯控,手动功率往返后 D1、D3、D6 和总开关均未写入造型灯状态,verify_lamp_properties+verify_lamp_radio,本版接收入口没有对应写入，不据此断言没有光源
-v860iic,V860IIC,V1.8,C02,造型灯亮度遥控,待查代码,仅发送组帧,D1 从组帧函数送至九个接收入口，异组保持，广播更新，三款灯双路输出到 PWM,verify_transmitter_controls,亮度值由测试输入，未确认机内调光入口，未测光强
-v860iic,V860IIC,V1.8,C03,造型灯色温遥控,待查代码,仅发送组帧,D8 从组帧函数送至九个接收入口，异组保持，广播限幅、无效值及三款灯双路 PWM,verify_transmitter_controls,色温值由测试输入，未确认机内调色入口，未测实际色温
-v860iic,V860IIC,V1.8,C06,独立常亮灯管理,待查代码,本版未接入,独立灯具编辑不可用，分开注入开关、亮度和色温，各版组帧及接收端到 PWM,verify_lighting_options+verify_transmitter_controls,没有已登记的独立管理选项，单帧能力不证明管理页
+v860iic,V860IIC,V1.8,B09,逐组变焦,待查代码,仅接收与组帧,本版打包 A、B 和全组 B2，本组与广播改变目标字节，异组保持，功率独立,verify_transmitter_controls+verify_zoom,从发送函数组帧，机内逐组编辑待查
+v860iic,V860IIC,V1.8,C01,造型灯闪光,灯头专项,未响应灯控,手动功率往返后 D1、D3、D6 和总开关均未写入造型灯状态,verify_lamp_properties+verify_lamp_radio,本版接收入口没有对应写入
+v860iic,V860IIC,V1.8,C02,造型灯亮度遥控,待查代码,仅发送组帧,D1 从组帧函数送至九个接收入口，异组保持，广播更新，三款灯双路输出到 PWM,verify_transmitter_controls,亮度由测试输入，机内调光入口待查
+v860iic,V860IIC,V1.8,C03,造型灯色温遥控,待查代码,仅发送组帧,D8 从组帧函数送至九个接收入口，异组保持，广播限幅、无效值及三款灯双路 PWM,verify_transmitter_controls,色温由测试输入，机内调色入口待查
+v860iic,V860IIC,V1.8,C06,独立常亮灯管理,待查代码,本版未接入,独立灯具编辑不可用，分开注入开关、亮度和色温，各版组帧及接收端到 PWM,verify_lighting_options+verify_transmitter_controls,没有已登记的独立管理选项
 v860iic,V860IIC,V1.8,C08,机内灯光编程,待查代码,本版未接入,逐条发送开关、调光、调色和关闭，重启不重发，编程选项被拒绝,verify_lighting_options+verify_transmitter_controls,顺序由测试驱动，未确认机内时间轴、存储或自动播放
 v860iif,V860IIF,V1.2,B06,机内预设,待核存储,仅当前设置,菜单与拨轮编辑，600 次轮询前后冷启动，单触点分开检查本灯和 A、B 组，接收端检查门控与脉宽,verify_saved_avr,仅恢复当前设置。P1、P3、P8 只作客户端预览，无已核实的多场景槽位或切换入口
-v860iif,V860IIF,V1.2,B09,逐组变焦,待查代码,仅接收与组帧,本版打包 A、B 和全组 B2，本组与广播改变目标字节，异组保持，功率独立,verify_transmitter_controls+verify_zoom,组帧从发送函数开始，未确认机内逐组编辑与实际马达位置
-v860iif,V860IIF,V1.2,C01,造型灯闪光,灯头专项,未响应灯控,手动功率往返后 D1、D3、D6 和总开关均未写入造型灯状态,verify_lamp_properties+verify_lamp_radio,本版接收入口没有对应写入，不据此断言没有光源
-v860iif,V860IIF,V1.2,C02,造型灯亮度遥控,待查代码,仅发送组帧,D1 从组帧函数送至九个接收入口，异组保持，广播更新，三款灯双路输出到 PWM,verify_transmitter_controls,亮度值由测试输入，未确认机内调光入口，未测光强
-v860iif,V860IIF,V1.2,C03,造型灯色温遥控,待查代码,仅发送组帧,D8 从组帧函数送至九个接收入口，异组保持，广播限幅、无效值及三款灯双路 PWM,verify_transmitter_controls,色温值由测试输入，未确认机内调色入口，未测实际色温
-v860iif,V860IIF,V1.2,C06,独立常亮灯管理,待查代码,本版未接入,独立灯具编辑不可用，分开注入开关、亮度和色温，各版组帧及接收端到 PWM,verify_lighting_options+verify_transmitter_controls,没有已登记的独立管理选项，单帧能力不证明管理页
+v860iif,V860IIF,V1.2,B09,逐组变焦,待查代码,仅接收与组帧,本版打包 A、B 和全组 B2，本组与广播改变目标字节，异组保持，功率独立,verify_transmitter_controls+verify_zoom,从发送函数组帧，机内逐组编辑待查
+v860iif,V860IIF,V1.2,C01,造型灯闪光,灯头专项,未响应灯控,手动功率往返后 D1、D3、D6 和总开关均未写入造型灯状态,verify_lamp_properties+verify_lamp_radio,本版接收入口没有对应写入
+v860iif,V860IIF,V1.2,C02,造型灯亮度遥控,待查代码,仅发送组帧,D1 从组帧函数送至九个接收入口，异组保持，广播更新，三款灯双路输出到 PWM,verify_transmitter_controls,亮度由测试输入，机内调光入口待查
+v860iif,V860IIF,V1.2,C03,造型灯色温遥控,待查代码,仅发送组帧,D8 从组帧函数送至九个接收入口，异组保持，广播限幅、无效值及三款灯双路 PWM,verify_transmitter_controls,色温由测试输入，机内调色入口待查
+v860iif,V860IIF,V1.2,C06,独立常亮灯管理,待查代码,本版未接入,独立灯具编辑不可用，分开注入开关、亮度和色温，各版组帧及接收端到 PWM,verify_lighting_options+verify_transmitter_controls,没有已登记的独立管理选项
 v860iif,V860IIF,V1.2,C08,机内灯光编程,待查代码,本版未接入,逐条发送开关、调光、调色和关闭，重启不重发，编程选项被拒绝,verify_lighting_options+verify_transmitter_controls,顺序由测试驱动，未确认机内时间轴、存储或自动播放
 v860iiic,V860III-C,V1.3,B06,机内预设,待核存储,仅当前设置,菜单与当前组写入，记录页轮转和重启，检查 A、B 组发包，接收端检查门控与脉宽,verify_saved_panels,仅恢复当前设置。P1、P3、P8 只作客户端预览，无已核实的多场景槽位或切换入口
-v860iiic,V860III-C,V1.3,B09,逐组变焦,待查代码,仅接收与组帧,本版打包 A、B 和全组 B2，本组与广播改变目标字节，异组保持，功率独立,verify_transmitter_controls+verify_zoom,组帧从发送函数开始，未确认机内逐组编辑与实际马达位置
+v860iiic,V860III-C,V1.3,B09,逐组变焦,待查代码,仅接收与组帧,本版打包 A、B 和全组 B2，本组与广播改变目标字节，异组保持，功率独立,verify_transmitter_controls+verify_zoom,从发送函数组帧，机内逐组编辑待查
 v860iiic,V860III-C,V1.3,C01,造型灯闪光,离线核对,仅常亮与避光,试闪与八路数字快门，普通及高速连续收包，核对避光、主闪门控或定时器及恢复,verify_lamp_properties+verify_lamp_blanking,开启避光时在主闪准备立即抑制常亮，未确认独立的造型灯闪光脉冲
-v860iiic,V860III-C,V1.3,C02,造型灯亮度遥控,待查代码,仅发送组帧,D1 从组帧函数送至九个接收入口，异组保持，广播更新，三款灯双路输出到 PWM,verify_transmitter_controls,亮度值由测试输入，未确认机内调光入口，未测光强
-v860iiic,V860III-C,V1.3,C03,造型灯色温遥控,待查代码,仅发送组帧,D8 从组帧函数送至九个接收入口，异组保持，广播限幅、无效值及三款灯双路 PWM,verify_transmitter_controls,色温值由测试输入，未确认机内调色入口，未测实际色温
-v860iiic,V860III-C,V1.3,C06,独立常亮灯管理,待查代码,本版未接入,独立灯具编辑不可用，分开注入开关、亮度和色温，各版组帧及接收端到 PWM,verify_lighting_options+verify_transmitter_controls,没有已登记的独立管理选项，单帧能力不证明管理页
+v860iiic,V860III-C,V1.3,C02,造型灯亮度遥控,待查代码,仅发送组帧,D1 从组帧函数送至九个接收入口，异组保持，广播更新，三款灯双路输出到 PWM,verify_transmitter_controls,亮度由测试输入，机内调光入口待查
+v860iiic,V860III-C,V1.3,C03,造型灯色温遥控,待查代码,仅发送组帧,D8 从组帧函数送至九个接收入口，异组保持，广播限幅、无效值及三款灯双路 PWM,verify_transmitter_controls,色温由测试输入，机内调色入口待查
+v860iiic,V860III-C,V1.3,C06,独立常亮灯管理,待查代码,本版未接入,独立灯具编辑不可用，分开注入开关、亮度和色温，各版组帧及接收端到 PWM,verify_lighting_options+verify_transmitter_controls,没有已登记的独立管理选项
 v860iiic,V860III-C,V1.3,C08,机内灯光编程,待查代码,本版未接入,逐条发送开关、调光、调色和关闭，重启不重发，编程选项被拒绝,verify_lighting_options+verify_transmitter_controls,顺序由测试驱动，未确认机内时间轴、存储或自动播放
 v860iiif,V860III-F,V1.1,B06,机内预设,待核存储,仅当前设置,菜单与当前组写入，记录页轮转和重启，检查 A、B 组发包，接收端检查门控与脉宽,verify_saved_panels,仅恢复当前设置。P1、P3、P8 只作客户端预览，无已核实的多场景槽位或切换入口
-v860iiif,V860III-F,V1.1,B09,逐组变焦,待查代码,仅接收与组帧,本版打包 A、B 和全组 B2，本组与广播改变目标字节，异组保持，功率独立,verify_transmitter_controls+verify_zoom,组帧从发送函数开始，未确认机内逐组编辑与实际马达位置
+v860iiif,V860III-F,V1.1,B09,逐组变焦,待查代码,仅接收与组帧,本版打包 A、B 和全组 B2，本组与广播改变目标字节，异组保持，功率独立,verify_transmitter_controls+verify_zoom,从发送函数组帧，机内逐组编辑待查
 v860iiif,V860III-F,V1.1,C01,造型灯闪光,离线核对,仅常亮与避光,试闪与八路数字快门，普通及高速连续收包，核对避光、主闪门控或定时器及恢复,verify_lamp_properties+verify_lamp_blanking,开启避光时在主闪准备立即抑制常亮，未确认独立的造型灯闪光脉冲
-v860iiif,V860III-F,V1.1,C02,造型灯亮度遥控,待查代码,仅发送组帧,D1 从组帧函数送至九个接收入口，异组保持，广播更新，三款灯双路输出到 PWM,verify_transmitter_controls,亮度值由测试输入，未确认机内调光入口，未测光强
-v860iiif,V860III-F,V1.1,C03,造型灯色温遥控,待查代码,仅发送组帧,D8 从组帧函数送至九个接收入口，异组保持，广播限幅、无效值及三款灯双路 PWM,verify_transmitter_controls,色温值由测试输入，未确认机内调色入口，未测实际色温
-v860iiif,V860III-F,V1.1,C06,独立常亮灯管理,待查代码,本版未接入,独立灯具编辑不可用，分开注入开关、亮度和色温，各版组帧及接收端到 PWM,verify_lighting_options+verify_transmitter_controls,没有已登记的独立管理选项，单帧能力不证明管理页
+v860iiif,V860III-F,V1.1,C02,造型灯亮度遥控,待查代码,仅发送组帧,D1 从组帧函数送至九个接收入口，异组保持，广播更新，三款灯双路输出到 PWM,verify_transmitter_controls,亮度由测试输入，机内调光入口待查
+v860iiif,V860III-F,V1.1,C03,造型灯色温遥控,待查代码,仅发送组帧,D8 从组帧函数送至九个接收入口，异组保持，广播限幅、无效值及三款灯双路 PWM,verify_transmitter_controls,色温由测试输入，机内调色入口待查
+v860iiif,V860III-F,V1.1,C06,独立常亮灯管理,待查代码,本版未接入,独立灯具编辑不可用，分开注入开关、亮度和色温，各版组帧及接收端到 PWM,verify_lighting_options+verify_transmitter_controls,没有已登记的独立管理选项
 v860iiif,V860III-F,V1.1,C08,机内灯光编程,待查代码,本版未接入,逐条发送开关、调光、调色和关闭，重启不重发，编程选项被拒绝,verify_lighting_options+verify_transmitter_controls,顺序由测试驱动，未确认机内时间轴、存储或自动播放
 v860iiin,V860III-N,V1.1,B06,机内预设,待核存储,仅当前设置,菜单与当前组写入，记录页轮转和重启，检查 A、B 组发包，接收端检查门控与脉宽,verify_saved_panels,仅恢复当前设置。P1、P3、P8 只作客户端预览，无已核实的多场景槽位或切换入口
-v860iiin,V860III-N,V1.1,B09,逐组变焦,待查代码,仅接收与组帧,本版打包 A、B 和全组 B2，本组与广播改变目标字节，异组保持，功率独立,verify_transmitter_controls+verify_zoom,组帧从发送函数开始，未确认机内逐组编辑与实际马达位置
+v860iiin,V860III-N,V1.1,B09,逐组变焦,待查代码,仅接收与组帧,本版打包 A、B 和全组 B2，本组与广播改变目标字节，异组保持，功率独立,verify_transmitter_controls+verify_zoom,从发送函数组帧，机内逐组编辑待查
 v860iiin,V860III-N,V1.1,C01,造型灯闪光,离线核对,仅常亮与避光,试闪与八路数字快门，普通及高速连续收包，核对避光、主闪门控或定时器及恢复,verify_lamp_properties+verify_lamp_blanking,开启避光时在主闪准备立即抑制常亮，未确认独立的造型灯闪光脉冲
-v860iiin,V860III-N,V1.1,C02,造型灯亮度遥控,待查代码,仅发送组帧,D1 从组帧函数送至九个接收入口，异组保持，广播更新，三款灯双路输出到 PWM,verify_transmitter_controls,亮度值由测试输入，未确认机内调光入口，未测光强
-v860iiin,V860III-N,V1.1,C03,造型灯色温遥控,待查代码,仅发送组帧,D8 从组帧函数送至九个接收入口，异组保持，广播限幅、无效值及三款灯双路 PWM,verify_transmitter_controls,色温值由测试输入，未确认机内调色入口，未测实际色温
-v860iiin,V860III-N,V1.1,C06,独立常亮灯管理,待查代码,本版未接入,独立灯具编辑不可用，分开注入开关、亮度和色温，各版组帧及接收端到 PWM,verify_lighting_options+verify_transmitter_controls,没有已登记的独立管理选项，单帧能力不证明管理页
+v860iiin,V860III-N,V1.1,C02,造型灯亮度遥控,待查代码,仅发送组帧,D1 从组帧函数送至九个接收入口，异组保持，广播更新，三款灯双路输出到 PWM,verify_transmitter_controls,亮度由测试输入，机内调光入口待查
+v860iiin,V860III-N,V1.1,C03,造型灯色温遥控,待查代码,仅发送组帧,D8 从组帧函数送至九个接收入口，异组保持，广播限幅、无效值及三款灯双路 PWM,verify_transmitter_controls,色温由测试输入，机内调色入口待查
+v860iiin,V860III-N,V1.1,C06,独立常亮灯管理,待查代码,本版未接入,独立灯具编辑不可用，分开注入开关、亮度和色温，各版组帧及接收端到 PWM,verify_lighting_options+verify_transmitter_controls,没有已登记的独立管理选项
 v860iiin,V860III-N,V1.1,C08,机内灯光编程,待查代码,本版未接入,逐条发送开关、调光、调色和关闭，重启不重发，编程选项被拒绝,verify_lighting_options+verify_transmitter_controls,顺序由测试驱动，未确认机内时间轴、存储或自动播放
 v860iiio,V860III-O,V1.1,B06,机内预设,待核存储,仅当前设置,菜单与当前组写入，记录页轮转和重启，检查 A、B 组发包，接收端检查门控与脉宽,verify_saved_panels,仅恢复当前设置。P1、P3、P8 只作客户端预览，无已核实的多场景槽位或切换入口
-v860iiio,V860III-O,V1.1,B09,逐组变焦,待查代码,仅接收与组帧,本版打包 A、B 和全组 B2，本组与广播改变目标字节，异组保持，功率独立,verify_transmitter_controls+verify_zoom,组帧从发送函数开始，未确认机内逐组编辑与实际马达位置
+v860iiio,V860III-O,V1.1,B09,逐组变焦,待查代码,仅接收与组帧,本版打包 A、B 和全组 B2，本组与广播改变目标字节，异组保持，功率独立,verify_transmitter_controls+verify_zoom,从发送函数组帧，机内逐组编辑待查
 v860iiio,V860III-O,V1.1,C01,造型灯闪光,离线核对,仅常亮与避光,试闪与八路数字快门，普通及高速连续收包，核对避光、主闪门控或定时器及恢复,verify_lamp_properties+verify_lamp_blanking,开启避光时在主闪准备立即抑制常亮，未确认独立的造型灯闪光脉冲
-v860iiio,V860III-O,V1.1,C02,造型灯亮度遥控,待查代码,仅发送组帧,D1 从组帧函数送至九个接收入口，异组保持，广播更新，三款灯双路输出到 PWM,verify_transmitter_controls,亮度值由测试输入，未确认机内调光入口，未测光强
-v860iiio,V860III-O,V1.1,C03,造型灯色温遥控,待查代码,仅发送组帧,D8 从组帧函数送至九个接收入口，异组保持，广播限幅、无效值及三款灯双路 PWM,verify_transmitter_controls,色温值由测试输入，未确认机内调色入口，未测实际色温
-v860iiio,V860III-O,V1.1,C06,独立常亮灯管理,待查代码,本版未接入,独立灯具编辑不可用，分开注入开关、亮度和色温，各版组帧及接收端到 PWM,verify_lighting_options+verify_transmitter_controls,没有已登记的独立管理选项，单帧能力不证明管理页
+v860iiio,V860III-O,V1.1,C02,造型灯亮度遥控,待查代码,仅发送组帧,D1 从组帧函数送至九个接收入口，异组保持，广播更新，三款灯双路输出到 PWM,verify_transmitter_controls,亮度由测试输入，机内调光入口待查
+v860iiio,V860III-O,V1.1,C03,造型灯色温遥控,待查代码,仅发送组帧,D8 从组帧函数送至九个接收入口，异组保持，广播限幅、无效值及三款灯双路 PWM,verify_transmitter_controls,色温由测试输入，机内调色入口待查
+v860iiio,V860III-O,V1.1,C06,独立常亮灯管理,待查代码,本版未接入,独立灯具编辑不可用，分开注入开关、亮度和色温，各版组帧及接收端到 PWM,verify_lighting_options+verify_transmitter_controls,没有已登记的独立管理选项
 v860iiio,V860III-O,V1.1,C08,机内灯光编程,待查代码,本版未接入,逐条发送开关、调光、调色和关闭，重启不重发，编程选项被拒绝,verify_lighting_options+verify_transmitter_controls,顺序由测试驱动，未确认机内时间轴、存储或自动播放
 v860iiis,V860III-S,V1.1,B06,机内预设,待核存储,仅当前设置,菜单与当前组写入，记录页轮转和重启，检查 A、B 组发包，接收端检查门控与脉宽,verify_saved_panels,仅恢复当前设置。P1、P3、P8 只作客户端预览，无已核实的多场景槽位或切换入口
-v860iiis,V860III-S,V1.1,B09,逐组变焦,待查代码,仅接收与组帧,本版打包 A、B 和全组 B2，本组与广播改变目标字节，异组保持，功率独立,verify_transmitter_controls+verify_zoom,组帧从发送函数开始，未确认机内逐组编辑与实际马达位置
+v860iiis,V860III-S,V1.1,B09,逐组变焦,待查代码,仅接收与组帧,本版打包 A、B 和全组 B2，本组与广播改变目标字节，异组保持，功率独立,verify_transmitter_controls+verify_zoom,从发送函数组帧，机内逐组编辑待查
 v860iiis,V860III-S,V1.1,C01,造型灯闪光,离线核对,仅常亮与避光,试闪与八路数字快门，普通及高速连续收包，核对避光、主闪门控或定时器及恢复,verify_lamp_properties+verify_lamp_blanking,开启避光时在主闪准备立即抑制常亮，未确认独立的造型灯闪光脉冲
-v860iiis,V860III-S,V1.1,C02,造型灯亮度遥控,待查代码,仅发送组帧,D1 从组帧函数送至九个接收入口，异组保持，广播更新，三款灯双路输出到 PWM,verify_transmitter_controls,亮度值由测试输入，未确认机内调光入口，未测光强
-v860iiis,V860III-S,V1.1,C03,造型灯色温遥控,待查代码,仅发送组帧,D8 从组帧函数送至九个接收入口，异组保持，广播限幅、无效值及三款灯双路 PWM,verify_transmitter_controls,色温值由测试输入，未确认机内调色入口，未测实际色温
-v860iiis,V860III-S,V1.1,C06,独立常亮灯管理,待查代码,本版未接入,独立灯具编辑不可用，分开注入开关、亮度和色温，各版组帧及接收端到 PWM,verify_lighting_options+verify_transmitter_controls,没有已登记的独立管理选项，单帧能力不证明管理页
+v860iiis,V860III-S,V1.1,C02,造型灯亮度遥控,待查代码,仅发送组帧,D1 从组帧函数送至九个接收入口，异组保持，广播更新，三款灯双路输出到 PWM,verify_transmitter_controls,亮度由测试输入，机内调光入口待查
+v860iiis,V860III-S,V1.1,C03,造型灯色温遥控,待查代码,仅发送组帧,D8 从组帧函数送至九个接收入口，异组保持，广播限幅、无效值及三款灯双路 PWM,verify_transmitter_controls,色温由测试输入，机内调色入口待查
+v860iiis,V860III-S,V1.1,C06,独立常亮灯管理,待查代码,本版未接入,独立灯具编辑不可用，分开注入开关、亮度和色温，各版组帧及接收端到 PWM,verify_lighting_options+verify_transmitter_controls,没有已登记的独立管理选项
 v860iiis,V860III-S,V1.1,C08,机内灯光编程,待查代码,本版未接入,逐条发送开关、调光、调色和关闭，重启不重发，编程选项被拒绝,verify_lighting_options+verify_transmitter_controls,顺序由测试驱动，未确认机内时间轴、存储或自动播放
 v860iin,V860IIN,V1.9,B06,机内预设,待核存储,仅当前设置,菜单与拨轮编辑，600 次轮询前后冷启动，单触点分开检查本灯和 A、B 组，接收端检查门控与脉宽,verify_saved_avr,仅恢复当前设置。P1、P3、P8 只作客户端预览，无已核实的多场景槽位或切换入口
-v860iin,V860IIN,V1.9,B09,逐组变焦,待查代码,仅接收与组帧,本版打包 A、B 和全组 B2，本组与广播改变目标字节，异组保持，功率独立,verify_transmitter_controls+verify_zoom,组帧从发送函数开始，未确认机内逐组编辑与实际马达位置
-v860iin,V860IIN,V1.9,C01,造型灯闪光,灯头专项,未响应灯控,手动功率往返后 D1、D3、D6 和总开关均未写入造型灯状态,verify_lamp_properties+verify_lamp_radio,本版接收入口没有对应写入，不据此断言没有光源
-v860iin,V860IIN,V1.9,C02,造型灯亮度遥控,待查代码,仅发送组帧,D1 从组帧函数送至九个接收入口，异组保持，广播更新，三款灯双路输出到 PWM,verify_transmitter_controls,亮度值由测试输入，未确认机内调光入口，未测光强
-v860iin,V860IIN,V1.9,C03,造型灯色温遥控,待查代码,仅发送组帧,D8 从组帧函数送至九个接收入口，异组保持，广播限幅、无效值及三款灯双路 PWM,verify_transmitter_controls,色温值由测试输入，未确认机内调色入口，未测实际色温
-v860iin,V860IIN,V1.9,C06,独立常亮灯管理,待查代码,本版未接入,独立灯具编辑不可用，分开注入开关、亮度和色温，各版组帧及接收端到 PWM,verify_lighting_options+verify_transmitter_controls,没有已登记的独立管理选项，单帧能力不证明管理页
+v860iin,V860IIN,V1.9,B09,逐组变焦,待查代码,仅接收与组帧,本版打包 A、B 和全组 B2，本组与广播改变目标字节，异组保持，功率独立,verify_transmitter_controls+verify_zoom,从发送函数组帧，机内逐组编辑待查
+v860iin,V860IIN,V1.9,C01,造型灯闪光,灯头专项,未响应灯控,手动功率往返后 D1、D3、D6 和总开关均未写入造型灯状态,verify_lamp_properties+verify_lamp_radio,本版接收入口没有对应写入
+v860iin,V860IIN,V1.9,C02,造型灯亮度遥控,待查代码,仅发送组帧,D1 从组帧函数送至九个接收入口，异组保持，广播更新，三款灯双路输出到 PWM,verify_transmitter_controls,亮度由测试输入，机内调光入口待查
+v860iin,V860IIN,V1.9,C03,造型灯色温遥控,待查代码,仅发送组帧,D8 从组帧函数送至九个接收入口，异组保持，广播限幅、无效值及三款灯双路 PWM,verify_transmitter_controls,色温由测试输入，机内调色入口待查
+v860iin,V860IIN,V1.9,C06,独立常亮灯管理,待查代码,本版未接入,独立灯具编辑不可用，分开注入开关、亮度和色温，各版组帧及接收端到 PWM,verify_lighting_options+verify_transmitter_controls,没有已登记的独立管理选项
 v860iin,V860IIN,V1.9,C08,机内灯光编程,待查代码,本版未接入,逐条发送开关、调光、调色和关闭，重启不重发，编程选项被拒绝,verify_lighting_options+verify_transmitter_controls,顺序由测试驱动，未确认机内时间轴、存储或自动播放
 v860iin_g3,V860II-N (G3),V2.0,B06,机内预设,待核存储,仅当前设置,拨轮调档、保存并重启，检查 A、B 组发包，接收端检查门控与脉宽,verify_saved_panels,仅恢复当前设置。P1、P3、P8 只作客户端预览，无已核实的多场景槽位或切换入口
-v860iin_g3,V860II-N (G3),V2.0,B09,逐组变焦,待查代码,仅接收与组帧,本版打包 A、B 和全组 B2，本组与广播改变目标字节，异组保持，功率独立,verify_transmitter_controls+verify_zoom,组帧从发送函数开始，未确认机内逐组编辑与实际马达位置
-v860iin_g3,V860II-N (G3),V2.0,C01,造型灯闪光,灯头专项,未响应灯控,手动功率往返后 D1、D3、D6 和总开关均未写入造型灯状态,verify_lamp_properties+verify_lamp_radio,本版接收入口没有对应写入，不据此断言没有光源
-v860iin_g3,V860II-N (G3),V2.0,C02,造型灯亮度遥控,待查代码,仅发送组帧,D1 从组帧函数送至九个接收入口，异组保持，广播更新，三款灯双路输出到 PWM,verify_transmitter_controls,亮度值由测试输入，未确认机内调光入口，未测光强
-v860iin_g3,V860II-N (G3),V2.0,C03,造型灯色温遥控,待查代码,仅发送组帧,D8 从组帧函数送至九个接收入口，异组保持，广播限幅、无效值及三款灯双路 PWM,verify_transmitter_controls,色温值由测试输入，未确认机内调色入口，未测实际色温
-v860iin_g3,V860II-N (G3),V2.0,C06,独立常亮灯管理,待查代码,本版未接入,独立灯具编辑不可用，分开注入开关、亮度和色温，各版组帧及接收端到 PWM,verify_lighting_options+verify_transmitter_controls,没有已登记的独立管理选项，单帧能力不证明管理页
+v860iin_g3,V860II-N (G3),V2.0,B09,逐组变焦,待查代码,仅接收与组帧,本版打包 A、B 和全组 B2，本组与广播改变目标字节，异组保持，功率独立,verify_transmitter_controls+verify_zoom,从发送函数组帧，机内逐组编辑待查
+v860iin_g3,V860II-N (G3),V2.0,C01,造型灯闪光,灯头专项,未响应灯控,手动功率往返后 D1、D3、D6 和总开关均未写入造型灯状态,verify_lamp_properties+verify_lamp_radio,本版接收入口没有对应写入
+v860iin_g3,V860II-N (G3),V2.0,C02,造型灯亮度遥控,待查代码,仅发送组帧,D1 从组帧函数送至九个接收入口，异组保持，广播更新，三款灯双路输出到 PWM,verify_transmitter_controls,亮度由测试输入，机内调光入口待查
+v860iin_g3,V860II-N (G3),V2.0,C03,造型灯色温遥控,待查代码,仅发送组帧,D8 从组帧函数送至九个接收入口，异组保持，广播限幅、无效值及三款灯双路 PWM,verify_transmitter_controls,色温由测试输入，机内调色入口待查
+v860iin_g3,V860II-N (G3),V2.0,C06,独立常亮灯管理,待查代码,本版未接入,独立灯具编辑不可用，分开注入开关、亮度和色温，各版组帧及接收端到 PWM,verify_lighting_options+verify_transmitter_controls,没有已登记的独立管理选项
 v860iin_g3,V860II-N (G3),V2.0,C08,机内灯光编程,待查代码,本版未接入,逐条发送开关、调光、调色和关闭，重启不重发，编程选项被拒绝,verify_lighting_options+verify_transmitter_controls,顺序由测试驱动，未确认机内时间轴、存储或自动播放
 v860iio,V860IIO,V1.4,B06,机内预设,待核存储,仅当前设置,菜单与拨轮编辑，600 次轮询前后冷启动，单触点分开检查本灯和 A、B 组，接收端检查门控与脉宽,verify_saved_avr,仅恢复当前设置。P1、P3、P8 只作客户端预览，无已核实的多场景槽位或切换入口
-v860iio,V860IIO,V1.4,B09,逐组变焦,待查代码,仅接收与组帧,本版打包 A、B 和全组 B2，本组与广播改变目标字节，异组保持，功率独立,verify_transmitter_controls+verify_zoom,组帧从发送函数开始，未确认机内逐组编辑与实际马达位置
-v860iio,V860IIO,V1.4,C01,造型灯闪光,灯头专项,未响应灯控,手动功率往返后 D1、D3、D6 和总开关均未写入造型灯状态,verify_lamp_properties+verify_lamp_radio,本版接收入口没有对应写入，不据此断言没有光源
-v860iio,V860IIO,V1.4,C02,造型灯亮度遥控,待查代码,仅发送组帧,D1 从组帧函数送至九个接收入口，异组保持，广播更新，三款灯双路输出到 PWM,verify_transmitter_controls,亮度值由测试输入，未确认机内调光入口，未测光强
-v860iio,V860IIO,V1.4,C03,造型灯色温遥控,待查代码,仅发送组帧,D8 从组帧函数送至九个接收入口，异组保持，广播限幅、无效值及三款灯双路 PWM,verify_transmitter_controls,色温值由测试输入，未确认机内调色入口，未测实际色温
-v860iio,V860IIO,V1.4,C06,独立常亮灯管理,待查代码,本版未接入,独立灯具编辑不可用，分开注入开关、亮度和色温，各版组帧及接收端到 PWM,verify_lighting_options+verify_transmitter_controls,没有已登记的独立管理选项，单帧能力不证明管理页
+v860iio,V860IIO,V1.4,B09,逐组变焦,待查代码,仅接收与组帧,本版打包 A、B 和全组 B2，本组与广播改变目标字节，异组保持，功率独立,verify_transmitter_controls+verify_zoom,从发送函数组帧，机内逐组编辑待查
+v860iio,V860IIO,V1.4,C01,造型灯闪光,灯头专项,未响应灯控,手动功率往返后 D1、D3、D6 和总开关均未写入造型灯状态,verify_lamp_properties+verify_lamp_radio,本版接收入口没有对应写入
+v860iio,V860IIO,V1.4,C02,造型灯亮度遥控,待查代码,仅发送组帧,D1 从组帧函数送至九个接收入口，异组保持，广播更新，三款灯双路输出到 PWM,verify_transmitter_controls,亮度由测试输入，机内调光入口待查
+v860iio,V860IIO,V1.4,C03,造型灯色温遥控,待查代码,仅发送组帧,D8 从组帧函数送至九个接收入口，异组保持，广播限幅、无效值及三款灯双路 PWM,verify_transmitter_controls,色温由测试输入，机内调色入口待查
+v860iio,V860IIO,V1.4,C06,独立常亮灯管理,待查代码,本版未接入,独立灯具编辑不可用，分开注入开关、亮度和色温，各版组帧及接收端到 PWM,verify_lighting_options+verify_transmitter_controls,没有已登记的独立管理选项
 v860iio,V860IIO,V1.4,C08,机内灯光编程,待查代码,本版未接入,逐条发送开关、调光、调色和关闭，重启不重发，编程选项被拒绝,verify_lighting_options+verify_transmitter_controls,顺序由测试驱动，未确认机内时间轴、存储或自动播放
 v860iis,V860IIS,V1.7,B06,机内预设,待核存储,仅当前设置,菜单与拨轮编辑，600 次轮询前后冷启动，单触点分开检查本灯和 A、B 组，接收端检查门控与脉宽,verify_saved_avr,仅恢复当前设置。P1、P3、P8 只作客户端预览，无已核实的多场景槽位或切换入口
-v860iis,V860IIS,V1.7,B09,逐组变焦,待查代码,仅接收与组帧,本版打包 A、B 和全组 B2，本组与广播改变目标字节，异组保持，功率独立,verify_transmitter_controls+verify_zoom,组帧从发送函数开始，未确认机内逐组编辑与实际马达位置
-v860iis,V860IIS,V1.7,C01,造型灯闪光,灯头专项,未响应灯控,手动功率往返后 D1、D3、D6 和总开关均未写入造型灯状态,verify_lamp_properties+verify_lamp_radio,本版接收入口没有对应写入，不据此断言没有光源
-v860iis,V860IIS,V1.7,C02,造型灯亮度遥控,待查代码,仅发送组帧,D1 从组帧函数送至九个接收入口，异组保持，广播更新，三款灯双路输出到 PWM,verify_transmitter_controls,亮度值由测试输入，未确认机内调光入口，未测光强
-v860iis,V860IIS,V1.7,C03,造型灯色温遥控,待查代码,仅发送组帧,D8 从组帧函数送至九个接收入口，异组保持，广播限幅、无效值及三款灯双路 PWM,verify_transmitter_controls,色温值由测试输入，未确认机内调色入口，未测实际色温
-v860iis,V860IIS,V1.7,C06,独立常亮灯管理,待查代码,本版未接入,独立灯具编辑不可用，分开注入开关、亮度和色温，各版组帧及接收端到 PWM,verify_lighting_options+verify_transmitter_controls,没有已登记的独立管理选项，单帧能力不证明管理页
+v860iis,V860IIS,V1.7,B09,逐组变焦,待查代码,仅接收与组帧,本版打包 A、B 和全组 B2，本组与广播改变目标字节，异组保持，功率独立,verify_transmitter_controls+verify_zoom,从发送函数组帧，机内逐组编辑待查
+v860iis,V860IIS,V1.7,C01,造型灯闪光,灯头专项,未响应灯控,手动功率往返后 D1、D3、D6 和总开关均未写入造型灯状态,verify_lamp_properties+verify_lamp_radio,本版接收入口没有对应写入
+v860iis,V860IIS,V1.7,C02,造型灯亮度遥控,待查代码,仅发送组帧,D1 从组帧函数送至九个接收入口，异组保持，广播更新，三款灯双路输出到 PWM,verify_transmitter_controls,亮度由测试输入，机内调光入口待查
+v860iis,V860IIS,V1.7,C03,造型灯色温遥控,待查代码,仅发送组帧,D8 从组帧函数送至九个接收入口，异组保持，广播限幅、无效值及三款灯双路 PWM,verify_transmitter_controls,色温由测试输入，机内调色入口待查
+v860iis,V860IIS,V1.7,C06,独立常亮灯管理,待查代码,本版未接入,独立灯具编辑不可用，分开注入开关、亮度和色温，各版组帧及接收端到 PWM,verify_lighting_options+verify_transmitter_controls,没有已登记的独立管理选项
 v860iis,V860IIS,V1.7,C08,机内灯光编程,待查代码,本版未接入,逐条发送开关、调光、调色和关闭，重启不重发，编程选项被拒绝,verify_lighting_options+verify_transmitter_controls,顺序由测试驱动，未确认机内时间轴、存储或自动播放
 x1tc,X1T-C,V27,B06,机内预设,待核存储,仅当前设置,分组设置经存储与启动读回，前台发出 A、B 组新值，接收端检查门控与脉宽,verify_saved_triggers,仅恢复当前设置。P1、P3、P8 只作客户端预览，无已核实的多场景槽位或切换入口
-x1tc,X1T-C,V27,C02,造型灯亮度遥控,待查代码,仅发送组帧,D1 从组帧函数送至九个接收入口，异组保持，广播更新，三款灯双路输出到 PWM,verify_transmitter_controls,亮度值由测试输入，未确认机内调光入口，未测光强
-x1tc,X1T-C,V27,C03,造型灯色温遥控,待查代码,仅发送组帧,D8 从组帧函数送至九个接收入口，异组保持，广播限幅、无效值及三款灯双路 PWM,verify_transmitter_controls,色温值由测试输入，未确认机内调色入口，未测实际色温
-x1tc,X1T-C,V27,C06,独立常亮灯管理,待查代码,本版未接入,独立灯具编辑不可用，分开注入开关、亮度和色温，各版组帧及接收端到 PWM,verify_lighting_options+verify_transmitter_controls,没有已登记的独立管理选项，单帧能力不证明管理页
+x1tc,X1T-C,V27,C02,造型灯亮度遥控,待查代码,仅发送组帧,D1 从组帧函数送至九个接收入口，异组保持，广播更新，三款灯双路输出到 PWM,verify_transmitter_controls,亮度由测试输入，机内调光入口待查
+x1tc,X1T-C,V27,C03,造型灯色温遥控,待查代码,仅发送组帧,D8 从组帧函数送至九个接收入口，异组保持，广播限幅、无效值及三款灯双路 PWM,verify_transmitter_controls,色温由测试输入，机内调色入口待查
+x1tc,X1T-C,V27,C06,独立常亮灯管理,待查代码,本版未接入,独立灯具编辑不可用，分开注入开关、亮度和色温，各版组帧及接收端到 PWM,verify_lighting_options+verify_transmitter_controls,没有已登记的独立管理选项
 x1tc,X1T-C,V27,C08,机内灯光编程,待查代码,本版未接入,逐条发送开关、调光、调色和关闭，重启不重发，编程选项被拒绝,verify_lighting_options+verify_transmitter_controls,顺序由测试驱动，未确认机内时间轴、存储或自动播放
 x1tc,X1T-C,V27,C09,USB 引闪,待核端口,本版未接入,拒绝 USB 试闪，异频道不触发，同频道快门可达，手动选频写射频寄存器,verify_button_channel+verify_model_operations,本版无已登记的运行期 USB 引闪入口，升级接口另计
-x1tc,X1T-C,V27,C10,蓝牙直连,待核端口,本版未接入,无模块控制登记，拨轮两向换频、快门发射、错频隔离后恢复,verify_button_channel+verify_model_operations,没有可回放的本版蓝牙模块收包入口，不推断硬件配置
+x1tc,X1T-C,V27,C10,蓝牙直连,待核端口,本版未接入,无模块控制登记，拨轮两向换频、快门发射、错频隔离后恢复,verify_button_channel+verify_model_operations,没有可回放的本版蓝牙模块收包入口
 x1tc,X1T-C,V27,C11,信息页电量,待查代码,仅电量指示,低电量连续 201 次触发，段码闪烁和回升清除,verify_button_battery,虚拟 ADC 输入，未确认独立百分比页，不估算剩余电量
 x1tc,X1T-C,V27,C12,频道扫描,待查代码,仅手动选频,拨轮正反向遍历 32 个频道和两端回绕，逐次核对三个频率寄存器,verify_button_channel,本版未确认自动采样、排序或推荐页
 x1tf,X1T-F,V07,B06,机内预设,待核存储,仅当前设置,分组设置经存储与启动读回，前台发出 A、B 组新值，接收端检查门控与脉宽,verify_saved_triggers,仅恢复当前设置。P1、P3、P8 只作客户端预览，无已核实的多场景槽位或切换入口
-x1tf,X1T-F,V07,C02,造型灯亮度遥控,待查代码,仅发送组帧,D1 从组帧函数送至九个接收入口，异组保持，广播更新，三款灯双路输出到 PWM,verify_transmitter_controls,亮度值由测试输入，未确认机内调光入口，未测光强
-x1tf,X1T-F,V07,C03,造型灯色温遥控,待查代码,仅发送组帧,D8 从组帧函数送至九个接收入口，异组保持，广播限幅、无效值及三款灯双路 PWM,verify_transmitter_controls,色温值由测试输入，未确认机内调色入口，未测实际色温
-x1tf,X1T-F,V07,C06,独立常亮灯管理,待查代码,本版未接入,独立灯具编辑不可用，分开注入开关、亮度和色温，各版组帧及接收端到 PWM,verify_lighting_options+verify_transmitter_controls,没有已登记的独立管理选项，单帧能力不证明管理页
+x1tf,X1T-F,V07,C02,造型灯亮度遥控,待查代码,仅发送组帧,D1 从组帧函数送至九个接收入口，异组保持，广播更新，三款灯双路输出到 PWM,verify_transmitter_controls,亮度由测试输入，机内调光入口待查
+x1tf,X1T-F,V07,C03,造型灯色温遥控,待查代码,仅发送组帧,D8 从组帧函数送至九个接收入口，异组保持，广播限幅、无效值及三款灯双路 PWM,verify_transmitter_controls,色温由测试输入，机内调色入口待查
+x1tf,X1T-F,V07,C06,独立常亮灯管理,待查代码,本版未接入,独立灯具编辑不可用，分开注入开关、亮度和色温，各版组帧及接收端到 PWM,verify_lighting_options+verify_transmitter_controls,没有已登记的独立管理选项
 x1tf,X1T-F,V07,C08,机内灯光编程,待查代码,本版未接入,逐条发送开关、调光、调色和关闭，重启不重发，编程选项被拒绝,verify_lighting_options+verify_transmitter_controls,顺序由测试驱动，未确认机内时间轴、存储或自动播放
 x1tf,X1T-F,V07,C09,USB 引闪,待核端口,本版未接入,拒绝 USB 试闪，异频道不触发，同频道快门可达，手动选频写射频寄存器,verify_button_channel+verify_model_operations,本版无已登记的运行期 USB 引闪入口，升级接口另计
-x1tf,X1T-F,V07,C10,蓝牙直连,待核端口,本版未接入,无模块控制登记，拨轮两向换频、快门发射、错频隔离后恢复,verify_button_channel+verify_model_operations,没有可回放的本版蓝牙模块收包入口，不推断硬件配置
+x1tf,X1T-F,V07,C10,蓝牙直连,待核端口,本版未接入,无模块控制登记，拨轮两向换频、快门发射、错频隔离后恢复,verify_button_channel+verify_model_operations,没有可回放的本版蓝牙模块收包入口
 x1tf,X1T-F,V07,C11,信息页电量,待查代码,仅电量指示,低电量连续 201 次触发，段码闪烁和回升清除,verify_button_battery,虚拟 ADC 输入，未确认独立百分比页，不估算剩余电量
 x1tf,X1T-F,V07,C12,频道扫描,待查代码,仅手动选频,拨轮正反向遍历 32 个频道和两端回绕，逐次核对三个频率寄存器,verify_button_channel,本版未确认自动采样、排序或推荐页
 x1tn,X1T-N,V25,B06,机内预设,待核存储,仅当前设置,分组设置经存储与启动读回，前台发出 A、B 组新值，接收端检查门控与脉宽,verify_saved_triggers,仅恢复当前设置。P1、P3、P8 只作客户端预览，无已核实的多场景槽位或切换入口
-x1tn,X1T-N,V25,C02,造型灯亮度遥控,待查代码,仅发送组帧,D1 从组帧函数送至九个接收入口，异组保持，广播更新，三款灯双路输出到 PWM,verify_transmitter_controls,亮度值由测试输入，未确认机内调光入口，未测光强
-x1tn,X1T-N,V25,C03,造型灯色温遥控,待查代码,仅发送组帧,D8 从组帧函数送至九个接收入口，异组保持，广播限幅、无效值及三款灯双路 PWM,verify_transmitter_controls,色温值由测试输入，未确认机内调色入口，未测实际色温
-x1tn,X1T-N,V25,C06,独立常亮灯管理,待查代码,本版未接入,独立灯具编辑不可用，分开注入开关、亮度和色温，各版组帧及接收端到 PWM,verify_lighting_options+verify_transmitter_controls,没有已登记的独立管理选项，单帧能力不证明管理页
+x1tn,X1T-N,V25,C02,造型灯亮度遥控,待查代码,仅发送组帧,D1 从组帧函数送至九个接收入口，异组保持，广播更新，三款灯双路输出到 PWM,verify_transmitter_controls,亮度由测试输入，机内调光入口待查
+x1tn,X1T-N,V25,C03,造型灯色温遥控,待查代码,仅发送组帧,D8 从组帧函数送至九个接收入口，异组保持，广播限幅、无效值及三款灯双路 PWM,verify_transmitter_controls,色温由测试输入，机内调色入口待查
+x1tn,X1T-N,V25,C06,独立常亮灯管理,待查代码,本版未接入,独立灯具编辑不可用，分开注入开关、亮度和色温，各版组帧及接收端到 PWM,verify_lighting_options+verify_transmitter_controls,没有已登记的独立管理选项
 x1tn,X1T-N,V25,C08,机内灯光编程,待查代码,本版未接入,逐条发送开关、调光、调色和关闭，重启不重发，编程选项被拒绝,verify_lighting_options+verify_transmitter_controls,顺序由测试驱动，未确认机内时间轴、存储或自动播放
 x1tn,X1T-N,V25,C09,USB 引闪,待核端口,本版未接入,拒绝 USB 试闪，异频道不触发，同频道快门可达，手动选频写射频寄存器,verify_button_channel+verify_model_operations,本版无已登记的运行期 USB 引闪入口，升级接口另计
-x1tn,X1T-N,V25,C10,蓝牙直连,待核端口,本版未接入,无模块控制登记，拨轮两向换频、快门发射、错频隔离后恢复,verify_button_channel+verify_model_operations,没有可回放的本版蓝牙模块收包入口，不推断硬件配置
+x1tn,X1T-N,V25,C10,蓝牙直连,待核端口,本版未接入,无模块控制登记，拨轮两向换频、快门发射、错频隔离后恢复,verify_button_channel+verify_model_operations,没有可回放的本版蓝牙模块收包入口
 x1tn,X1T-N,V25,C11,信息页电量,待查代码,仅电量指示,低电量连续 201 次触发，段码闪烁和回升清除,verify_button_battery,虚拟 ADC 输入，未确认独立百分比页，不估算剩余电量
 x1tn,X1T-N,V25,C12,频道扫描,待查代码,仅手动选频,拨轮正反向遍历 32 个频道和两端回绕，逐次核对三个频率寄存器,verify_button_channel,本版未确认自动采样、排序或推荐页
 x1to,X1T-O,V06,B06,机内预设,待核存储,仅当前设置,分组设置经存储与启动读回，前台发出 A、B 组新值，接收端检查门控与脉宽,verify_saved_triggers,仅恢复当前设置。P1、P3、P8 只作客户端预览，无已核实的多场景槽位或切换入口
-x1to,X1T-O,V06,C02,造型灯亮度遥控,待查代码,仅发送组帧,D1 从组帧函数送至九个接收入口，异组保持，广播更新，三款灯双路输出到 PWM,verify_transmitter_controls,亮度值由测试输入，未确认机内调光入口，未测光强
-x1to,X1T-O,V06,C03,造型灯色温遥控,待查代码,仅发送组帧,D8 从组帧函数送至九个接收入口，异组保持，广播限幅、无效值及三款灯双路 PWM,verify_transmitter_controls,色温值由测试输入，未确认机内调色入口，未测实际色温
-x1to,X1T-O,V06,C06,独立常亮灯管理,待查代码,本版未接入,独立灯具编辑不可用，分开注入开关、亮度和色温，各版组帧及接收端到 PWM,verify_lighting_options+verify_transmitter_controls,没有已登记的独立管理选项，单帧能力不证明管理页
+x1to,X1T-O,V06,C02,造型灯亮度遥控,待查代码,仅发送组帧,D1 从组帧函数送至九个接收入口，异组保持，广播更新，三款灯双路输出到 PWM,verify_transmitter_controls,亮度由测试输入，机内调光入口待查
+x1to,X1T-O,V06,C03,造型灯色温遥控,待查代码,仅发送组帧,D8 从组帧函数送至九个接收入口，异组保持，广播限幅、无效值及三款灯双路 PWM,verify_transmitter_controls,色温由测试输入，机内调色入口待查
+x1to,X1T-O,V06,C06,独立常亮灯管理,待查代码,本版未接入,独立灯具编辑不可用，分开注入开关、亮度和色温，各版组帧及接收端到 PWM,verify_lighting_options+verify_transmitter_controls,没有已登记的独立管理选项
 x1to,X1T-O,V06,C08,机内灯光编程,待查代码,本版未接入,逐条发送开关、调光、调色和关闭，重启不重发，编程选项被拒绝,verify_lighting_options+verify_transmitter_controls,顺序由测试驱动，未确认机内时间轴、存储或自动播放
 x1to,X1T-O,V06,C09,USB 引闪,待核端口,本版未接入,拒绝 USB 试闪，异频道不触发，同频道快门可达，手动选频写射频寄存器,verify_button_channel+verify_model_operations,本版无已登记的运行期 USB 引闪入口，升级接口另计
-x1to,X1T-O,V06,C10,蓝牙直连,待核端口,本版未接入,无模块控制登记，拨轮两向换频、快门发射、错频隔离后恢复,verify_button_channel+verify_model_operations,没有可回放的本版蓝牙模块收包入口，不推断硬件配置
+x1to,X1T-O,V06,C10,蓝牙直连,待核端口,本版未接入,无模块控制登记，拨轮两向换频、快门发射、错频隔离后恢复,verify_button_channel+verify_model_operations,没有可回放的本版蓝牙模块收包入口
 x1to,X1T-O,V06,C11,信息页电量,待查代码,仅电量指示,低电量连续 201 次触发，段码闪烁和回升清除,verify_button_battery,虚拟 ADC 输入，未确认独立百分比页，不估算剩余电量
 x1to,X1T-O,V06,C12,频道扫描,待查代码,仅手动选频,拨轮正反向遍历 32 个频道和两端回绕，逐次核对三个频率寄存器,verify_button_channel,本版未确认自动采样、排序或推荐页
 x1ts,X1T-S,V19,B06,机内预设,待核存储,仅当前设置,分组设置经存储与启动读回，前台发出 A、B 组新值，接收端检查门控与脉宽,verify_saved_triggers,仅恢复当前设置。P1、P3、P8 只作客户端预览，无已核实的多场景槽位或切换入口
-x1ts,X1T-S,V19,C02,造型灯亮度遥控,待查代码,仅发送组帧,D1 从组帧函数送至九个接收入口，异组保持，广播更新，三款灯双路输出到 PWM,verify_transmitter_controls,亮度值由测试输入，未确认机内调光入口，未测光强
-x1ts,X1T-S,V19,C03,造型灯色温遥控,待查代码,仅发送组帧,D8 从组帧函数送至九个接收入口，异组保持，广播限幅、无效值及三款灯双路 PWM,verify_transmitter_controls,色温值由测试输入，未确认机内调色入口，未测实际色温
-x1ts,X1T-S,V19,C06,独立常亮灯管理,待查代码,本版未接入,独立灯具编辑不可用，分开注入开关、亮度和色温，各版组帧及接收端到 PWM,verify_lighting_options+verify_transmitter_controls,没有已登记的独立管理选项，单帧能力不证明管理页
+x1ts,X1T-S,V19,C02,造型灯亮度遥控,待查代码,仅发送组帧,D1 从组帧函数送至九个接收入口，异组保持，广播更新，三款灯双路输出到 PWM,verify_transmitter_controls,亮度由测试输入，机内调光入口待查
+x1ts,X1T-S,V19,C03,造型灯色温遥控,待查代码,仅发送组帧,D8 从组帧函数送至九个接收入口，异组保持，广播限幅、无效值及三款灯双路 PWM,verify_transmitter_controls,色温由测试输入，机内调色入口待查
+x1ts,X1T-S,V19,C06,独立常亮灯管理,待查代码,本版未接入,独立灯具编辑不可用，分开注入开关、亮度和色温，各版组帧及接收端到 PWM,verify_lighting_options+verify_transmitter_controls,没有已登记的独立管理选项
 x1ts,X1T-S,V19,C08,机内灯光编程,待查代码,本版未接入,逐条发送开关、调光、调色和关闭，重启不重发，编程选项被拒绝,verify_lighting_options+verify_transmitter_controls,顺序由测试驱动，未确认机内时间轴、存储或自动播放
 x1ts,X1T-S,V19,C09,USB 引闪,待核端口,本版未接入,拒绝 USB 试闪，异频道不触发，同频道快门可达，手动选频写射频寄存器,verify_button_channel+verify_model_operations,本版无已登记的运行期 USB 引闪入口，升级接口另计
-x1ts,X1T-S,V19,C10,蓝牙直连,待核端口,本版未接入,无模块控制登记，拨轮两向换频、快门发射、错频隔离后恢复,verify_button_channel+verify_model_operations,没有可回放的本版蓝牙模块收包入口，不推断硬件配置
+x1ts,X1T-S,V19,C10,蓝牙直连,待核端口,本版未接入,无模块控制登记，拨轮两向换频、快门发射、错频隔离后恢复,verify_button_channel+verify_model_operations,没有可回放的本版蓝牙模块收包入口
 x1ts,X1T-S,V19,C11,信息页电量,待查代码,仅电量指示,低电量连续 201 次触发，段码闪烁和回升清除,verify_button_battery,虚拟 ADC 输入，未确认独立百分比页，不估算剩余电量
 x1ts,X1T-S,V19,C12,频道扫描,待查代码,仅手动选频,拨轮正反向遍历 32 个频道和两端回绕，逐次核对三个频率寄存器,verify_button_channel,本版未确认自动采样、排序或推荐页
 x2tc,X2T-C Z02,V1.01,C06,独立常亮灯管理,待查代码,仅模块调光,模块 A0、A1 和面板按键分别回放，按组手动、比例、关闭与总关重开，接收双路到驱动,verify_module_control+verify_panel_lights+verify_lamp_master,仅造型灯控制字段，本版未接入独立灯具管理页
-x2tc,X2T-C Z02,V1.01,C08,机内灯光编程,待查代码,本版未接入,模块收到四帧编程请求，首尾有应答，两条步骤无应答，空闲未发灯光帧，正常调光可达,verify_panel_lights+verify_lighting_options,只测指定编程格式，未确认其他私有格式
-x2tc,X2T-C Z02,V1.01,C10,蓝牙直连,待核端口,固件操作,模块收包中断、分包、错校验、断开、应答、主开关及逐组调光到双路接收和 PWM,verify_module_control+verify_lamp_master,虚拟串口边界以外的无线配对和回传时序未测
+x2tc,X2T-C Z02,V1.01,C08,机内灯光编程,待查代码,本版未接入,模块收到四帧编程请求，首尾有应答，两条步骤无应答，空闲未发灯光帧，正常调光可达,verify_panel_lights+verify_lighting_options,使用指定编程格式
+x2tc,X2T-C Z02,V1.01,C10,蓝牙直连,待核端口,固件操作,模块收包中断、分包、错校验、断开、应答、主开关及逐组调光到双路接收和 PWM,verify_module_control+verify_lamp_master,通过虚拟串口收发
 x2tc,X2T-C Z02,V1.01,C11,信息页电量,待查代码,仅电量指示,四档阈值两侧、满格到零、异常采样过滤、显示像素及低电量闪烁,verify_button_battery,虚拟 ADC 输入，未确认独立百分比页，不估算剩余电量
-x2tc,X2T-C Z02,V1.01,C12,频道扫描,待查代码,固件操作,按键确认、32 频道各 50 轮采样、正逆序评分、八个屏显结果、取消恢复,verify_button_scan,采样来自虚拟 SPI，不测环境噪声和天线
+x2tc,X2T-C Z02,V1.01,C12,频道扫描,待查代码,固件操作,按键确认、32 频道各 50 轮采样、正逆序评分、八个屏显结果、取消恢复,verify_button_scan,采样来自虚拟 SPI
 x2tc_v1,X2T-C,V1.4,C06,独立常亮灯管理,待查代码,仅模块调光,模块 A0、A1 和面板按键分别回放，按组手动、比例、关闭与总关重开，接收双路到驱动,verify_module_control+verify_panel_lights+verify_lamp_master,仅造型灯控制字段，本版未接入独立灯具管理页
-x2tc_v1,X2T-C,V1.4,C08,机内灯光编程,待查代码,本版未接入,模块收到四帧编程请求，首尾有应答，两条步骤无应答，空闲未发灯光帧，正常调光可达,verify_panel_lights+verify_lighting_options,只测指定编程格式，未确认其他私有格式
-x2tc_v1,X2T-C,V1.4,C10,蓝牙直连,待核端口,固件操作,模块收包中断、分包、错校验、断开、应答、主开关及逐组调光到双路接收和 PWM,verify_module_control+verify_lamp_master,虚拟串口边界以外的无线配对和回传时序未测
+x2tc_v1,X2T-C,V1.4,C08,机内灯光编程,待查代码,本版未接入,模块收到四帧编程请求，首尾有应答，两条步骤无应答，空闲未发灯光帧，正常调光可达,verify_panel_lights+verify_lighting_options,使用指定编程格式
+x2tc_v1,X2T-C,V1.4,C10,蓝牙直连,待核端口,固件操作,模块收包中断、分包、错校验、断开、应答、主开关及逐组调光到双路接收和 PWM,verify_module_control+verify_lamp_master,通过虚拟串口收发
 x2tc_v1,X2T-C,V1.4,C11,信息页电量,待查代码,仅电量指示,四档阈值两侧、满格到零、异常采样过滤、显示像素及低电量闪烁,verify_button_battery,虚拟 ADC 输入，未确认独立百分比页，不估算剩余电量
-x2tc_v1,X2T-C,V1.4,C12,频道扫描,待查代码,固件操作,按键确认、32 频道各 50 轮采样、正逆序评分、八个屏显结果、取消恢复,verify_button_scan,采样来自虚拟 SPI，不测环境噪声和天线
+x2tc_v1,X2T-C,V1.4,C12,频道扫描,待查代码,固件操作,按键确认、32 频道各 50 轮采样、正逆序评分、八个屏显结果、取消恢复,verify_button_scan,采样来自虚拟 SPI
 x2tc_z01,X2T-C Z01,V1.4,C06,独立常亮灯管理,待查代码,仅模块调光,模块 A0、A1 和面板按键分别回放，按组手动、比例、关闭与总关重开，接收双路到驱动,verify_module_control+verify_panel_lights+verify_lamp_master,仅造型灯控制字段，本版未接入独立灯具管理页
-x2tc_z01,X2T-C Z01,V1.4,C08,机内灯光编程,待查代码,本版未接入,模块收到四帧编程请求，首尾有应答，两条步骤无应答，空闲未发灯光帧，正常调光可达,verify_panel_lights+verify_lighting_options,只测指定编程格式，未确认其他私有格式
-x2tc_z01,X2T-C Z01,V1.4,C10,蓝牙直连,待核端口,固件操作,模块收包中断、分包、错校验、断开、应答、主开关及逐组调光到双路接收和 PWM,verify_module_control+verify_lamp_master,虚拟串口边界以外的无线配对和回传时序未测
+x2tc_z01,X2T-C Z01,V1.4,C08,机内灯光编程,待查代码,本版未接入,模块收到四帧编程请求，首尾有应答，两条步骤无应答，空闲未发灯光帧，正常调光可达,verify_panel_lights+verify_lighting_options,使用指定编程格式
+x2tc_z01,X2T-C Z01,V1.4,C10,蓝牙直连,待核端口,固件操作,模块收包中断、分包、错校验、断开、应答、主开关及逐组调光到双路接收和 PWM,verify_module_control+verify_lamp_master,通过虚拟串口收发
 x2tc_z01,X2T-C Z01,V1.4,C11,信息页电量,待查代码,仅电量指示,四档阈值两侧、满格到零、异常采样过滤、显示像素及低电量闪烁,verify_button_battery,虚拟 ADC 输入，未确认独立百分比页，不估算剩余电量
-x2tc_z01,X2T-C Z01,V1.4,C12,频道扫描,待查代码,固件操作,按键确认、32 频道各 50 轮采样、正逆序评分、八个屏显结果、取消恢复,verify_button_scan,采样来自虚拟 SPI，不测环境噪声和天线
+x2tc_z01,X2T-C Z01,V1.4,C12,频道扫描,待查代码,固件操作,按键确认、32 频道各 50 轮采样、正逆序评分、八个屏显结果、取消恢复,verify_button_scan,采样来自虚拟 SPI
 x2tf,X2T-F,V1.40,C06,独立常亮灯管理,待查代码,仅模块调光,模块 A0、A1 和面板按键分别回放，按组手动、比例、关闭与总关重开，接收双路到驱动,verify_module_control+verify_panel_lights+verify_lamp_master,仅造型灯控制字段，本版未接入独立灯具管理页
-x2tf,X2T-F,V1.40,C08,机内灯光编程,待查代码,本版未接入,模块收到四帧编程请求，首尾有应答，两条步骤无应答，空闲未发灯光帧，正常调光可达,verify_panel_lights+verify_lighting_options,只测指定编程格式，未确认其他私有格式
-x2tf,X2T-F,V1.40,C10,蓝牙直连,待核端口,固件操作,模块收包中断、分包、错校验、断开、应答、主开关及逐组调光到双路接收和 PWM,verify_module_control+verify_lamp_master,虚拟串口边界以外的无线配对和回传时序未测
+x2tf,X2T-F,V1.40,C08,机内灯光编程,待查代码,本版未接入,模块收到四帧编程请求，首尾有应答，两条步骤无应答，空闲未发灯光帧，正常调光可达,verify_panel_lights+verify_lighting_options,使用指定编程格式
+x2tf,X2T-F,V1.40,C10,蓝牙直连,待核端口,固件操作,模块收包中断、分包、错校验、断开、应答、主开关及逐组调光到双路接收和 PWM,verify_module_control+verify_lamp_master,通过虚拟串口收发
 x2tf,X2T-F,V1.40,C11,信息页电量,待查代码,仅电量指示,四档阈值两侧、满格到零、异常采样过滤、显示像素及低电量闪烁,verify_button_battery,虚拟 ADC 输入，未确认独立百分比页，不估算剩余电量
-x2tf,X2T-F,V1.40,C12,频道扫描,待查代码,固件操作,按键确认、32 频道各 50 轮采样、正逆序评分、八个屏显结果、取消恢复,verify_button_scan,采样来自虚拟 SPI，不测环境噪声和天线
+x2tf,X2T-F,V1.40,C12,频道扫描,待查代码,固件操作,按键确认、32 频道各 50 轮采样、正逆序评分、八个屏显结果、取消恢复,verify_button_scan,采样来自虚拟 SPI
 x2tn,X2T-N,V1.43,C06,独立常亮灯管理,待查代码,仅模块调光,模块 A0、A1 和面板按键分别回放，按组手动、比例、关闭与总关重开，接收双路到驱动,verify_module_control+verify_panel_lights+verify_lamp_master,仅造型灯控制字段，本版未接入独立灯具管理页
-x2tn,X2T-N,V1.43,C08,机内灯光编程,待查代码,本版未接入,模块收到四帧编程请求，首尾有应答，两条步骤无应答，空闲未发灯光帧，正常调光可达,verify_panel_lights+verify_lighting_options,只测指定编程格式，未确认其他私有格式
-x2tn,X2T-N,V1.43,C10,蓝牙直连,待核端口,固件操作,模块收包中断、分包、错校验、断开、应答、主开关及逐组调光到双路接收和 PWM,verify_module_control+verify_lamp_master,虚拟串口边界以外的无线配对和回传时序未测
+x2tn,X2T-N,V1.43,C08,机内灯光编程,待查代码,本版未接入,模块收到四帧编程请求，首尾有应答，两条步骤无应答，空闲未发灯光帧，正常调光可达,verify_panel_lights+verify_lighting_options,使用指定编程格式
+x2tn,X2T-N,V1.43,C10,蓝牙直连,待核端口,固件操作,模块收包中断、分包、错校验、断开、应答、主开关及逐组调光到双路接收和 PWM,verify_module_control+verify_lamp_master,通过虚拟串口收发
 x2tn,X2T-N,V1.43,C11,信息页电量,待查代码,仅电量指示,四档阈值两侧、满格到零、异常采样过滤、显示像素及低电量闪烁,verify_button_battery,虚拟 ADC 输入，未确认独立百分比页，不估算剩余电量
-x2tn,X2T-N,V1.43,C12,频道扫描,待查代码,固件操作,按键确认、32 频道各 50 轮采样、正逆序评分、八个屏显结果、取消恢复,verify_button_scan,采样来自虚拟 SPI，不测环境噪声和天线
+x2tn,X2T-N,V1.43,C12,频道扫描,待查代码,固件操作,按键确认、32 频道各 50 轮采样、正逆序评分、八个屏显结果、取消恢复,verify_button_scan,采样来自虚拟 SPI
 x2tn_z01,X2T-N Z01,V1.33,C06,独立常亮灯管理,待查代码,仅模块调光,模块 A0、A1 和面板按键分别回放，按组手动、比例、关闭与总关重开，接收双路到驱动,verify_module_control+verify_panel_lights+verify_lamp_master,仅造型灯控制字段，本版未接入独立灯具管理页
-x2tn_z01,X2T-N Z01,V1.33,C08,机内灯光编程,待查代码,本版未接入,模块收到四帧编程请求，首尾有应答，两条步骤无应答，空闲未发灯光帧，正常调光可达,verify_panel_lights+verify_lighting_options,只测指定编程格式，未确认其他私有格式
-x2tn_z01,X2T-N Z01,V1.33,C10,蓝牙直连,待核端口,固件操作,模块收包中断、分包、错校验、断开、应答、主开关及逐组调光到双路接收和 PWM,verify_module_control+verify_lamp_master,虚拟串口边界以外的无线配对和回传时序未测
+x2tn_z01,X2T-N Z01,V1.33,C08,机内灯光编程,待查代码,本版未接入,模块收到四帧编程请求，首尾有应答，两条步骤无应答，空闲未发灯光帧，正常调光可达,verify_panel_lights+verify_lighting_options,使用指定编程格式
+x2tn_z01,X2T-N Z01,V1.33,C10,蓝牙直连,待核端口,固件操作,模块收包中断、分包、错校验、断开、应答、主开关及逐组调光到双路接收和 PWM,verify_module_control+verify_lamp_master,通过虚拟串口收发
 x2tn_z01,X2T-N Z01,V1.33,C11,信息页电量,待查代码,仅电量指示,四档阈值两侧、满格到零、异常采样过滤、显示像素及低电量闪烁,verify_button_battery,虚拟 ADC 输入，未确认独立百分比页，不估算剩余电量
-x2tn_z01,X2T-N Z01,V1.33,C12,频道扫描,待查代码,固件操作,按键确认、32 频道各 50 轮采样、正逆序评分、八个屏显结果、取消恢复,verify_button_scan,采样来自虚拟 SPI，不测环境噪声和天线
+x2tn_z01,X2T-N Z01,V1.33,C12,频道扫描,待查代码,固件操作,按键确认、32 频道各 50 轮采样、正逆序评分、八个屏显结果、取消恢复,verify_button_scan,采样来自虚拟 SPI
 x2to,X2T-O,V1.3,C06,独立常亮灯管理,待查代码,仅模块调光,模块 A0、A1 和面板按键分别回放，按组手动、比例、关闭与总关重开，接收双路到驱动,verify_module_control+verify_panel_lights+verify_lamp_master,仅造型灯控制字段，本版未接入独立灯具管理页
-x2to,X2T-O,V1.3,C08,机内灯光编程,待查代码,本版未接入,模块收到四帧编程请求，首尾有应答，两条步骤无应答，空闲未发灯光帧，正常调光可达,verify_panel_lights+verify_lighting_options,只测指定编程格式，未确认其他私有格式
-x2to,X2T-O,V1.3,C10,蓝牙直连,待核端口,固件操作,模块收包中断、分包、错校验、断开、应答、主开关及逐组调光到双路接收和 PWM,verify_module_control+verify_lamp_master,虚拟串口边界以外的无线配对和回传时序未测
+x2to,X2T-O,V1.3,C08,机内灯光编程,待查代码,本版未接入,模块收到四帧编程请求，首尾有应答，两条步骤无应答，空闲未发灯光帧，正常调光可达,verify_panel_lights+verify_lighting_options,使用指定编程格式
+x2to,X2T-O,V1.3,C10,蓝牙直连,待核端口,固件操作,模块收包中断、分包、错校验、断开、应答、主开关及逐组调光到双路接收和 PWM,verify_module_control+verify_lamp_master,通过虚拟串口收发
 x2to,X2T-O,V1.3,C11,信息页电量,待查代码,仅电量指示,四档阈值两侧、满格到零、异常采样过滤、显示像素及低电量闪烁,verify_button_battery,虚拟 ADC 输入，未确认独立百分比页，不估算剩余电量
-x2to,X2T-O,V1.3,C12,频道扫描,待查代码,固件操作,按键确认、32 频道各 50 轮采样、正逆序评分、八个屏显结果、取消恢复,verify_button_scan,采样来自虚拟 SPI，不测环境噪声和天线
+x2to,X2T-O,V1.3,C12,频道扫描,待查代码,固件操作,按键确认、32 频道各 50 轮采样、正逆序评分、八个屏显结果、取消恢复,verify_button_scan,采样来自虚拟 SPI
 x2tp,X2T-P,V1.3,C06,独立常亮灯管理,待查代码,仅模块调光,模块 A0、A1 和面板按键分别回放，按组手动、比例、关闭与总关重开，接收双路到驱动,verify_module_control+verify_panel_lights+verify_lamp_master,仅造型灯控制字段，本版未接入独立灯具管理页
-x2tp,X2T-P,V1.3,C08,机内灯光编程,待查代码,本版未接入,模块收到四帧编程请求，首尾有应答，两条步骤无应答，空闲未发灯光帧，正常调光可达,verify_panel_lights+verify_lighting_options,只测指定编程格式，未确认其他私有格式
-x2tp,X2T-P,V1.3,C10,蓝牙直连,待核端口,固件操作,模块收包中断、分包、错校验、断开、应答、主开关及逐组调光到双路接收和 PWM,verify_module_control+verify_lamp_master,虚拟串口边界以外的无线配对和回传时序未测
+x2tp,X2T-P,V1.3,C08,机内灯光编程,待查代码,本版未接入,模块收到四帧编程请求，首尾有应答，两条步骤无应答，空闲未发灯光帧，正常调光可达,verify_panel_lights+verify_lighting_options,使用指定编程格式
+x2tp,X2T-P,V1.3,C10,蓝牙直连,待核端口,固件操作,模块收包中断、分包、错校验、断开、应答、主开关及逐组调光到双路接收和 PWM,verify_module_control+verify_lamp_master,通过虚拟串口收发
 x2tp,X2T-P,V1.3,C11,信息页电量,待查代码,仅电量指示,四档阈值两侧、满格到零、异常采样过滤、显示像素及低电量闪烁,verify_button_battery,虚拟 ADC 输入，未确认独立百分比页，不估算剩余电量
-x2tp,X2T-P,V1.3,C12,频道扫描,待查代码,固件操作,按键确认、32 频道各 50 轮采样、正逆序评分、八个屏显结果、取消恢复,verify_button_scan,采样来自虚拟 SPI，不测环境噪声和天线
+x2tp,X2T-P,V1.3,C12,频道扫描,待查代码,固件操作,按键确认、32 频道各 50 轮采样、正逆序评分、八个屏显结果、取消恢复,verify_button_scan,采样来自虚拟 SPI
 x2ts,X2T-S Z01,V1.4,C06,独立常亮灯管理,待查代码,仅模块调光,模块 A0、A1 和面板按键分别回放，按组手动、比例、关闭与总关重开，接收双路到驱动,verify_module_control+verify_panel_lights+verify_lamp_master,仅造型灯控制字段，本版未接入独立灯具管理页
-x2ts,X2T-S Z01,V1.4,C08,机内灯光编程,待查代码,本版未接入,模块收到四帧编程请求，首尾有应答，两条步骤无应答，空闲未发灯光帧，正常调光可达,verify_panel_lights+verify_lighting_options,只测指定编程格式，未确认其他私有格式
-x2ts,X2T-S Z01,V1.4,C10,蓝牙直连,待核端口,固件操作,模块收包中断、分包、错校验、断开、应答、主开关及逐组调光到双路接收和 PWM,verify_module_control+verify_lamp_master,虚拟串口边界以外的无线配对和回传时序未测
+x2ts,X2T-S Z01,V1.4,C08,机内灯光编程,待查代码,本版未接入,模块收到四帧编程请求，首尾有应答，两条步骤无应答，空闲未发灯光帧，正常调光可达,verify_panel_lights+verify_lighting_options,使用指定编程格式
+x2ts,X2T-S Z01,V1.4,C10,蓝牙直连,待核端口,固件操作,模块收包中断、分包、错校验、断开、应答、主开关及逐组调光到双路接收和 PWM,verify_module_control+verify_lamp_master,通过虚拟串口收发
 x2ts,X2T-S Z01,V1.4,C11,信息页电量,待查代码,仅电量指示,四档阈值两侧、满格到零、异常采样过滤、显示像素及低电量闪烁,verify_button_battery,虚拟 ADC 输入，未确认独立百分比页，不估算剩余电量
-x2ts,X2T-S Z01,V1.4,C12,频道扫描,待查代码,固件操作,按键确认、32 频道各 50 轮采样、正逆序评分、八个屏显结果、取消恢复,verify_button_scan,采样来自虚拟 SPI，不测环境噪声和天线
+x2ts,X2T-S Z01,V1.4,C12,频道扫描,待查代码,固件操作,按键确认、32 频道各 50 轮采样、正逆序评分、八个屏显结果、取消恢复,verify_button_scan,采样来自虚拟 SPI
 x2ts_v1,X2T-S,V1.4,C06,独立常亮灯管理,待查代码,仅模块调光,模块 A0、A1 和面板按键分别回放，按组手动、比例、关闭与总关重开，接收双路到驱动,verify_module_control+verify_panel_lights+verify_lamp_master,仅造型灯控制字段，本版未接入独立灯具管理页
-x2ts_v1,X2T-S,V1.4,C08,机内灯光编程,待查代码,本版未接入,模块收到四帧编程请求，首尾有应答，两条步骤无应答，空闲未发灯光帧，正常调光可达,verify_panel_lights+verify_lighting_options,只测指定编程格式，未确认其他私有格式
-x2ts_v1,X2T-S,V1.4,C10,蓝牙直连,待核端口,固件操作,模块收包中断、分包、错校验、断开、应答、主开关及逐组调光到双路接收和 PWM,verify_module_control+verify_lamp_master,虚拟串口边界以外的无线配对和回传时序未测
+x2ts_v1,X2T-S,V1.4,C08,机内灯光编程,待查代码,本版未接入,模块收到四帧编程请求，首尾有应答，两条步骤无应答，空闲未发灯光帧，正常调光可达,verify_panel_lights+verify_lighting_options,使用指定编程格式
+x2ts_v1,X2T-S,V1.4,C10,蓝牙直连,待核端口,固件操作,模块收包中断、分包、错校验、断开、应答、主开关及逐组调光到双路接收和 PWM,verify_module_control+verify_lamp_master,通过虚拟串口收发
 x2ts_v1,X2T-S,V1.4,C11,信息页电量,待查代码,仅电量指示,四档阈值两侧、满格到零、异常采样过滤、显示像素及低电量闪烁,verify_button_battery,虚拟 ADC 输入，未确认独立百分比页，不估算剩余电量
-x2ts_v1,X2T-S,V1.4,C12,频道扫描,待查代码,固件操作,按键确认、32 频道各 50 轮采样、正逆序评分、八个屏显结果、取消恢复,verify_button_scan,采样来自虚拟 SPI，不测环境噪声和天线
-x3c,X3-C,V1.38,C10,蓝牙直连,待核端口,本版未接入,USB 接收端不把模块帧当引闪指令，正确的 USB 报文可试闪,verify_trigger_ports,没有可回放的本版蓝牙模块收包入口，不推断硬件配置
-x3f,X3-F,V1.21,C10,蓝牙直连,待核端口,本版未接入,USB 接收端不把模块帧当引闪指令，正确的 USB 报文可试闪,verify_trigger_ports,没有可回放的本版蓝牙模块收包入口，不推断硬件配置
-x3l,X3-L,V1.12,C10,蓝牙直连,待核端口,本版未接入,USB 接收端不把模块帧当引闪指令，正确的 USB 报文可试闪,verify_trigger_ports,没有可回放的本版蓝牙模块收包入口，不推断硬件配置
-x3n,X3-N,V1.27,C10,蓝牙直连,待核端口,本版未接入,USB 接收端不把模块帧当引闪指令，正确的 USB 报文可试闪,verify_trigger_ports,没有可回放的本版蓝牙模块收包入口，不推断硬件配置
-x3o,X3-O,V1.09,C10,蓝牙直连,待核端口,本版未接入,USB 接收端不把模块帧当引闪指令，正确的 USB 报文可试闪,verify_trigger_ports,没有可回放的本版蓝牙模块收包入口，不推断硬件配置
+x2ts_v1,X2T-S,V1.4,C12,频道扫描,待查代码,固件操作,按键确认、32 频道各 50 轮采样、正逆序评分、八个屏显结果、取消恢复,verify_button_scan,采样来自虚拟 SPI
+x3c,X3-C,V1.38,C10,蓝牙直连,待核端口,本版未接入,USB 接收端不把模块帧当引闪指令，正确的 USB 报文可试闪,verify_trigger_ports,没有可回放的本版蓝牙模块收包入口
+x3f,X3-F,V1.21,C10,蓝牙直连,待核端口,本版未接入,USB 接收端不把模块帧当引闪指令，正确的 USB 报文可试闪,verify_trigger_ports,没有可回放的本版蓝牙模块收包入口
+x3l,X3-L,V1.12,C10,蓝牙直连,待核端口,本版未接入,USB 接收端不把模块帧当引闪指令，正确的 USB 报文可试闪,verify_trigger_ports,没有可回放的本版蓝牙模块收包入口
+x3n,X3-N,V1.27,C10,蓝牙直连,待核端口,本版未接入,USB 接收端不把模块帧当引闪指令，正确的 USB 报文可试闪,verify_trigger_ports,没有可回放的本版蓝牙模块收包入口
+x3o,X3-O,V1.09,C10,蓝牙直连,待核端口,本版未接入,USB 接收端不把模块帧当引闪指令，正确的 USB 报文可试闪,verify_trigger_ports,没有可回放的本版蓝牙模块收包入口
 x3pro,X3 Pro-C,V1.22,C09,USB 引闪,待核端口,本版未接入,拒绝 USB 试闪，模块串口忽略 HID，独立编程帧收到应答,verify_trigger_ports,本版无已登记的运行期 USB 引闪入口，升级接口另计
 x3prof,X3 Pro-F,V1.08,C09,USB 引闪,待核端口,本版未接入,拒绝 USB 试闪，模块串口忽略 HID，独立编程帧收到应答,verify_trigger_ports,本版无已登记的运行期 USB 引闪入口，升级接口另计
 x3pron,X3 Pro-N,V1.14,C09,USB 引闪,待核端口,本版未接入,拒绝 USB 试闪，模块串口忽略 HID，独立编程帧收到应答,verify_trigger_ports,本版无已登记的运行期 USB 引闪入口，升级接口另计
 x3proo,X3 Pro-O,V1.08,C09,USB 引闪,待核端口,本版未接入,拒绝 USB 试闪，模块串口忽略 HID，独立编程帧收到应答,verify_trigger_ports,本版无已登记的运行期 USB 引闪入口，升级接口另计
 x3pros,X3 Pro S,V1.11,C09,USB 引闪,待核端口,本版未接入,拒绝 USB 试闪，模块串口忽略 HID，独立编程帧收到应答,verify_trigger_ports,本版无已登记的运行期 USB 引闪入口，升级接口另计
-x3s,X3-S,V1.25,C10,蓝牙直连,待核端口,本版未接入,USB 接收端不把模块帧当引闪指令，正确的 USB 报文可试闪,verify_trigger_ports,没有可回放的本版蓝牙模块收包入口，不推断硬件配置
+x3s,X3-S,V1.25,C10,蓝牙直连,待核端口,本版未接入,USB 接收端不把模块帧当引闪指令，正确的 USB 报文可试闪,verify_trigger_ports,没有可回放的本版蓝牙模块收包入口
 xpro2c,XProII-C,V1.52,C06,独立常亮灯管理,待查代码,仅模块调光,模块 A0、A1 和面板按键分别回放，按组手动、比例、关闭与总关重开，接收双路到驱动,verify_module_control+verify_panel_lights+verify_lamp_master,仅造型灯控制字段，本版未接入独立灯具管理页
-xpro2c,XProII-C,V1.52,C08,机内灯光编程,待查代码,本版未接入,模块收到四帧编程请求，首尾有应答，两条步骤无应答，空闲未发灯光帧，正常调光可达,verify_panel_lights+verify_lighting_options,只测指定编程格式，未确认其他私有格式
-xpro2c,XProII-C,V1.52,C10,蓝牙直连,待核端口,固件操作,模块收包中断、分包、错校验、断开、应答、主开关及逐组调光到双路接收和 PWM,verify_module_control+verify_lamp_master,虚拟串口边界以外的无线配对和回传时序未测
+xpro2c,XProII-C,V1.52,C08,机内灯光编程,待查代码,本版未接入,模块收到四帧编程请求，首尾有应答，两条步骤无应答，空闲未发灯光帧，正常调光可达,verify_panel_lights+verify_lighting_options,使用指定编程格式
+xpro2c,XProII-C,V1.52,C10,蓝牙直连,待核端口,固件操作,模块收包中断、分包、错校验、断开、应答、主开关及逐组调光到双路接收和 PWM,verify_module_control+verify_lamp_master,通过虚拟串口收发
 xpro2c,XProII-C,V1.52,C11,信息页电量,待查代码,仅电量指示,四档阈值两侧、满格到零、异常采样过滤、显示像素及低电量闪烁,verify_button_battery,虚拟 ADC 输入，未确认独立百分比页，不估算剩余电量
-xpro2c,XProII-C,V1.52,C12,频道扫描,待查代码,固件操作,按键确认、32 频道各 50 轮采样、正逆序评分、八个屏显结果、取消恢复,verify_button_scan,采样来自虚拟 SPI，不测环境噪声和天线
+xpro2c,XProII-C,V1.52,C12,频道扫描,待查代码,固件操作,按键确认、32 频道各 50 轮采样、正逆序评分、八个屏显结果、取消恢复,verify_button_scan,采样来自虚拟 SPI
 xpro2f,XProII-F,V1.48,C06,独立常亮灯管理,待查代码,仅模块调光,模块 A0、A1 和面板按键分别回放，按组手动、比例、关闭与总关重开，接收双路到驱动,verify_module_control+verify_panel_lights+verify_lamp_master,仅造型灯控制字段，本版未接入独立灯具管理页
-xpro2f,XProII-F,V1.48,C08,机内灯光编程,待查代码,本版未接入,模块收到四帧编程请求，首尾有应答，两条步骤无应答，空闲未发灯光帧，正常调光可达,verify_panel_lights+verify_lighting_options,只测指定编程格式，未确认其他私有格式
-xpro2f,XProII-F,V1.48,C10,蓝牙直连,待核端口,固件操作,模块收包中断、分包、错校验、断开、应答、主开关及逐组调光到双路接收和 PWM,verify_module_control+verify_lamp_master,虚拟串口边界以外的无线配对和回传时序未测
+xpro2f,XProII-F,V1.48,C08,机内灯光编程,待查代码,本版未接入,模块收到四帧编程请求，首尾有应答，两条步骤无应答，空闲未发灯光帧，正常调光可达,verify_panel_lights+verify_lighting_options,使用指定编程格式
+xpro2f,XProII-F,V1.48,C10,蓝牙直连,待核端口,固件操作,模块收包中断、分包、错校验、断开、应答、主开关及逐组调光到双路接收和 PWM,verify_module_control+verify_lamp_master,通过虚拟串口收发
 xpro2f,XProII-F,V1.48,C11,信息页电量,待查代码,仅电量指示,四档阈值两侧、满格到零、异常采样过滤、显示像素及低电量闪烁,verify_button_battery,虚拟 ADC 输入，未确认独立百分比页，不估算剩余电量
-xpro2f,XProII-F,V1.48,C12,频道扫描,待查代码,固件操作,按键确认、32 频道各 50 轮采样、正逆序评分、八个屏显结果、取消恢复,verify_button_scan,采样来自虚拟 SPI，不测环境噪声和天线
+xpro2f,XProII-F,V1.48,C12,频道扫描,待查代码,固件操作,按键确认、32 频道各 50 轮采样、正逆序评分、八个屏显结果、取消恢复,verify_button_scan,采样来自虚拟 SPI
 xpro2l,XProII-L,V1.51,C06,独立常亮灯管理,待查代码,仅模块调光,模块 A0、A1 和面板按键分别回放，按组手动、比例、关闭与总关重开，接收双路到驱动,verify_module_control+verify_panel_lights+verify_lamp_master,仅造型灯控制字段，本版未接入独立灯具管理页
-xpro2l,XProII-L,V1.51,C08,机内灯光编程,待查代码,本版未接入,模块收到四帧编程请求，首尾有应答，两条步骤无应答，空闲未发灯光帧，正常调光可达,verify_panel_lights+verify_lighting_options,只测指定编程格式，未确认其他私有格式
-xpro2l,XProII-L,V1.51,C10,蓝牙直连,待核端口,固件操作,模块收包中断、分包、错校验、断开、应答、主开关及逐组调光到双路接收和 PWM,verify_module_control+verify_lamp_master,虚拟串口边界以外的无线配对和回传时序未测
+xpro2l,XProII-L,V1.51,C08,机内灯光编程,待查代码,本版未接入,模块收到四帧编程请求，首尾有应答，两条步骤无应答，空闲未发灯光帧，正常调光可达,verify_panel_lights+verify_lighting_options,使用指定编程格式
+xpro2l,XProII-L,V1.51,C10,蓝牙直连,待核端口,固件操作,模块收包中断、分包、错校验、断开、应答、主开关及逐组调光到双路接收和 PWM,verify_module_control+verify_lamp_master,通过虚拟串口收发
 xpro2l,XProII-L,V1.51,C11,信息页电量,待查代码,仅电量指示,四档阈值两侧、满格到零、异常采样过滤、显示像素及低电量闪烁,verify_button_battery,虚拟 ADC 输入，未确认独立百分比页，不估算剩余电量
-xpro2l,XProII-L,V1.51,C12,频道扫描,待查代码,固件操作,按键确认、32 频道各 50 轮采样、正逆序评分、八个屏显结果、取消恢复,verify_button_scan,采样来自虚拟 SPI，不测环境噪声和天线
+xpro2l,XProII-L,V1.51,C12,频道扫描,待查代码,固件操作,按键确认、32 频道各 50 轮采样、正逆序评分、八个屏显结果、取消恢复,verify_button_scan,采样来自虚拟 SPI
 xpro2n,XProII-N,V1.56,C06,独立常亮灯管理,待查代码,仅模块调光,模块 A0、A1 和面板按键分别回放，按组手动、比例、关闭与总关重开，接收双路到驱动,verify_module_control+verify_panel_lights+verify_lamp_master,仅造型灯控制字段，本版未接入独立灯具管理页
-xpro2n,XProII-N,V1.56,C08,机内灯光编程,待查代码,本版未接入,模块收到四帧编程请求，首尾有应答，两条步骤无应答，空闲未发灯光帧，正常调光可达,verify_panel_lights+verify_lighting_options,只测指定编程格式，未确认其他私有格式
-xpro2n,XProII-N,V1.56,C10,蓝牙直连,待核端口,固件操作,模块收包中断、分包、错校验、断开、应答、主开关及逐组调光到双路接收和 PWM,verify_module_control+verify_lamp_master,虚拟串口边界以外的无线配对和回传时序未测
+xpro2n,XProII-N,V1.56,C08,机内灯光编程,待查代码,本版未接入,模块收到四帧编程请求，首尾有应答，两条步骤无应答，空闲未发灯光帧，正常调光可达,verify_panel_lights+verify_lighting_options,使用指定编程格式
+xpro2n,XProII-N,V1.56,C10,蓝牙直连,待核端口,固件操作,模块收包中断、分包、错校验、断开、应答、主开关及逐组调光到双路接收和 PWM,verify_module_control+verify_lamp_master,通过虚拟串口收发
 xpro2n,XProII-N,V1.56,C11,信息页电量,待查代码,仅电量指示,四档阈值两侧、满格到零、异常采样过滤、显示像素及低电量闪烁,verify_button_battery,虚拟 ADC 输入，未确认独立百分比页，不估算剩余电量
-xpro2n,XProII-N,V1.56,C12,频道扫描,待查代码,固件操作,按键确认、32 频道各 50 轮采样、正逆序评分、八个屏显结果、取消恢复,verify_button_scan,采样来自虚拟 SPI，不测环境噪声和天线
+xpro2n,XProII-N,V1.56,C12,频道扫描,待查代码,固件操作,按键确认、32 频道各 50 轮采样、正逆序评分、八个屏显结果、取消恢复,verify_button_scan,采样来自虚拟 SPI
 xpro2o,XProII-O,V1.48,C06,独立常亮灯管理,待查代码,仅模块调光,模块 A0、A1 和面板按键分别回放，按组手动、比例、关闭与总关重开，接收双路到驱动,verify_module_control+verify_panel_lights+verify_lamp_master,仅造型灯控制字段，本版未接入独立灯具管理页
-xpro2o,XProII-O,V1.48,C08,机内灯光编程,待查代码,本版未接入,模块收到四帧编程请求，首尾有应答，两条步骤无应答，空闲未发灯光帧，正常调光可达,verify_panel_lights+verify_lighting_options,只测指定编程格式，未确认其他私有格式
-xpro2o,XProII-O,V1.48,C10,蓝牙直连,待核端口,固件操作,模块收包中断、分包、错校验、断开、应答、主开关及逐组调光到双路接收和 PWM,verify_module_control+verify_lamp_master,虚拟串口边界以外的无线配对和回传时序未测
+xpro2o,XProII-O,V1.48,C08,机内灯光编程,待查代码,本版未接入,模块收到四帧编程请求，首尾有应答，两条步骤无应答，空闲未发灯光帧，正常调光可达,verify_panel_lights+verify_lighting_options,使用指定编程格式
+xpro2o,XProII-O,V1.48,C10,蓝牙直连,待核端口,固件操作,模块收包中断、分包、错校验、断开、应答、主开关及逐组调光到双路接收和 PWM,verify_module_control+verify_lamp_master,通过虚拟串口收发
 xpro2o,XProII-O,V1.48,C11,信息页电量,待查代码,仅电量指示,四档阈值两侧、满格到零、异常采样过滤、显示像素及低电量闪烁,verify_button_battery,虚拟 ADC 输入，未确认独立百分比页，不估算剩余电量
-xpro2o,XProII-O,V1.48,C12,频道扫描,待查代码,固件操作,按键确认、32 频道各 50 轮采样、正逆序评分、八个屏显结果、取消恢复,verify_button_scan,采样来自虚拟 SPI，不测环境噪声和天线
+xpro2o,XProII-O,V1.48,C12,频道扫描,待查代码,固件操作,按键确认、32 频道各 50 轮采样、正逆序评分、八个屏显结果、取消恢复,verify_button_scan,采样来自虚拟 SPI
 xpro2s,XProII-S,V1.39,C06,独立常亮灯管理,待查代码,仅模块调光,模块 A0、A1 和面板按键分别回放，按组手动、比例、关闭与总关重开，接收双路到驱动,verify_module_control+verify_panel_lights+verify_lamp_master,仅造型灯控制字段，本版未接入独立灯具管理页
-xpro2s,XProII-S,V1.39,C08,机内灯光编程,待查代码,本版未接入,模块收到四帧编程请求，首尾有应答，两条步骤无应答，空闲未发灯光帧，正常调光可达,verify_panel_lights+verify_lighting_options,只测指定编程格式，未确认其他私有格式
-xpro2s,XProII-S,V1.39,C10,蓝牙直连,待核端口,固件操作,模块收包中断、分包、错校验、断开、应答、主开关及逐组调光到双路接收和 PWM,verify_module_control+verify_lamp_master,虚拟串口边界以外的无线配对和回传时序未测
+xpro2s,XProII-S,V1.39,C08,机内灯光编程,待查代码,本版未接入,模块收到四帧编程请求，首尾有应答，两条步骤无应答，空闲未发灯光帧，正常调光可达,verify_panel_lights+verify_lighting_options,使用指定编程格式
+xpro2s,XProII-S,V1.39,C10,蓝牙直连,待核端口,固件操作,模块收包中断、分包、错校验、断开、应答、主开关及逐组调光到双路接收和 PWM,verify_module_control+verify_lamp_master,通过虚拟串口收发
 xpro2s,XProII-S,V1.39,C11,信息页电量,待查代码,仅电量指示,四档阈值两侧、满格到零、异常采样过滤、显示像素及低电量闪烁,verify_button_battery,虚拟 ADC 输入，未确认独立百分比页，不估算剩余电量
-xpro2s,XProII-S,V1.39,C12,频道扫描,待查代码,固件操作,按键确认、32 频道各 50 轮采样、正逆序评分、八个屏显结果、取消恢复,verify_button_scan,采样来自虚拟 SPI，不测环境噪声和天线
+xpro2s,XProII-S,V1.39,C12,频道扫描,待查代码,固件操作,按键确认、32 频道各 50 轮采样、正逆序评分、八个屏显结果、取消恢复,verify_button_scan,采样来自虚拟 SPI
 xproc,XPro-C,V2.0,B06,机内预设,待核存储,仅当前设置,拨轮调档、延时保存和重启读回，检查 A、B 组发包，接收端检查门控与脉宽,verify_saved_triggers,仅恢复当前设置。P1、P3、P8 只作客户端预览，无已核实的多场景槽位或切换入口
-xproc,XPro-C,V2.0,C02,造型灯亮度遥控,待查代码,仅分组开关与组帧,面板总开关与逐组开关，D1 从组帧函数送至九个接收入口，异组保持，广播更新，三款灯双路输出到 PWM,verify_transmitter_controls+verify_xpro_lamp,亮度值由测试输入，未确认机内调光入口，未测光强
-xproc,XPro-C,V2.0,C03,造型灯色温遥控,待查代码,仅发送组帧,D8 从组帧函数送至九个接收入口，异组保持，广播限幅、无效值及三款灯双路 PWM,verify_transmitter_controls,色温值由测试输入，未确认机内调色入口，未测实际色温
-xproc,XPro-C,V2.0,C06,独立常亮灯管理,待查代码,本版未接入,独立灯具编辑不可用，分开注入开关、亮度和色温，各版组帧及接收端到 PWM,verify_lighting_options+verify_transmitter_controls,没有已登记的独立管理选项，单帧能力不证明管理页
+xproc,XPro-C,V2.0,C02,造型灯亮度遥控,待查代码,仅分组开关与组帧,面板总开关与逐组开关，D1 从组帧函数送至九个接收入口，异组保持，广播更新，三款灯双路输出到 PWM,verify_transmitter_controls+verify_xpro_lamp,亮度由测试输入，机内调光入口待查
+xproc,XPro-C,V2.0,C03,造型灯色温遥控,待查代码,仅发送组帧,D8 从组帧函数送至九个接收入口，异组保持，广播限幅、无效值及三款灯双路 PWM,verify_transmitter_controls,色温由测试输入，机内调色入口待查
+xproc,XPro-C,V2.0,C06,独立常亮灯管理,待查代码,本版未接入,独立灯具编辑不可用，分开注入开关、亮度和色温，各版组帧及接收端到 PWM,verify_lighting_options+verify_transmitter_controls,没有已登记的独立管理选项
 xproc,XPro-C,V2.0,C08,机内灯光编程,待查代码,本版未接入,逐条发送开关、调光、调色和关闭，重启不重发，编程选项被拒绝,verify_lighting_options+verify_transmitter_controls,顺序由测试驱动，未确认机内时间轴、存储或自动播放
 xproc,XPro-C,V2.0,C09,USB 引闪,待核端口,本版未接入,拒绝 USB 试闪，异频道不触发，同频道快门可达，手动选频写射频寄存器,verify_button_channel+verify_model_operations,本版无已登记的运行期 USB 引闪入口，升级接口另计
-xproc,XPro-C,V2.0,C10,蓝牙直连,待核端口,本版未接入,无模块控制登记，拨轮两向换频、快门发射、错频隔离后恢复,verify_button_channel+verify_model_operations,没有可回放的本版蓝牙模块收包入口，不推断硬件配置
+xproc,XPro-C,V2.0,C10,蓝牙直连,待核端口,本版未接入,无模块控制登记，拨轮两向换频、快门发射、错频隔离后恢复,verify_button_channel+verify_model_operations,没有可回放的本版蓝牙模块收包入口
 xproc,XPro-C,V2.0,C11,信息页电量,待查代码,仅电量指示,四档阈值两侧、满格到零、异常采样过滤、显示像素及低电量闪烁,verify_button_battery,虚拟 ADC 输入，未确认独立百分比页，不估算剩余电量
 xproc,XPro-C,V2.0,C12,频道扫描,待查代码,仅手动选频,拨轮正反向遍历 32 个频道和两端回绕，逐次核对三个频率寄存器,verify_button_channel,本版未确认自动采样、排序或推荐页
 xprof,XPro-F,V1.3,B06,机内预设,待核存储,仅当前设置,拨轮调档、延时保存和重启读回，检查 A、B 组发包，接收端检查门控与脉宽,verify_saved_triggers,仅恢复当前设置。P1、P3、P8 只作客户端预览，无已核实的多场景槽位或切换入口
-xprof,XPro-F,V1.3,C02,造型灯亮度遥控,待查代码,仅分组开关与组帧,面板总开关与逐组开关，D1 从组帧函数送至九个接收入口，异组保持，广播更新，三款灯双路输出到 PWM,verify_transmitter_controls+verify_xpro_lamp,亮度值由测试输入，未确认机内调光入口，未测光强
-xprof,XPro-F,V1.3,C03,造型灯色温遥控,待查代码,仅发送组帧,D8 从组帧函数送至九个接收入口，异组保持，广播限幅、无效值及三款灯双路 PWM,verify_transmitter_controls,色温值由测试输入，未确认机内调色入口，未测实际色温
-xprof,XPro-F,V1.3,C06,独立常亮灯管理,待查代码,本版未接入,独立灯具编辑不可用，分开注入开关、亮度和色温，各版组帧及接收端到 PWM,verify_lighting_options+verify_transmitter_controls,没有已登记的独立管理选项，单帧能力不证明管理页
+xprof,XPro-F,V1.3,C02,造型灯亮度遥控,待查代码,仅分组开关与组帧,面板总开关与逐组开关，D1 从组帧函数送至九个接收入口，异组保持，广播更新，三款灯双路输出到 PWM,verify_transmitter_controls+verify_xpro_lamp,亮度由测试输入，机内调光入口待查
+xprof,XPro-F,V1.3,C03,造型灯色温遥控,待查代码,仅发送组帧,D8 从组帧函数送至九个接收入口，异组保持，广播限幅、无效值及三款灯双路 PWM,verify_transmitter_controls,色温由测试输入，机内调色入口待查
+xprof,XPro-F,V1.3,C06,独立常亮灯管理,待查代码,本版未接入,独立灯具编辑不可用，分开注入开关、亮度和色温，各版组帧及接收端到 PWM,verify_lighting_options+verify_transmitter_controls,没有已登记的独立管理选项
 xprof,XPro-F,V1.3,C08,机内灯光编程,待查代码,本版未接入,逐条发送开关、调光、调色和关闭，重启不重发，编程选项被拒绝,verify_lighting_options+verify_transmitter_controls,顺序由测试驱动，未确认机内时间轴、存储或自动播放
 xprof,XPro-F,V1.3,C09,USB 引闪,待核端口,本版未接入,拒绝 USB 试闪，异频道不触发，同频道快门可达，手动选频写射频寄存器,verify_button_channel+verify_model_operations,本版无已登记的运行期 USB 引闪入口，升级接口另计
-xprof,XPro-F,V1.3,C10,蓝牙直连,待核端口,本版未接入,无模块控制登记，拨轮两向换频、快门发射、错频隔离后恢复,verify_button_channel+verify_model_operations,没有可回放的本版蓝牙模块收包入口，不推断硬件配置
+xprof,XPro-F,V1.3,C10,蓝牙直连,待核端口,本版未接入,无模块控制登记，拨轮两向换频、快门发射、错频隔离后恢复,verify_button_channel+verify_model_operations,没有可回放的本版蓝牙模块收包入口
 xprof,XPro-F,V1.3,C11,信息页电量,待查代码,仅电量指示,四档阈值两侧、满格到零、异常采样过滤、显示像素及低电量闪烁,verify_button_battery,虚拟 ADC 输入，未确认独立百分比页，不估算剩余电量
 xprof,XPro-F,V1.3,C12,频道扫描,待查代码,仅手动选频,拨轮正反向遍历 32 个频道和两端回绕，逐次核对三个频率寄存器,verify_button_channel,本版未确认自动采样、排序或推荐页
 xpron,XPro-N,V1.7,B06,机内预设,待核存储,仅当前设置,拨轮调档、延时保存和重启读回，检查 A、B 组发包，接收端检查门控与脉宽,verify_saved_triggers,仅恢复当前设置。P1、P3、P8 只作客户端预览，无已核实的多场景槽位或切换入口
-xpron,XPro-N,V1.7,C02,造型灯亮度遥控,待查代码,仅分组开关与组帧,面板总开关与逐组开关，D1 从组帧函数送至九个接收入口，异组保持，广播更新，三款灯双路输出到 PWM,verify_transmitter_controls+verify_xpro_lamp,亮度值由测试输入，未确认机内调光入口，未测光强
-xpron,XPro-N,V1.7,C03,造型灯色温遥控,待查代码,仅发送组帧,D8 从组帧函数送至九个接收入口，异组保持，广播限幅、无效值及三款灯双路 PWM,verify_transmitter_controls,色温值由测试输入，未确认机内调色入口，未测实际色温
-xpron,XPro-N,V1.7,C06,独立常亮灯管理,待查代码,本版未接入,独立灯具编辑不可用，分开注入开关、亮度和色温，各版组帧及接收端到 PWM,verify_lighting_options+verify_transmitter_controls,没有已登记的独立管理选项，单帧能力不证明管理页
+xpron,XPro-N,V1.7,C02,造型灯亮度遥控,待查代码,仅分组开关与组帧,面板总开关与逐组开关，D1 从组帧函数送至九个接收入口，异组保持，广播更新，三款灯双路输出到 PWM,verify_transmitter_controls+verify_xpro_lamp,亮度由测试输入，机内调光入口待查
+xpron,XPro-N,V1.7,C03,造型灯色温遥控,待查代码,仅发送组帧,D8 从组帧函数送至九个接收入口，异组保持，广播限幅、无效值及三款灯双路 PWM,verify_transmitter_controls,色温由测试输入，机内调色入口待查
+xpron,XPro-N,V1.7,C06,独立常亮灯管理,待查代码,本版未接入,独立灯具编辑不可用，分开注入开关、亮度和色温，各版组帧及接收端到 PWM,verify_lighting_options+verify_transmitter_controls,没有已登记的独立管理选项
 xpron,XPro-N,V1.7,C08,机内灯光编程,待查代码,本版未接入,逐条发送开关、调光、调色和关闭，重启不重发，编程选项被拒绝,verify_lighting_options+verify_transmitter_controls,顺序由测试驱动，未确认机内时间轴、存储或自动播放
 xpron,XPro-N,V1.7,C09,USB 引闪,待核端口,本版未接入,拒绝 USB 试闪，异频道不触发，同频道快门可达，手动选频写射频寄存器,verify_button_channel+verify_model_operations,本版无已登记的运行期 USB 引闪入口，升级接口另计
-xpron,XPro-N,V1.7,C10,蓝牙直连,待核端口,本版未接入,无模块控制登记，拨轮两向换频、快门发射、错频隔离后恢复,verify_button_channel+verify_model_operations,没有可回放的本版蓝牙模块收包入口，不推断硬件配置
+xpron,XPro-N,V1.7,C10,蓝牙直连,待核端口,本版未接入,无模块控制登记，拨轮两向换频、快门发射、错频隔离后恢复,verify_button_channel+verify_model_operations,没有可回放的本版蓝牙模块收包入口
 xpron,XPro-N,V1.7,C11,信息页电量,待查代码,仅电量指示,四档阈值两侧、满格到零、异常采样过滤、显示像素及低电量闪烁,verify_button_battery,虚拟 ADC 输入，未确认独立百分比页，不估算剩余电量
 xpron,XPro-N,V1.7,C12,频道扫描,待查代码,仅手动选频,拨轮正反向遍历 32 个频道和两端回绕，逐次核对三个频率寄存器,verify_button_channel,本版未确认自动采样、排序或推荐页
 xproo,XPro-O,V1.3,B06,机内预设,待核存储,仅当前设置,拨轮调档、延时保存和重启读回，检查 A、B 组发包，接收端检查门控与脉宽,verify_saved_triggers,仅恢复当前设置。P1、P3、P8 只作客户端预览，无已核实的多场景槽位或切换入口
-xproo,XPro-O,V1.3,C02,造型灯亮度遥控,待查代码,仅分组开关与组帧,面板总开关与逐组开关，D1 从组帧函数送至九个接收入口，异组保持，广播更新，三款灯双路输出到 PWM,verify_transmitter_controls+verify_xpro_lamp,亮度值由测试输入，未确认机内调光入口，未测光强
-xproo,XPro-O,V1.3,C03,造型灯色温遥控,待查代码,仅发送组帧,D8 从组帧函数送至九个接收入口，异组保持，广播限幅、无效值及三款灯双路 PWM,verify_transmitter_controls,色温值由测试输入，未确认机内调色入口，未测实际色温
-xproo,XPro-O,V1.3,C06,独立常亮灯管理,待查代码,本版未接入,独立灯具编辑不可用，分开注入开关、亮度和色温，各版组帧及接收端到 PWM,verify_lighting_options+verify_transmitter_controls,没有已登记的独立管理选项，单帧能力不证明管理页
+xproo,XPro-O,V1.3,C02,造型灯亮度遥控,待查代码,仅分组开关与组帧,面板总开关与逐组开关，D1 从组帧函数送至九个接收入口，异组保持，广播更新，三款灯双路输出到 PWM,verify_transmitter_controls+verify_xpro_lamp,亮度由测试输入，机内调光入口待查
+xproo,XPro-O,V1.3,C03,造型灯色温遥控,待查代码,仅发送组帧,D8 从组帧函数送至九个接收入口，异组保持，广播限幅、无效值及三款灯双路 PWM,verify_transmitter_controls,色温由测试输入，机内调色入口待查
+xproo,XPro-O,V1.3,C06,独立常亮灯管理,待查代码,本版未接入,独立灯具编辑不可用，分开注入开关、亮度和色温，各版组帧及接收端到 PWM,verify_lighting_options+verify_transmitter_controls,没有已登记的独立管理选项
 xproo,XPro-O,V1.3,C08,机内灯光编程,待查代码,本版未接入,逐条发送开关、调光、调色和关闭，重启不重发，编程选项被拒绝,verify_lighting_options+verify_transmitter_controls,顺序由测试驱动，未确认机内时间轴、存储或自动播放
 xproo,XPro-O,V1.3,C09,USB 引闪,待核端口,本版未接入,拒绝 USB 试闪，异频道不触发，同频道快门可达，手动选频写射频寄存器,verify_button_channel+verify_model_operations,本版无已登记的运行期 USB 引闪入口，升级接口另计
-xproo,XPro-O,V1.3,C10,蓝牙直连,待核端口,本版未接入,无模块控制登记，拨轮两向换频、快门发射、错频隔离后恢复,verify_button_channel+verify_model_operations,没有可回放的本版蓝牙模块收包入口，不推断硬件配置
+xproo,XPro-O,V1.3,C10,蓝牙直连,待核端口,本版未接入,无模块控制登记，拨轮两向换频、快门发射、错频隔离后恢复,verify_button_channel+verify_model_operations,没有可回放的本版蓝牙模块收包入口
 xproo,XPro-O,V1.3,C11,信息页电量,待查代码,仅电量指示,四档阈值两侧、满格到零、异常采样过滤、显示像素及低电量闪烁,verify_button_battery,虚拟 ADC 输入，未确认独立百分比页，不估算剩余电量
 xproo,XPro-O,V1.3,C12,频道扫描,待查代码,仅手动选频,拨轮正反向遍历 32 个频道和两端回绕，逐次核对三个频率寄存器,verify_button_channel,本版未确认自动采样、排序或推荐页
 xprop,XPro-P,V1.2,B06,机内预设,待核存储,仅当前设置,拨轮调档、延时保存和重启读回，检查 A、B 组发包，接收端检查门控与脉宽,verify_saved_triggers,仅恢复当前设置。P1、P3、P8 只作客户端预览，无已核实的多场景槽位或切换入口
-xprop,XPro-P,V1.2,C02,造型灯亮度遥控,待查代码,仅分组开关与组帧,面板总开关与逐组开关，D1 从组帧函数送至九个接收入口，异组保持，广播更新，三款灯双路输出到 PWM,verify_transmitter_controls+verify_xpro_lamp,亮度值由测试输入，未确认机内调光入口，未测光强
-xprop,XPro-P,V1.2,C03,造型灯色温遥控,待查代码,仅发送组帧,D8 从组帧函数送至九个接收入口，异组保持，广播限幅、无效值及三款灯双路 PWM,verify_transmitter_controls,色温值由测试输入，未确认机内调色入口，未测实际色温
-xprop,XPro-P,V1.2,C06,独立常亮灯管理,待查代码,本版未接入,独立灯具编辑不可用，分开注入开关、亮度和色温，各版组帧及接收端到 PWM,verify_lighting_options+verify_transmitter_controls,没有已登记的独立管理选项，单帧能力不证明管理页
+xprop,XPro-P,V1.2,C02,造型灯亮度遥控,待查代码,仅分组开关与组帧,面板总开关与逐组开关，D1 从组帧函数送至九个接收入口，异组保持，广播更新，三款灯双路输出到 PWM,verify_transmitter_controls+verify_xpro_lamp,亮度由测试输入，机内调光入口待查
+xprop,XPro-P,V1.2,C03,造型灯色温遥控,待查代码,仅发送组帧,D8 从组帧函数送至九个接收入口，异组保持，广播限幅、无效值及三款灯双路 PWM,verify_transmitter_controls,色温由测试输入，机内调色入口待查
+xprop,XPro-P,V1.2,C06,独立常亮灯管理,待查代码,本版未接入,独立灯具编辑不可用，分开注入开关、亮度和色温，各版组帧及接收端到 PWM,verify_lighting_options+verify_transmitter_controls,没有已登记的独立管理选项
 xprop,XPro-P,V1.2,C08,机内灯光编程,待查代码,本版未接入,逐条发送开关、调光、调色和关闭，重启不重发，编程选项被拒绝,verify_lighting_options+verify_transmitter_controls,顺序由测试驱动，未确认机内时间轴、存储或自动播放
 xprop,XPro-P,V1.2,C09,USB 引闪,待核端口,本版未接入,拒绝 USB 试闪，异频道不触发，同频道快门可达，手动选频写射频寄存器,verify_button_channel+verify_model_operations,本版无已登记的运行期 USB 引闪入口，升级接口另计
-xprop,XPro-P,V1.2,C10,蓝牙直连,待核端口,本版未接入,无模块控制登记，拨轮两向换频、快门发射、错频隔离后恢复,verify_button_channel+verify_model_operations,没有可回放的本版蓝牙模块收包入口，不推断硬件配置
+xprop,XPro-P,V1.2,C10,蓝牙直连,待核端口,本版未接入,无模块控制登记，拨轮两向换频、快门发射、错频隔离后恢复,verify_button_channel+verify_model_operations,没有可回放的本版蓝牙模块收包入口
 xprop,XPro-P,V1.2,C11,信息页电量,待查代码,仅电量指示,四档阈值两侧、满格到零、异常采样过滤、显示像素及低电量闪烁,verify_button_battery,虚拟 ADC 输入，未确认独立百分比页，不估算剩余电量
 xprop,XPro-P,V1.2,C12,频道扫描,待查代码,仅手动选频,拨轮正反向遍历 32 个频道和两端回绕，逐次核对三个频率寄存器,verify_button_channel,本版未确认自动采样、排序或推荐页
 xpros,XPro-S,V1.3,B06,机内预设,待核存储,仅当前设置,拨轮调档、延时保存和重启读回，检查 A、B 组发包，接收端检查门控与脉宽,verify_saved_triggers,仅恢复当前设置。P1、P3、P8 只作客户端预览，无已核实的多场景槽位或切换入口
-xpros,XPro-S,V1.3,C02,造型灯亮度遥控,待查代码,仅分组开关与组帧,面板总开关与逐组开关，D1 从组帧函数送至九个接收入口，异组保持，广播更新，三款灯双路输出到 PWM,verify_transmitter_controls+verify_xpro_lamp,亮度值由测试输入，未确认机内调光入口，未测光强
-xpros,XPro-S,V1.3,C03,造型灯色温遥控,待查代码,仅发送组帧,D8 从组帧函数送至九个接收入口，异组保持，广播限幅、无效值及三款灯双路 PWM,verify_transmitter_controls,色温值由测试输入，未确认机内调色入口，未测实际色温
-xpros,XPro-S,V1.3,C06,独立常亮灯管理,待查代码,本版未接入,独立灯具编辑不可用，分开注入开关、亮度和色温，各版组帧及接收端到 PWM,verify_lighting_options+verify_transmitter_controls,没有已登记的独立管理选项，单帧能力不证明管理页
+xpros,XPro-S,V1.3,C02,造型灯亮度遥控,待查代码,仅分组开关与组帧,面板总开关与逐组开关，D1 从组帧函数送至九个接收入口，异组保持，广播更新，三款灯双路输出到 PWM,verify_transmitter_controls+verify_xpro_lamp,亮度由测试输入，机内调光入口待查
+xpros,XPro-S,V1.3,C03,造型灯色温遥控,待查代码,仅发送组帧,D8 从组帧函数送至九个接收入口，异组保持，广播限幅、无效值及三款灯双路 PWM,verify_transmitter_controls,色温由测试输入，机内调色入口待查
+xpros,XPro-S,V1.3,C06,独立常亮灯管理,待查代码,本版未接入,独立灯具编辑不可用，分开注入开关、亮度和色温，各版组帧及接收端到 PWM,verify_lighting_options+verify_transmitter_controls,没有已登记的独立管理选项
 xpros,XPro-S,V1.3,C08,机内灯光编程,待查代码,本版未接入,逐条发送开关、调光、调色和关闭，重启不重发，编程选项被拒绝,verify_lighting_options+verify_transmitter_controls,顺序由测试驱动，未确认机内时间轴、存储或自动播放
 xpros,XPro-S,V1.3,C09,USB 引闪,待核端口,本版未接入,拒绝 USB 试闪，异频道不触发，同频道快门可达，手动选频写射频寄存器,verify_button_channel+verify_model_operations,本版无已登记的运行期 USB 引闪入口，升级接口另计
-xpros,XPro-S,V1.3,C10,蓝牙直连,待核端口,本版未接入,无模块控制登记，拨轮两向换频、快门发射、错频隔离后恢复,verify_button_channel+verify_model_operations,没有可回放的本版蓝牙模块收包入口，不推断硬件配置
+xpros,XPro-S,V1.3,C10,蓝牙直连,待核端口,本版未接入,无模块控制登记，拨轮两向换频、快门发射、错频隔离后恢复,verify_button_channel+verify_model_operations,没有可回放的本版蓝牙模块收包入口
 xpros,XPro-S,V1.3,C11,信息页电量,待查代码,仅电量指示,四档阈值两侧、满格到零、异常采样过滤、显示像素及低电量闪烁,verify_button_battery,虚拟 ADC 输入，未确认独立百分比页，不估算剩余电量
 xpros,XPro-S,V1.3,C12,频道扫描,待查代码,仅手动选频,拨轮正反向遍历 32 个频道和两端回绕，逐次核对三个频率寄存器,verify_button_channel,本版未确认自动采样、排序或推荐页

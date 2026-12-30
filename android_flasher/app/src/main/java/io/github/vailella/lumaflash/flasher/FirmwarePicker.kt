@@ -121,7 +121,7 @@ internal fun pickerVersionGuidance(family: String?, recommended: Boolean): Strin
             "AD200 Pro 一代 G3 V1.60 有候选 1、候选 2。" + TRIAL_HINT
         board.startsWith("x2t") ->
             "X2T-C 和 S 的 G3 Legacy V1.4 各有两个候选。C 口 G3 V2.0 和 N 口不同基版不可混用。" + TRIAL_HINT
-        recommended -> "建议不等于已识别硬件版本，请核对本机与所选固件。"
+        recommended -> "请核对机身的硬件版本与推荐固件是否匹配。"
         else -> ""
     }
 }

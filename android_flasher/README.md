@@ -72,7 +72,7 @@ LumaFlash 在 Android 上通过 USB OTG 为闪光灯、引闪器和接收器刷�
 | G2 · STM32 DfuSe | `0483:DF11` | 校验 DfuSe 版本、CRC32、内部 Flash 目标与所有元素。只用当前接口 alt 0 的 iInterface 指定的扇区表检查可擦、可写和回读权限。缺失、越界、存在空洞或触及只读区时停止。 |
 | G3 · USB HID | `0483:572B`、`10C4:82CD` | 核对 ARM 向量表。V2.0 容器另查 MD5 和内嵌文件名。拒绝残留容器尾部、尾标错位及降级到 Legacy。开刷前重新执行 A0/A1 握手，确认连接未变，擦除、开始传输和写块分别核实应答码。 |
 
-G1、G2 和 G3 Legacy 无法确认具体机身型号，由用户手动选版。G1/G2 默认开启回读校验。**模拟演练** 只展示进度，不执行擦写或回读，不能证明设备兼容。真实刷写期间请保持供电与连接。G1/G2 等待写入同步及忙状态结束，丢失确认时只查询状态，不重发擦除命令。传输完成后按设备说明重启并检查版本。
+G1、G2 和 G3 Legacy 无法确认具体机身型号，由用户手动选版。G1/G2 默认开启回读校验。**模拟演练** 只展示进度，不执行擦写或回读。真实刷写期间请保持供电与连接。G1/G2 等待写入同步及忙状态结束，丢失确认时只查询状态，不重发擦除命令。传输完成后按设备说明重启并检查版本。
 
 ## 中断恢复
 
@@ -89,7 +89,7 @@ G1、G2 和 G3 Legacy 无法确认具体机身型号，由用户手动选版。G
 gradle --offline :app:testDebugUnitTest :app:testReleaseUnitTest :app:assembleDebug :app:assembleRelease
 ```
 
-单测使用合成固件和模拟 USB 传输。跨端签名增量回归需要按[测试说明](../docs/OFFLINE_LIBRARY.md#发行增量数据)生成 `LUMAFLASH_LIBRARY_TEST`。另一个可选的导入回归逐项读取旧版 `firmware/<文件名>` 结构的完整镜像包，不能传入需要底包的差分 ZIP。未提供相应文件时跳过对应测试。
+单测使用合成固件和模拟 USB 传输。跨端签名增量回归需要按[测试说明](../docs/OFFLINE_LIBRARY.md#发行增量数据)生成 `LUMAFLASH_LIBRARY_TEST`。可选的导入回归使用旧版完整镜像包，ZIP 根目录需有 `manifest.json` 和 `SHA256SUMS`，镜像放在 `firmware/<文件名>`。新版按型号分目录的整包和差分 ZIP 均不适用。未提供相应文件时跳过对应测试。
 
 ```sh
 LUMAFLASH_TEST_ARCHIVE="/path/to/LumaFlash-version.zip" gradle --offline :app:testDebugUnitTest
