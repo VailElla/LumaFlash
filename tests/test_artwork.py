@@ -1,5 +1,7 @@
 """Offline checks for the shipped launchers, notification silhouette and browser icons."""
 import io
+import json
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -16,7 +18,7 @@ ANDROID = "{http://schemas.android.com/apk/res/android}"
 
 
 def silhouette(vector):
-    """Render a monochrome vector, including the viewfinder stroke and nested transforms."""
+    """Render a monochrome vector, including stroked arcs and transforms."""
     def draw(node):
         def get(key, default="0"):
             return node.get(ANDROID + key, default)
@@ -48,9 +50,13 @@ class ArtworkTests(unittest.TestCase):
                     self.assertEqual(frame.tobytes(), artwork.image(n).tobytes(), n)
                     self.assertEqual(frame.getpixel((0, 0))[3], 0)
                     self.assertEqual(frame.getpixel((n // 2, n // 2))[3], 255)
-                    # Both blades must survive the smallest raster.
-                    self.assertGreater(frame.getpixel((n // 2, round(n * .29)))[1], 160)
-                    self.assertGreater(frame.getpixel((n // 2, round(n * .5)))[0], 180)
+                    # Both sides of the optical ring and the central impulse survive at 16 px.
+                    row = [frame.getpixel((x, n // 2)) for x in range(n)]
+                    for half in (row, row[::-1]):
+                        self.assertLess(min(rgb[1] for rgb in half[n // 6:n // 3 + 1]), 120)
+                    red, green, blue, _ = row[n // 2]
+                    self.assertGreater(red - green, 75)
+                    self.assertGreater(green - blue, 45)
 
     def test_web_exports_and_linux(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -67,32 +73,41 @@ class ArtworkTests(unittest.TestCase):
             with self.assertRaises(KeyError):
                 artwork.web_icon("unknown.png")
 
-    def test_adaptive_icons_are_mask_safe_and_distinct(self):
-        shapes = []
+    def test_adaptive_icons_are_mask_safe_and_themed(self):
         for app in ("android_flasher", "android_trigger"):
             res = artwork.ROOT / app / "app/src/main/res"
-            for sdk in (26, 33):
-                icon = ET.parse(res / f"mipmap-anydpi-v{sdk}/ic_launcher.xml").getroot()
-                self.assertEqual(icon.tag, "adaptive-icon")
-                layers = {child.tag: child.attrib[ANDROID + "drawable"] for child in icon}
-                self.assertEqual(layers["background"], "@drawable/ic_luma_background")
-                self.assertEqual(layers["foreground"], "@drawable/ic_luma")
-                self.assertEqual("monochrome" in layers, sdk >= 33)
-                if sdk >= 33:
-                    self.assertEqual(layers["monochrome"], "@drawable/ic_luma_mono")
-            mono = ET.parse(res / "drawable/ic_luma_mono.xml").getroot()
+            manifest = ET.parse(res.parent / "AndroidManifest.xml").find("application")
+            for attr, name in (("icon", "ic_launcher"), ("roundIcon", "ic_launcher_round")):
+                self.assertEqual(manifest.attrib[ANDROID + attr], "@mipmap/" + name)
+                for sdk in (26, 33):
+                    icon = ET.parse(res / f"mipmap-anydpi-v{sdk}/{name}.xml").getroot()
+                    self.assertEqual(icon.tag, "adaptive-icon")
+                    layers = {child.tag: child.attrib[ANDROID + "drawable"] for child in icon}
+                    self.assertEqual(layers["background"], "@drawable/ic_launcher_background")
+                    self.assertEqual(layers["foreground"], "@drawable/ic_launcher_foreground")
+                    self.assertEqual("monochrome" in layers, sdk >= 33)
+                    if sdk >= 33:
+                        self.assertEqual(layers["monochrome"], "@drawable/ic_launcher_monochrome")
+            mono = ET.parse(res / "drawable/ic_launcher_monochrome.xml").getroot()
+            paths = [p.attrib[ANDROID + "pathData"] for p in mono.iter("path")]
+            self.assertEqual(len(paths), 2)
+            for folder, bg, ring in (("drawable", "#FFFFFF", "#25282E"), ("drawable-night", "#2B2D35", "#F4F6F9")):
+                plate = ET.parse(res / folder / "ic_launcher_background.xml").find("gradient")
+                self.assertEqual(plate.attrib[ANDROID + "startColor"], bg)
+                vector = ET.parse(res / folder / "ic_launcher_foreground.xml").getroot()
+                self.assertEqual(vector.find(".//gradient").attrib[ANDROID + "startColor"], ring)
+                self.assertEqual([p.attrib[ANDROID + "pathData"] for p in vector.iter("path")], paths)
             self.assertEqual(mono.attrib[ANDROID + "width"], "108dp")
             shape = silhouette(mono)
-            shapes.append(shape.tobytes())
+            self.assertEqual(shape.getbbox(), (230, 230, 850, 850))
             self.assertIsNotNone(shape.getbbox())
             # Clear the Android 66 dp safe disk. No foreground pixels should remain outside.
             pad = round(shape.width * 21 / 108)
             ImageDraw.Draw(shape).ellipse((pad, pad, shape.width - pad, shape.height - pad), fill=0)
             self.assertIsNone(shape.getbbox(), app)
-        self.assertTrue(shapes[0] != shapes[1])
 
     def test_status_icon_has_clear_margins(self):
-        status = ET.fromstring(artwork.android_mark(True, status=True))
+        status = ET.fromstring(artwork.android_mark("mono", status=True))
         self.assertEqual(status.attrib[ANDROID + "width"], "24dp")
         mask = silhouette(status)
         left, top, right, bottom = mask.getbbox()
@@ -110,7 +125,16 @@ class ArtworkTests(unittest.TestCase):
             self.assertEqual(icon.read_bytes()[:4], b"icns")
             self.assertEqual(len(list(icon.with_suffix(".iconset").glob("*.png"))), 10)
             if artwork.install_mac_catalog(icon, out, "11.3"):
-                self.assertGreater((out / "Assets.car").stat().st_size, 0)
+                catalog = out / "Assets.car"
+                self.assertGreater(catalog.stat().st_size, 0)
+                if icon.with_suffix(".icon").exists():
+                    assets = json.loads(subprocess.check_output(["xcrun", "assetutil", "--info", str(catalog)]))
+                    visible = {a["Appearance"]: [layer["Name"].split("/")[-1] for layer in a["Layers"]
+                                                if layer["LayerOpacity"] == 1]
+                               for a in assets if a.get("AssetType") == "IconGroup"}
+                    self.assertEqual(visible["NSAppearanceNameAqua"], ["light"])
+                    self.assertEqual(visible["NSAppearanceNameDarkAqua"], ["dark"])
+                    self.assertEqual(visible["ISAppearanceTintable"], ["mono"])
 
 
 if __name__ == "__main__":

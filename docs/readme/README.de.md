@@ -1,4 +1,4 @@
-<p align="center"><img src="../../studio/static/favicon.svg" width="88" height="88" alt=""></p>
+<p align="center"><picture><source media="(prefers-color-scheme: dark)" srcset="../../studio/static/favicon-dark.svg"><img src="../../studio/static/favicon.svg" width="88" height="88" alt=""></picture></p>
 <h1 align="center">LumaFlash</h1>
 
 <p align="center">

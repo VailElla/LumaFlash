@@ -463,9 +463,16 @@ async function main() {
   await waitFor("应用标识与网页图标使用同一份本地资源", `(() => {
     const logo = document.querySelector(".brand .logo");
     const icon = document.querySelector('link[rel="icon"][type="image/svg+xml"]');
-    return logo?.naturalWidth > 0 && logo.src === icon?.href && new URL(logo.src).origin === location.origin;
+    return logo?.naturalWidth > 0 && logo.src === icon?.href && new URL(logo.src).origin === location.origin &&
+      new URL(logo.src).pathname === "/static/favicon-dark.svg";
   })()`);
+  await cdp("Emulation.setEmulatedMedia", {
+    features: [{name:"forced-colors", value:"active"}, {name:"prefers-color-scheme", value:"dark"}]
+  });
+  await waitFor("强制颜色使用单色标识", 'document.querySelector(".brand .logo").src.endsWith("/favicon-mono.svg")');
+  await systemTheme("dark");
   await chooseTheme("light");
+  await waitFor("手动浅色使用浅色标识", 'document.querySelector(".brand .logo").src.endsWith("/favicon.svg")');
   check("手动浅色覆盖深色系统", await evalJs(hasTheme("light")));
   await chooseTheme("dark");
   await systemTheme("light");

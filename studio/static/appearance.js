@@ -3,6 +3,7 @@
 (() => {
   const root = document.documentElement;
   const system = matchMedia("(prefers-color-scheme: dark)");
+  const monochrome = matchMedia("(forced-colors: active)");
   const key = "lumaflash-appearance";
   let choice = "auto";
   function restore() {
@@ -15,9 +16,14 @@
   }
   function apply() {
     root.dataset.theme = choice === "auto" ? (system.matches ? "dark" : "light") : choice;
+    const icon = monochrome.matches ? "/static/favicon-mono.svg"
+      : root.dataset.theme === "dark" ? "/static/favicon-dark.svg" : "/favicon.svg";
+    document.querySelector('link[rel="icon"][type="image/svg+xml"]')?.setAttribute("href", icon);
+    document.querySelector(".brand .logo")?.setAttribute("src", icon);
     for (const picker of document.querySelectorAll("[data-appearance]")) picker.value = choice;
   }
   restore();
+  monochrome.addEventListener("change", apply);
   system.addEventListener("change", apply);
   window.addEventListener("pageshow", restore);
   window.addEventListener("storage", event => { if (event.key === key) restore(); });
