@@ -814,7 +814,9 @@ def workflow_evidence(did):
         scenarios.extend(("主控", "组编辑", "机位", "单触点", "TCM"))
         native.extend(("快门发包", "机位"))
         observed.extend(("发包至AD200ProII门控", "测光至iT30Pro及WZ门控"))
-        partial.update(("A01", "A03", "A05", "A14", "B01", "B02", "B07", "B13"))
+        partial.update(("A01", "A03", "A14", "B01", "B02", "B07", "B13"))
+        if did in catalog.TCM_GROUP | catalog.TCM_BANK:
+            partial.add("A05")
     if did in catalog.RX:
         scenarios.append("转接" if did in catalog.RELAY else "测光接收")
         native.append("测光接收")
