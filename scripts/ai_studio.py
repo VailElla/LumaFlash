@@ -164,6 +164,13 @@ def find(rows, query):
     matches = [d for d in map(describe, rows) if (
         d["id"] in candidates if pair else q in compact(d["model"]) or q in compact(d["id"]))]
     result = {"ok": True, "count": len(matches), "matches": matches}
+    if q in ("v100", "v100单触点", "v100singlecontact") and all(
+            any(row["id"] == "v100" + m for row in rows) for m in "cnsfo"):
+        # A finished edition has no single original or per-mount build profile.
+        result["edition"] = dict(id="v100", name="V100 单触点", protocol="G3 Legacy",
+                                 guide="docs/V100-SINGLE.md", builder="scripts/build_v100_single.py")
+        result["message"] = "单触点版共用一份文件，无需选择卡口。下列各品牌版保留独立的设备输入。"
+        return result
     if len(matches) != 1:
         result.update(needs_confirmation=True,
                       message="核对型号和卡口。可用 probe 检查升级协议，identify 检查已有的基础文件。")
@@ -812,7 +819,17 @@ def execute(args):
     if args.command in ("fetch", "import-file"):
         return get_image(server, rows, args)
     if args.command == "identify":
-        devices = identify(rows, read_input(args.file, server.MAX_UPLOAD))
+        from flasher.firmware_probe import v100_image
+        raw = read_input(args.file, server.MAX_UPLOAD)
+        if v100_image.detected(raw):
+            try:
+                v100_image.validate(raw)
+            except ValueError:
+                raise Halt("input_rejected") from None
+            return {"ok": True, "edition": v100_image.TARGET, "model": v100_image.TITLE,
+                    "finished": True, "sha256": updates.sha(raw), "hardware_identified": False,
+                    "guide": "docs/V100-SINGLE.md"}
+        devices = identify(rows, raw)
         return {"ok": True, "devices": devices, "hardware_identified": False}
     if args.command == "options":
         device = resolve(rows, args.device)

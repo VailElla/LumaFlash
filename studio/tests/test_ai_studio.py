@@ -74,6 +74,11 @@ class AssistantTest(unittest.TestCase):
             self.error("invalid_arguments", parse, [action, "0123456789", "“--confirm”", "ad200"])
 
     def test_variants_are_distinct(self):
+        for name in ("V100", "V100 单触点", "V100 single contact"):
+            result = cli.find(server._device_rows(), name)
+            self.assertEqual(result["edition"]["id"], "v100")
+            self.assertFalse(result.get("needs_confirmation"))
+            self.assertNotIn("v100", {r["id"] for r in result["matches"]})
         matches = cli.find(server._device_rows(), "X2T-S")["matches"]
         self.assertEqual({r["model"] for r in matches}, {"X2T-S 候选 2", "X2T-S 候选 1"})
         self.assertEqual({r["id"] for r in matches}, {"x2ts", "x2ts_v1"})

@@ -105,7 +105,9 @@ def _single():
     return dict(id=v100_image.TARGET, name=v100_image.TITLE, role="闪光灯", family="V100",
                 category="机顶闪", generation="G3", version="M", board="", mount="", base="",
                 container=False, local=False, panel=False, supportsContinuous=False, continuous="",
-                standardHelp=v100_catalog.HELP, singleContact=True)
+                standardHelp=v100_catalog.HELP, singleContact=True,
+                descriptor=dict(size=v100_image.SIZE, offset=v100_image.OFFSET,
+                                header=v100_image.HEADER.hex(), end=v100_image.END.hex()))
 
 
 def target(name):

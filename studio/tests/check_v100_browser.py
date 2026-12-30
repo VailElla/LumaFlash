@@ -53,8 +53,13 @@ def workflow(page, case):
     page.set_default_timeout(10000)
     page.goto(f"http://127.0.0.1:{case.port}/")
     page.locator('#results [data-family="V100"]').wait_for()
-    page.locator("#query").fill("V100")
-    page.locator('#results [data-family="V100"]').click()
+    damaged = bytearray(case.image)
+    damaged[-1] ^= 1
+    page.locator("#originalReference").set_input_files(
+        {"name": "broken.bin", "mimeType": "application/octet-stream", "buffer": bytes(damaged)})
+    page.get_by_text("V100 单触点文件损坏，请重新获取完整文件。", exact=True).wait_for()
+    page.locator("#originalReference").set_input_files(fixture.IMAGE)
+    page.get_by_text("查看 V100 的版本", exact=True).click()
     rows = page.locator("#results [data-device]")
     assert set(rows.evaluate_all("rows => rows.map(row => row.dataset.device)")) == {
         "v100", *fixture.v100_image.MODELS}

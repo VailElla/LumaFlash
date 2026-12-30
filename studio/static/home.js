@@ -181,7 +181,30 @@ async function identifyOriginal(file) {
   }
   report("正在核对 LumaFlash 固件目录…");
   try {
-    const digest = await crypto.subtle.digest("SHA-256", await file.arrayBuffer());
+    const data = await file.arrayBuffer();
+    // Version lookup never uploads the file. This local hint cannot authorize
+    // a write. The preparation and transfer paths check the entire image.
+    const single = state.models.find(row => row.singleContact);
+    const marker = single?.descriptor;
+    if (marker && data.byteLength === marker.size) {
+      const bytes = new Uint8Array(data);
+      const hex = (pos, size) => Array.from(bytes.subarray(pos, pos + size),
+        b => b.toString(16).padStart(2, "0")).join("");
+      const pos = marker.offset + marker.header.length / 2;
+      if (hex(marker.offset, pos - marker.offset) === marker.header ||
+          hex(pos + 32, marker.end.length / 2) === marker.end) {
+        const expected = bytes.slice(pos, pos + 32);
+        bytes.fill(255, pos, pos + 32);
+        const calculated = new Uint8Array(await crypto.subtle.digest("SHA-256", bytes));
+        if (!calculated.every((value, index) => value === expected[index])) {
+          report("V100 单触点文件损坏，请重新获取完整文件。");
+          return;
+        }
+        report("识别到 V100 单触点成品。请选择 V100 单触点，导入完整文件并校验。", [single.family]);
+        return;
+      }
+    }
+    const digest = await crypto.subtle.digest("SHA-256", data);
     const sha256 = Array.from(new Uint8Array(digest), b => b.toString(16).padStart(2, "0")).join("");
     const result = await request("/api/guide/identify-original", {sha256});
     if (!result.matches.length) {
