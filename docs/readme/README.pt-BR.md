@@ -10,11 +10,11 @@
 
 ## Download e instalação
 
-- [Windows x64 · EXE](https://github.com/VailElla/LumaFlash/releases/download/release-2026.12.30/LumaFlash-2026.12.30-Windows-x64.exe)
-- [macOS com chip Apple · DMG](https://github.com/VailElla/LumaFlash/releases/download/release-2026.12.30/LumaFlash-2026.12.30-macOS-arm64.dmg)
-- [Android 8.0 ou superior · APK](https://github.com/VailElla/LumaFlash/releases/download/release-2026.12.30/LumaFlash-2026.12.30-Android.apk)
+- [Windows x64 · EXE](https://github.com/VailElla/LumaFlash/releases/download/release-2026.12.30.1/LumaFlash-2026.12.30.1-Windows-x64.exe)
+- [macOS com chip Apple · DMG](https://github.com/VailElla/LumaFlash/releases/download/release-2026.12.30.1/LumaFlash-2026.12.30.1-macOS-arm64.dmg)
+- [Android 8.0 ou superior · APK](https://github.com/VailElla/LumaFlash/releases/download/release-2026.12.30.1/LumaFlash-2026.12.30.1-Android.apk)
 
-[Versão do aplicativo · Somas SHA-256](https://github.com/VailElla/LumaFlash/releases/download/release-2026.12.30/SHA256SUMS) · [Guia de instalação](../USAGE.zh-CN.md#install) · [Atualizações do aplicativo](../APP_UPDATES.md)
+[Versão do aplicativo · Somas SHA-256](https://github.com/VailElla/LumaFlash/releases/download/release-2026.12.30.1/SHA256SUMS) · [Guia de instalação](../USAGE.zh-CN.md#install) · [Atualizações do aplicativo](../APP_UPDATES.md)
 
 ## Instale o firmware aprimorado
 
@@ -26,7 +26,7 @@ A simulação de disparo (**模拟引闪**) ajuda a conferir grupos, ajustes dos
 
 ## Downloads de firmware e ajuda
 
-[Firmware completo (ZIP) · Pacotes diferenciais compatíveis](https://github.com/VailElla/LumaFlash/releases/tag/release-2026.12.30)
+[Firmware completo (ZIP) · Pacotes diferenciais compatíveis](https://github.com/VailElla/LumaFlash/releases/tag/release-2026.12.30.1)
 
 [Guias por modelo](../MODEL-WORKFLOWS.md) · [Recursos e documentação](../README.md) · [Perguntas frequentes](../USAGE.zh-CN.md#help) · [Guia para assistentes de IA](../../AI-HELP.md) · [Relatar um erro](https://github.com/VailElla/LumaFlash/issues/new)
 

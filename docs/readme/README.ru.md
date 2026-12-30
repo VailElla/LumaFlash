@@ -10,11 +10,11 @@
 
 ## Загрузка и установка
 
-- [Windows x64 · EXE](https://github.com/VailElla/LumaFlash/releases/download/release-2026.12.30/LumaFlash-2026.12.30-Windows-x64.exe)
-- [macOS с чипом Apple · DMG](https://github.com/VailElla/LumaFlash/releases/download/release-2026.12.30/LumaFlash-2026.12.30-macOS-arm64.dmg)
-- [Android 8.0 и новее · APK](https://github.com/VailElla/LumaFlash/releases/download/release-2026.12.30/LumaFlash-2026.12.30-Android.apk)
+- [Windows x64 · EXE](https://github.com/VailElla/LumaFlash/releases/download/release-2026.12.30.1/LumaFlash-2026.12.30.1-Windows-x64.exe)
+- [macOS с чипом Apple · DMG](https://github.com/VailElla/LumaFlash/releases/download/release-2026.12.30.1/LumaFlash-2026.12.30.1-macOS-arm64.dmg)
+- [Android 8.0 и новее · APK](https://github.com/VailElla/LumaFlash/releases/download/release-2026.12.30.1/LumaFlash-2026.12.30.1-Android.apk)
 
-[Выпуск приложения · Контрольные суммы SHA-256](https://github.com/VailElla/LumaFlash/releases/download/release-2026.12.30/SHA256SUMS) · [Установка приложения](../USAGE.zh-CN.md#install) · [Обновления приложения](../APP_UPDATES.md)
+[Выпуск приложения · Контрольные суммы SHA-256](https://github.com/VailElla/LumaFlash/releases/download/release-2026.12.30.1/SHA256SUMS) · [Установка приложения](../USAGE.zh-CN.md#install) · [Обновления приложения](../APP_UPDATES.md)
 
 ## Установка расширенной прошивки
 
@@ -26,7 +26,7 @@
 
 ## Загрузки прошивок и справка
 
-[Полные прошивки (ZIP) · Совместимые пакеты изменений](https://github.com/VailElla/LumaFlash/releases/tag/release-2026.12.30)
+[Полные прошивки (ZIP) · Совместимые пакеты изменений](https://github.com/VailElla/LumaFlash/releases/tag/release-2026.12.30.1)
 
 [Руководства по моделям](../MODEL-WORKFLOWS.md) · [Функции и документация](../README.md) · [Частые вопросы](../USAGE.zh-CN.md#help) · [Руководство для ИИ-ассистента](../../AI-HELP.md) · [Сообщить об ошибке](https://github.com/VailElla/LumaFlash/issues/new)
 
