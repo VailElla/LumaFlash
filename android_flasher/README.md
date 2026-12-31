@@ -1,6 +1,6 @@
 # LumaFlash 刷写器
 
-[下载签名版 APK](https://github.com/VailElla/LumaFlash/releases/download/release-2026.12.30.1/LumaFlash-2026.12.30.1-Android.apk) · [查看版本与校验值](https://github.com/VailElla/LumaFlash/releases/tag/release-2026.12.30.1)
+[下载签名版 APK](https://github.com/VailElla/LumaFlash/releases/download/release-26.12.31/LumaFlash-26.12.31-Android.apk) · [查看版本与校验值](https://github.com/VailElla/LumaFlash/releases/tag/release-26.12.31)
 
 LumaFlash 在 Android 上通过 USB OTG 为闪光灯、引闪器和接收器刷写增强固件，支持 G1、G2、G3。可从固件库选择、导入本机文件，或使用更新包制作固件。最低系统为 Android 8.0（API 26）。
 
@@ -32,7 +32,7 @@ LumaFlash 在 Android 上通过 USB OTG 为闪光灯、引闪器和接收器刷�
 
 ## 离线选择设备
 
-统一发布的 APK 内置[同版完整离线固件库](../docs/OFFLINE_LIBRARY.md)，覆盖 127 个目标。上述 21 个目标的标准固件均内置 LumaSync 独立常亮灯。在 **固件来源** 旁选择默认 `D789` 或自定义配对 KEY，点 **离线选择设备**，按型号、卡口选择固件版本。无需设备底包或首次下载。准备后点 **模拟演练**。
+统一发布的 APK 内置[同版完整离线固件库](../docs/OFFLINE_LIBRARY.md)，覆盖 129 个目标。上述 21 个目标的标准固件均内置 LumaSync 独立常亮灯。在 **固件来源** 旁选择默认 `D789` 或自定义配对 KEY，点 **离线选择设备**，按型号、卡口选择固件版本。无需设备底包或首次下载。准备后点 **模拟演练**。
 
 点 **离线固件库** 可检查签名更新、启用已校验的增量包或导出内置版源码。设置自定义下载地址后会改用联网选择，恢复默认地址可回到离线库。切换仅影响下一次准备的文件。使用自定义 KEY 时，同组设备请保持一致。
 

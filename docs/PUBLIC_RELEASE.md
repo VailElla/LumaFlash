@@ -2,11 +2,11 @@
 
 LumaFlash builds and flashes enhanced firmware for flashes, wireless triggers and receivers.
 
-**Installing LumaFlash?** Download one file for [Windows x64](https://github.com/VailElla/LumaFlash/releases/download/release-2026.12.30.1/LumaFlash-2026.12.30.1-Windows-x64.exe), [macOS on Apple silicon](https://github.com/VailElla/LumaFlash/releases/download/release-2026.12.30.1/LumaFlash-2026.12.30.1-macOS-arm64.dmg) or [Android 8+](https://github.com/VailElla/LumaFlash/releases/download/release-2026.12.30.1/LumaFlash-2026.12.30.1-Android.apk). Check its SHA-256 against the [app release](https://github.com/VailElla/LumaFlash/releases/tag/release-2026.12.30.1).
+**Installing LumaFlash?** Download one file for [Windows x64](https://github.com/VailElla/LumaFlash/releases/download/release-26.12.31/LumaFlash-26.12.31-Windows-x64.exe), [macOS on Apple silicon](https://github.com/VailElla/LumaFlash/releases/download/release-26.12.31/LumaFlash-26.12.31-macOS-arm64.dmg) or [Android 8+](https://github.com/VailElla/LumaFlash/releases/download/release-26.12.31/LumaFlash-26.12.31-Android.apk). Check its SHA-256 against the [app release](https://github.com/VailElla/LumaFlash/releases/tag/release-26.12.31).
 
 Open **刷写固件** to select your model and firmware from the built-in library. On desktop, use **获取并校验** to prepare the image. On Android, open **文件详情** to check the file.
 
-Use the [unified release](https://github.com/VailElla/LumaFlash/releases/tag/release-2026.12.30.1) for apps, full images, patches and checksums. If an older client cannot recognize the new assets, install directly from this page.
+Use the [unified release](https://github.com/VailElla/LumaFlash/releases/tag/release-26.12.31) for apps, full images, patches and checksums. If an older client cannot recognize the new assets, install directly from this page.
 
 For first-time installation, pairing, firmware testing and USB instructions, follow the [English walkthrough](readme/README.en.md) or the [Chinese guide](USAGE.zh-CN.md).
 
@@ -16,15 +16,15 @@ Packaged clients with the update control can fetch signed application updates fr
 
 ## Installed firmware library
 
-The current source adds separate V1mid C and O targets, bringing the total to 129. The published counts below refer to 26.12.30.1.
+V1mid C and O now have separate images. Select the matching mount before preparing a file.
 
-The installers bundle the 26.12.30.1 offline library with one standard image for each of 127 hardware targets, plus project source. Select the hardware revision and rehearse offline. The default pairing KEY is D789.
+The installers bundle the 26.12.31 offline library with one standard image for each of 129 hardware targets, plus project source. Select the hardware revision and rehearse offline. The default pairing KEY is D789.
 
 The [library guide](OFFLINE_LIBRARY.md) explains how to stage a full application build and sign an optional library update for the same release. A delta carries the new catalog with pairing records and only the changed images or their sparse edits. The current library remains usable during downloads. Activate the verified release when device operations finish. Existing selections keep their original bytes. A new device definition or incompatible processing code requires an application upgrade.
 
 ## Download complete firmware
 
-Use the complete ZIP or one of four category ZIPs from the same page. The 40 families have 127 hardware targets. Match the model, protocol, mount and base version. If a candidate fails after transfer, re-enter update mode and use another candidate in the same group or restore the original image. Each target has one image and an adjacent `info.json`. Verify the ZIP against the top-level `SHA256SUMS`, extract, then run `shasum -a 256 -c SHA256SUMS` inside. Only the matching .bin, .dfu or .fri is flashable. Never write a ZIP, manifest or patch directly.
+Use the complete ZIP or one of four category ZIPs from the same page. The 40 families have 129 hardware targets. Match the model, protocol, mount and base version. If a candidate fails after transfer, re-enter update mode and use another candidate in the same group or restore the original image. Each target has one image and an adjacent `info.json`. Verify the ZIP against the top-level `SHA256SUMS`, extract, then run `shasum -a 256 -c SHA256SUMS` inside. Only the matching .bin, .dfu or .fri is flashable. Never write a ZIP, manifest or patch directly.
 
 X3 Pro C, F, N, O and S include LumaSync and continuous lighting in the standard image. Bluetooth and physical light response remain unverified. **Writing X3 Pro N updates the hot shoe** on the registered 1,939,048-byte V1.14 revision. To preserve the shoe, use desktop local preparation with dual-controller TTL off.
 
@@ -45,7 +45,7 @@ The [release workflow](../.github/workflows/release.yml) verifies Windows, Linux
 
 ## Compatibility change packages
 
-The page includes `LumaFlash-patches.json`, a ZIP with 127 changes and a shared `SHA256SUMS`. The `D789` profile must use the same hardware, version and source as the full images. Keep the change file to reopen cached results.
+The page includes `LumaFlash-patches.json`, a ZIP with 129 changes and a shared `SHA256SUMS`. The `D789` profile must use the same hardware, version and source as the full images. Keep the change file to reopen cached results.
 
 ## Choose a local input
 
@@ -55,7 +55,7 @@ Check the model, protocol, mount and base version first. Find your target ID in 
 | --- | --- |
 | `v100c`, `v100n`, `v100s`, `v100f`, `v100o` | Corresponding [V100 RC9 RTC-Standby Test1 baseline](../keypatch/devices/v100_thiery_delta.py) |
 | `it32` | [iT32 V1.18 X5 Gr Test3 baseline](../keypatch/devices/it32_pr3_delta.py) |
-| Other 121 targets, including `it32_wz` | The exact device firmware revision identified in the row |
+| Other 123 targets, including `it32_wz` | The exact device firmware revision identified in the row |
 
 The baseline entries refer to work by T.hiery. Those files must be supplied separately. A full [source rebuild](FIRMWARE.md) also verifies the registered device inputs.
 
@@ -87,11 +87,11 @@ For another target, change the ID, input and output extension together. A filena
 Build an [offline release](FIRMWARE.md) from a clean commit, then run the following commands from the same commit. Keep the private build and the four producer files in separate directories.
 
 ```sh
-python scripts/public_release.py build .artifacts/firmware/26.12.30.1
-python scripts/public_release.py verify .artifacts/public/26.12.30.1 --inputs .local/inputs
+python scripts/public_release.py build .artifacts/firmware/26.12.31
+python scripts/public_release.py verify .artifacts/public/26.12.31 --inputs .local/inputs
 ```
 
-These four files under `.artifacts/public/26.12.30.1/` are inputs for [unified assembly](UNIFIED_RELEASE.md). Only the ZIP and renamed manifest go onto new pages. The root inventory covers both. The builder accepts the shared `D789` profile and verifies every target against the input registry. It omits unchanged bytes, reconstructs all 127 outputs in memory and checks each digest against the private build before completing the package.
+These four files under `.artifacts/public/26.12.31/` are inputs for [unified assembly](UNIFIED_RELEASE.md). Only the ZIP and renamed manifest go onto new pages. The root inventory covers both. The builder accepts the shared `D789` profile and verifies every target against the input registry. It omits unchanged bytes, reconstructs all 127 outputs in memory and checks each digest against the private build before completing the package.
 
 ## Data format
 
