@@ -67,6 +67,14 @@ def main(snapshot, seed, inputs=None, check_apps=False):
         if check_apps:
             from scripts import prepare_release_apps as apps
 
+            # A candidate shared this version string but its image hashes differ.
+            # Only the published brand files should be identified as this release.
+            previous = json.loads(apps.package.git("show", "refs/tags/release-2026.12.30.1:scripts/firmware/release.json"))
+            assert previous["version"] == "2026.12.30.1"
+            assert v100_catalog.image.PREVIOUS == {
+                key: previous["targets"][key]["sha256"] for key in v100_catalog.image.MODELS
+            }, "V100 recovery files must match the published release"
+
             before, after = root / "before", root / "after"
             apps.prepare(snapshot, before)
             # Simulate a tag on the tested commit and a later, documentation-only main.
