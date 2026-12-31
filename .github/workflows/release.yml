@@ -14,6 +14,10 @@ on:
         description: Retain tested Windows, unsigned Android and firmware inputs for local release verification
         type: boolean
         default: false
+      local_android_replay:
+        description: Use locally verified Android simulation for an owner-initiated main handoff
+        type: boolean
+        default: false
       published_from:
         description: After publication only, also test the public packages against this previous app version
         type: string
@@ -176,6 +180,10 @@ jobs:
           fi
         working-directory: ${{ env.APP_TREE }}
       - name: Confirm the actual system update on a disposable Android 14 emulator
+        if: >-
+          ${{ !(github.event_name == 'workflow_dispatch' && inputs.local_android_replay &&
+            inputs.windows_asset && inputs.published_from == '' && github.ref == 'refs/heads/main' &&
+            github.repository == 'VailElla/LumaFlash' && github.actor == github.repository_owner) }}
         working-directory: ${{ env.APP_TREE }}
         timeout-minutes: 10
         shell: bash

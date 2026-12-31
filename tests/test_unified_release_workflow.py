@@ -358,6 +358,13 @@ class ReleaseWorkflow(unittest.TestCase):
             self.assertNotIn(diagnostic, text)
         for phase in ("prepare", "install"):
             self.assertIn(f'> "$RUNNER_TEMP/update-{phase}.log" 2>&1; then', text)
+        self.assertIn("default: false", text.split("local_android_replay:", 1)[1].split("published_from:", 1)[0])
+        self.assertEqual(text.count("inputs.local_android_replay"), 1)
+        emulator = text.split("Confirm the actual system update", 1)[1].split("working-directory:", 1)[0]
+        for condition in ("!(github.event_name == 'workflow_dispatch' && inputs.local_android_replay",
+                          "inputs.windows_asset && inputs.published_from == ''", "github.ref == 'refs/heads/main'",
+                          "github.repository == 'VailElla/LumaFlash'", "github.actor == github.repository_owner"):
+            self.assertIn(condition, emulator)
         self.assertIn("tests/check_unified_release.py", text)
         self.assertIn('git worktree add --detach "$RUNNER_TEMP/proposed-source"', text)
         self.assertIn('snapshot="$RUNNER_TEMP/proposed-snapshot"', text)
