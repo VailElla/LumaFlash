@@ -17,8 +17,9 @@ import devices
 import v100_image
 from families import cm4_v100, shutter, shutter_code, v100_contact as contact, v100_single as single
 from shutter_replay import interrupt
-from v100_hardware import hardware, sensors, shoe_trace, branch
+from v100_hardware import ANALOG, hardware, sensors, shoe_trace, branch
 from v100_replay import identify, release, tick
+from v100_shoe_replay import RAM, Shoe
 from verify_touch_contact import HEAD
 import verify_sync
 from unicorn import UC_HOOK_CODE, UC_HOOK_MEM_READ, UC_HOOK_MEM_WRITE
@@ -73,14 +74,16 @@ def save(q, hw):
 class Wire:
     """Start from vendor initialization, no simulated camera or ready function."""
 
-    def __init__(self, image, layout, source, *, role=3, gr=True, auxiliary=True):
+    def __init__(self, image, layout, source, *, role=3, gr=True, auxiliary=True, linked=False):
         self.layout = layout
         q, hw = boot(image, layout, source)
         self.q, self.hw = q, hw
+        self.pos = hw.shoe + 0x18 + hw.first_row
         self.board = pin = contact.BOARDS[layout]
         self.labels = shutter_code.CONTACT_MODULES[layout, gr][0]
         self.radio, self.shots, self.durations, self.visits = [], [], [], []
-        self.spi_reads, self.spi_writes = [], []
+        self.spi_reads, self.spi_writes, self.tx = [], [], bytearray()
+        self.pending = None
         self.head, self.calculate = HEAD[layout]
         self.after_delay = None
         self.ready = hw.flash_state - 6
@@ -103,6 +106,7 @@ class Wire:
             cpu.reg_write(PC, cpu.reg_read(LR))
 
         for pc in (hw.short_send, WAIT[layout], hw.delay, self.head, hw.camera, hw.parser,
+                   shutter.SITES[layout].accepted, contact.LINKS[layout].checksum,
                    shutter.SITES[layout].digital, *self.labels.values()):
             u.hook_add(UC_HOOK_CODE, capture, begin=pc, end=pc)
         u.hook_add(UC_HOOK_MEM_READ, lambda cpu, op, addr, *_: q.wr(addr, 0x10001, 4),
@@ -112,6 +116,21 @@ class Wire:
         for op, log in ((UC_HOOK_MEM_READ, self.spi_reads), (UC_HOOK_MEM_WRITE, self.spi_writes)):
             u.hook_add(op, lambda cpu, event, addr, size, value, log: log.append(addr), log,
                        begin=0x40003C00, end=0x40003C1F)
+        u.hook_add(UC_HOOK_MEM_WRITE, lambda u, op, a, n, v, _: self.tx.append(v & 255),
+                   begin=0x40003C0C, end=0x40003C0C)
+
+        # EXTI_PR is write-one-to-clear. A PB12 acknowledge must leave
+        # a simultaneous PA15 request visible to the same IRQ handler.
+        def acknowledge(u, op, a, n, v, _):
+            if self.pending is not None:
+                self.pending &= ~v
+
+        def pending(u, op, a, n, v, _):
+            if self.pending is not None:
+                q.wr(a, self.pending, 4)
+
+        u.hook_add(UC_HOOK_MEM_WRITE, acknowledge, begin=pin.pending, end=pin.pending)
+        u.hook_add(UC_HOOK_MEM_READ, pending, begin=pin.pending, end=pin.pending)
         # GPIOB mapping and falling edge come from the actual startup call.
         init = branch(image, contact.STARTUP[layout].call - 0x6A)
         assert init == contact.STARTUP[layout].shoe_init
@@ -124,10 +143,12 @@ class Wire:
             q.wr(pin.aux_gpio, pin.aux_mask, 4)
         q.wr(pin.pending, 0, 4)
         q.wr(pin.gpio, 0, 4)
-        # Remove even the constant that the stock boot call writes to its
-        # shoe structure. This test never calls the metering fixture.
-        q.wr(hw.shoe + 9 + hw.first_row, 0)
-        q.wr(hw.shoe + 5 + hw.first_row, 0)
+        self.spi_reads.clear()
+        self.spi_writes.clear()
+        if not linked:
+            # Isolate manual edges even from the boot-time shoe constant.
+            q.wr(hw.shoe + 9 + hw.first_row, 0)
+            q.wr(hw.shoe + 5 + hw.first_row, 0)
         q.wr(hw.role, role)
         q.wr(hw.local_mode, bytes([1] * 6))
         q.wr(hw.flag_first, bytes([1] * 5))
@@ -149,35 +170,66 @@ class Wire:
         self.shots.clear()
         self.durations.clear()
 
-    def edge(self, aux=False):
-        q, pin = self.q, self.board
-        q.wr(pin.pending, pin.aux_mask if aux else pin.mask, 4)
+    def _exti(self, mask, vector=0xE0):
+        q = self.q
+        self.pending = mask
         q.u.reg_write(SP, q.sp)
-        interrupt(q.u, q.rd(lvgl.BASE + (0x9C if aux else 0xE0)) & ~1, lvgl.STOP)
-        q.wr(pin.pending, 0, 4)
+        interrupt(q.u, q.rd(lvgl.BASE + vector) & ~1, lvgl.STOP)
+        assert not self.pending, (self.layout, hex(self.pending))
+        self.pending = None
+        q.wr(self.board.pending, 0, 4)
+
+    def edge(self, aux=False):
+        if aux:
+            self._exti(self.board.aux_mask, 0x9C)
+        else:
+            self._exti(self.board.mask)
 
     def press(self, ms=12, *, aux=False):
         release(self.q, self.layout, samples=ms, aux=aux)
         self.edge(aux)
 
+    def strobe(self, high):
+        q, pin = self.q, self.board
+        assert q.rd(pin.imr) & 0x8000
+        q.wr(0x40020010, int(high) << 15, 4)
+        self._exti(0x8000)
+
     def spi(self, frame):
         q = self.q
         spi3 = q.rd(lvgl.BASE + (16 + 51) * 4) & ~1
-        q.wr(0x40003C04, 0x40, 4)
+        assert spi3 == contact.STARTUP[self.layout].spi_irq
+        assert q.rd(0x40003C04) & 0x40
         for byte in frame:
-            q.wr(0x40003C08, 1, 4)
+            q.wr(0x40003C08, 3, 4)  # RXNE and TXE
             q.wr(0x40003C0C, byte, 4)
             interrupt(q.u, spi3, lvgl.STOP)
 
     def packet(self, cmd, *, middle=None, valid=True):
         """Enter the SPI3 IRQ byte-by-byte and optionally interrupt before checksum."""
         self.spi([cmd])
-        size = self.q.rd(self.hw.shoe + 0x19 + self.hw.first_row, 1)
+        size = self.q.rd(self.pos + 1, 1)
         assert 1 < size <= 25, (self.layout, cmd, size)
         self.spi([0] * (size - 2))
         if middle:
             middle()
         self.spi([(cmd + int(valid)) & 255])
+
+    def settings(self):
+        q, h = self.q, self.hw
+        return tuple(bytes(q.u.mem_read(a, n)) for a, n in (
+            (h.role, 32), (h.local_mode, 32), (h.power_first, 5), (h.flag_first, 5),
+            (h.flash_state, 8), (self.ready, 1), (h.record, 80), (0x20000034, 2),
+            (shutter.SITES[self.layout].state, 16), (h.status + contact.LATCH, 13),
+        ))
+
+    def check_isolation(self):
+        self.check()
+        assert not self.durations
+        site = shutter.SITES[self.layout]
+        for address in (site.accepted, site.digital, contact.LINKS[self.layout].checksum,
+                        self.labels["contact_digital"], self.labels["contact_manual"]):
+            assert address not in self.visits, hex(address)
 
     def check(self, n=0, *, head=None):
         expect = n if head is None else head
@@ -189,32 +241,6 @@ class Wire:
 def no_camera(image, layout, did, *, gr=True, single=True):
     w = Wire(image, layout, did, gr=gr)
     q, pin, hw = w.q, w.board, w.hw
-    if single:
-        # The contact-only build does not enable the data bus on boot or
-        # wake. Even a stale digital strobe must not reactivate it.
-        assert not w.spi_reads and not w.spi_writes and not q.rd(pin.imr) & 0x8000
-        imr = q.rd(pin.imr)
-        q.wr(pin.imr, imr | 0x8000, 4)
-        for busy in (0, 1):
-            q.wr(pin.busy, busy)
-            q.wr(pin.pending, 0x8000, 4)
-            interrupt(q.u, q.rd(lvgl.BASE + 0xE0) & ~1, lvgl.STOP)
-            assert not w.spi_reads and not w.spi_writes
-            w.check()
-        q.wr(pin.busy, 0)
-        q.wr(pin.imr, imr, 4)
-        q.wr(pin.pending, 0, 4)
-        # SPI IRQ must drain the data register but no command may prime,
-        # zoom or change the lamp. Test good and damaged checksums.
-        for cmd in (0xB0, 0xB1, 0xB2, 0xB6, 0xB7, 0xB9, 0xD1):
-            packet = [cmd, 1, 12, 16, 32, 45, 56, 69]
-            for checksum in (sum(packet), sum(packet) + 1):
-                before = bytes(q.u.mem_read(hw.local_mode, 16))
-                w.spi([*packet, checksum & 255])
-                assert q.u.mem_read(hw.local_mode, 16) == before and not q.rd(hw.flash_state, 1)
-        assert w.spi_reads.count(0x40003C0C) == 126 and not w.spi_writes
-        assert hw.parser not in w.visits and hw.camera not in w.visits
-        assert not q.rd(hw.shoe + 0x18 + hw.first_row, 1)
     # Low through startup and charge completion is not a fresh closure.
     for elapsed in (0, 12, 20):
         tick(q, layout, elapsed)
@@ -491,17 +517,13 @@ class Single(unittest.TestCase):
 
     def test_peripherals_and_protection(self):
         expected = hardware(self.bases[M], M)
-        manual = hardware(self.image, M, manual=True)
-        # Only the camera portion of the combined shoe init changes.
-        self.assertEqual({**manual, "exti": expected["exti"]}, expected)
-        self.assertEqual(len(manual["exti"]), 55)
-        self.assertEqual(manual["exti"][:34], expected["exti"][:2] + expected["exti"][46:78])
-        self.assertEqual(manual["exti"][40:], expected["exti"][81:96])
+        manual = hardware(self.image, M)
+        self.assertEqual(manual, expected)
         reads = sensors(self.image, M, targets.profile(M).flash_state - 6)
         self.assertEqual([len(t) for t in expected.values()], [454, 31, 71, 71, 23, 34, 64, 47, 116])
         self.assertEqual(self.image[single.SHOE:], b"\xff" * 32768)
         for silent in (False, True):
-            self.assertEqual(shoe_trace(self.image, M, update=True, silent=silent), [])
+            self.assertEqual(shoe_trace(self.image, M, update=True, silent=silent), [b"\xc5\x01"])
         ext = devices.load(M).SPEC.ext_sl
         for did in NAMES:
             with self.subTest(source=did):
@@ -511,8 +533,8 @@ class Single(unittest.TestCase):
                     self.assertEqual(hardware(raw, did), expected)
                     self.assertEqual(sensors(raw, did, hw.flash_state - 6), reads)
                 carrier = single.carrier(did, self.bases[did], 0xD789)
-                self.assertEqual(hardware(carrier, did, manual=True), manual)
-                self.assertEqual(shoe_trace(carrier, did, update=True), [])
+                self.assertEqual(hardware(carrier, did), manual)
+                self.assertEqual(shoe_trace(carrier, did, update=True), [b"\xc5\x01"])
                 for name, count in (("m81_va", 81), ("m101_va", 101)):
                     table = single._slice(self.bases[did], getattr(profile, name), 2 * count)
                     self.assertEqual(single._slice(self.image, getattr(ext, name), 2 * count), table)
@@ -522,6 +544,185 @@ class Single(unittest.TestCase):
                 self.assertEqual(sum(p[0] == 0xC0 for p in frames), 512)
                 self.assertEqual(sum(p[0] == 0xC1 for p in frames), 32)
 
+    def test_resident_shoes(self):
+        """Couple each unmodified shoe to the very same main image."""
+        for did in NAMES:
+            with self.subTest(source=did):
+                w = Wire(self.image, M, did, linked=True)
+                q, h = w.q, w.hw
+                self.assertEqual(q.rd(h.shoe + 10, 1), contact.STARTUP[did].word & 255)
+                # No reply to the startup sender. Its physical DR writes
+                # must be bounded, with no update request even on timeout.
+                q.wr(0x40003C08, 2, 4)
+                q.call(contact.STARTUP[M].shoe_update)
+                self.assertEqual(w.tx, b"\xc5\x01\xc7" * 3)
+                self.assertEqual(q.rd(0x40020000) >> 30, 0)
+                before = w.settings()
+                shoe = Shoe(self.stock[did], did, w)
+                p = shoe.spec
+                shoe.wr(RAM + p.timer, 3999, 2)
+                shoe.wr(RAM + p.fault, 1)
+                shoe.invoke(p.start)
+                hello, (request, data) = shoe.frames
+                self.assertEqual(hello, (b"\xc7\x01\xc9", b"\xc7"))
+                self.assertEqual(request, b"\xd0")
+                self.assertEqual(len(data), 24)
+                self.assertEqual(data[23], (0xD1 + sum(data[:23])) & 255)
+                self.assertEqual((data[0], data[2]), (0x10, 1))
+                self.assertEqual(shoe.decodes, 1)
+                role, mode, timer, fault = shoe.state()
+                self.assertEqual((role, mode & 3, timer, fault), (3, 1, 0, 0))
+                self.assertEqual(q.rd(h.shoe + 2, 1), 20)
+                # Execute the shoe's own B0 builder/sender and E0 check.
+                self.assertEqual(shoe.invoke(p.report), 0)
+                report, ack = shoe.frames[-1]
+                self.assertEqual((report[0], len(report), ack), (0xB0, 25, b"\xb0"))
+                # The real short senders select B1/B2 or use a command
+                # argument (B5). The receiving layout must match each.
+                self.assertEqual(shoe.invoke(p.short, 0xB5, 30), 0)
+                short, ack = shoe.frames[-1]
+                self.assertIn(short[0], (0xB1, 0xB2, 0xB5))
+                self.assertEqual(ack, short[:1])
+                shoe.wr(RAM + p.retries, 3)
+                shoe.invoke(p.echo)
+                self.assertEqual(shoe.frames[-1][0][0], 0xE0)
+                self.assertEqual(shoe.rd(RAM + p.retries), 0)
+                self.assertEqual(w.settings(), before)
+                # Repeat, damage a changed status, then recover. Identical
+                # frames service the watchdog without decoding twice.
+                shoe.wr(RAM + p.timer, 99, 2)
+                self.assertEqual(shoe.invoke(p.poll), 0)
+                self.assertEqual((shoe.decodes, shoe.state()[2]), (1, 0))
+                w.check_isolation()
+                q.wr(h.role, 0)
+                w.power(100)
+                shoe.wr(RAM + p.timer, 123, 2)
+                shoe.wr(RAM + p.fault, 1)
+                shoe.corrupt = True
+                self.assertEqual(shoe.invoke(p.poll), 1)
+                self.assertEqual(shoe.state(), (3, mode, 123, 1))
+                self.assertEqual(shoe.decodes, 1)
+                shoe.corrupt = False
+                self.assertEqual(shoe.invoke(p.poll), 0)
+                self.assertEqual(shoe.state(), (0, mode, 0, 0))
+                self.assertEqual(shoe.decodes, 2)
+                self.assertEqual(shoe.frames[-1][1][14], 0x50)
+                self.assertEqual(q.rd(h.power_first, 1), 100)
+                w.check_isolation()
+                # Digital traffic cannot grant ready or replay a rejected closure.
+                analog = ANALOG[M]
+                for sample, ready in ((401, 0), (495, 1)):
+                    q.wr(analog.sample + 2, sample, 2)
+                    for _ in range(12):
+                        q.call(analog.ready)
+                    shoe.invoke(p.poll)
+                    self.assertEqual(q.rd(w.ready, 1), ready)
+                    if not ready:
+                        w.press()
+                    else:
+                        w.edge()  # held through charge completion
+                    w.check()
+                w.press()
+                w.check(1)
+                shoe.invoke(p.poll)
+                w.edge()
+                w.check(1)
+                print(json.dumps(dict(shoe=did, mode=mode, polls=w.visits.count(h.camera),
+                                      decodes=shoe.decodes, edges=len(w.shots))), flush=True)
+
+    def test_link_isolation(self):
+        for did in NAMES:
+            native = single.carrier(did, self.bases[did], 0xD789)
+            for layout, image in ((did, native), (M, self.image)):
+                with self.subTest(source=did, layout=layout, universal=image is self.image):
+                    w = Wire(image, layout, did, linked=True)
+                    q, h = w.q, w.hw
+                    w.clear()  # C/N precompute pulse widths during power setup
+                    before = w.settings()
+                    sizes = {**dict.fromkeys(range(0xB0, 0xBA), 3), 0xB0: 25, 0xB6: 9,
+                             0xC2: 3, 0xC4: 3, 0xC7: 3, 0xC9: 3, 0xE0: 8}
+                    sizes[contact.LINKS[did].four_byte] = 4
+                    for cmd, size in sizes.items():
+                        body = [cmd, *([0xD0, 0xB6, 0xFF, 0x01, 0x7B] * 5)[:size - 2]]
+                        for valid in (False, True):
+                            w.strobe(False)
+                            w.tx.clear()
+                            w.spi(body)
+                            self.assertEqual(q.rd(w.pos, 1), size - 1)
+                            self.assertFalse(w.tx)
+                            w.spi([(sum(body) + int(valid)) & 255])
+                            self.assertEqual(q.rd(w.pos, 1), 0)
+                            self.assertEqual(len(w.tx), 2 if valid else 0)
+                            if valid and cmd != 0xE0:
+                                self.assertEqual(w.tx, bytes([cmd, 255]))
+                            self.assertEqual(w.settings(), before)
+                    # No image checksum response or application dispatcher.
+                    w.tx.clear()
+                    for unknown in (0x00, 0xC0, 0xC1, 0xC5, 0xCF, 0xD1, 0xFF):
+                        w.strobe(False)
+                        w.spi([unknown])
+                        self.assertFalse(q.rd(w.pos, 1))
+                    w.spi([0xB0, 0xD0, 0xB6])
+                    self.assertEqual(q.rd(w.pos, 1), 3)
+                    w.strobe(True)
+                    w.strobe(False)
+                    self.assertEqual(q.rd(w.pos, 1), 0)
+                    self.assertFalse(w.tx)
+                    self.assertNotIn(h.camera, w.visits)
+                    w.spi([0xD0])
+                    self.assertIn(h.camera, w.visits)
+                    self.assertEqual(len(w.tx), 25)
+                    self.assertEqual(w.tx[23], (0xD1 + sum(w.tx[:23])) & 255)
+                    self.assertEqual(w.settings(), before)
+                    w.check_isolation()
+                    # No dependence on an idle parser. A real qualified
+                    # contact during a B6 may fire once, its ACK never may.
+                    w.strobe(False)
+                    w.packet(0xB6, middle=w.press)
+                    w.check(1)
+                    w.edge()
+                    w.check(1)
+                    # Both lines on the shared EXTI vector, in the same IRQ.
+                    w.power(30)
+                    release(q, layout, samples=12)
+                    w._exti(w.board.mask | 0x8000)
+                    w.check(1)
+                    w._exti(w.board.mask | 0x8000)
+                    w.check(1)
+
+    def test_link_standby(self):
+        # Native wake tail: shoe init, internal pulse and RAM resets.
+        wake = {"v100c": 0x0801FCC0, "v100n": 0x0801F420, "v100s": 0x0801FEE0,
+                "v100f": 0x0801FDD8, "v100o": 0x0801F34C}
+        for did in NAMES:
+            native = single.carrier(did, self.bases[did], 0xD789)
+            for layout, image in ((did, native), (M, self.image)):
+                with self.subTest(source=did, layout=layout, universal=image is self.image):
+                    w = Wire(image, layout, did, linked=True)
+                    q, h, pin = w.q, w.hw, w.board
+                    release(q, layout)
+                    q.wr(h.shoe, 1)  # native request to suspend on the next poll
+                    w.strobe(False)
+                    w.spi([0xD0])
+                    self.assertTrue(w.tx[0] & 1)
+                    self.assertEqual(q.rd(pin.busy, 1), 1)
+                    w.strobe(True)
+                    w.edge()
+                    w.check()
+                    entry = wake[layout]
+                    self.assertEqual(branch(image, entry), contact.STARTUP[layout].shoe_init)
+                    self.assertEqual(branch(image, entry + 4), branch(image, contact.STARTUP[layout].shoe_update + 0x16))
+                    q.call(entry, end=entry + 0x36)
+                    self.assertEqual(q.rd(pin.busy, 1), 0)
+                    w.strobe(False)
+                    w.tx.clear()
+                    w.spi([0xD0])
+                    self.assertEqual((len(w.tx), w.tx[0] & 1), (25, 0))
+                    w.edge()
+                    w.check()
+                    w.press()
+                    w.check(1)
+
     def test_saved_settings(self):
         for did in NAMES:
             for name, source in (("RC9", self.bases[did]), ("brand", self.outputs[did, True])):
@@ -529,12 +730,12 @@ class Single(unittest.TestCase):
                     check_records(did, source, self.image, enhanced=name == "brand")
 
     def test_center_only(self):
-        """One enabled EXTI line. The only external stimulus is PB12."""
+        """Leave PA15 idle. The only external stimulus is PB12."""
         for did in NAMES:
             with self.subTest(source=did):
                 w = Wire(self.image, M, did, auxiliary=False)
                 p, q, hw = w.board, w.q, w.hw
-                self.assertEqual(q.rd(p.imr), p.mask)
+                self.assertEqual(q.rd(p.imr), p.mask | 0x8000)
                 reads = []
                 for address in (p.aux_gpio, 0x40020010, hw.shoe + 5 + hw.first_row, hw.shoe + 9 + hw.first_row):
                     q.u.hook_add(UC_HOOK_MEM_READ, lambda u, op, a, *_: reads.append(a), begin=address, end=address)

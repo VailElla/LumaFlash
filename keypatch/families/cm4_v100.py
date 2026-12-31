@@ -4157,7 +4157,10 @@ def _build_speedlight_ext(
 
     # 11) Sony MI 热靴协议防越界钳位（TX <= 0x50，保留 TTL FEC）与回波保护（RX 0x50 不回弹 0x51..0x64）
     sg = ext.sony_guard
-    if sg is not None:
+    # The unified application also serves a resident S shoe. Apply the
+    # same TX bound to the outgoing copy on every single-contact carrier.
+    tx_d1 = v100_contact.LINKS[spec.device_id].d1 if single else (sg.tx_d1_va if sg else None)
+    if tx_d1 is not None:
         # 11a) SPI3 TX 24B 组包校验前钳位（入口 r8 == sp，r0..r4 保护压栈）
         a.label("cave_sony_tx_clamp")
         a.push([0, 1, 2, 3, 4])
@@ -4192,7 +4195,7 @@ def _build_speedlight_ext(
         a.label("stx_g1_start")
         a.movs_i(3, 1)
         a.label("stx_g_loop")
-        a.cmp_i(3, sg.n_groups)
+        a.cmp_i(3, sg.n_groups if sg else 5)
         a.bcond("hs", "stx_done")
         a.lsls_i(4, 3, 1)
         a.adds_r(4, 0, 4)
@@ -4211,8 +4214,9 @@ def _build_speedlight_ext(
         a.pop([0, 1, 2, 3, 4])
         a.movs_i(0, 0xD1)
         a.emit(bytes.fromhex("8df81700"))  # strb.w r0, [sp, #0x17]
-        a.bw_abs(sg.tx_d1_va + 6)
+        a.bw_abs(tx_d1 + 6)
 
+    if sg is not None:
         # 11b) sony_rx_parse Multi 回波保护（r7=rx_buf, r5=sony_st, r0/r1 临时）
         a.label("cave_sony_rx_multi")
         a.ldrb_i(0, 7, 0x0A)
@@ -4450,13 +4454,14 @@ def _build_speedlight_ext(
         assert ext.ar is not None
         patches.extend(_make_ar_patches(spec, ext.ar, labels))
 
-    if sg is not None:
+    if tx_d1 is not None:
         patches.append((
-            sg.tx_d1_va,
+            tx_d1,
             bytes.fromhex("d1208df81700"),
-            _t_bw(sg.tx_d1_va, labels["cave_sony_tx_clamp"]) + NOP_2,
+            _t_bw(tx_d1, labels["cave_sony_tx_clamp"]) + NOP_2,
             "Sony MI 热靴 SPI3 TX 钳位：M/Multi 发包 <= 0x50 (1/256) 防机身死机重启（完整保留 TTL FEC）",
         ))
+    if sg is not None:
         patches.append((
             sg.rx_multi_va,
             bytes.fromhex("b87a5a2888bf5a2004d8e873142838bf142000d2e873"),

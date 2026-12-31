@@ -79,7 +79,7 @@ class CPU:
         return u.reg_read(UC_ARM_REG_R0)
 
 
-def hardware(image, did, *, manual=False):
+def hardware(image, did):
     """Compare every write as well as read order. Normalize only DMA's SRAM pointer."""
     result = {}
     for name, offset, args in INIT:
@@ -108,10 +108,14 @@ def hardware(image, did, *, manual=False):
                 assert cpu.rd(pins.imr + 12, 4) & pins.mask  # falling
                 assert not cpu.rd(pins.imr + 8, 4) & pins.mask  # no rising edge
                 assert cpu.rd(0x40013814, 4) & 15 == 1  # EXTI12 -> GPIOB
-                if manual:
-                    assert not cpu.rd(pins.imr, 4) & 0x8000
-                    assert not any(0x40003C00 <= a < 0x40004000 for _, a, _, _ in trace)
-                    assert not any(a == 0xE000E104 and v & (1 << 19) for _, a, _, v in trace)
+                assert cpu.rd(0x40020000, 4) >> 30 == 0  # PA15 input
+                assert cpu.rd(0x40013814, 4) >> 12 & 15 == 0
+                for register in (0, 8, 12):  # PA15 both edges
+                    assert cpu.rd(pins.imr + register, 4) & 0x8000
+                assert cpu.rd(0x40020800, 4) >> 20 & 0x3F == 0x2A
+                assert cpu.rd(0x40020824, 4) >> 8 & 0xFFF == 0x666  # PC10..12 AF6
+                assert cpu.rd(0x40003C04, 4) & 0x40
+                assert any(a == 0xE000E104 and v & (1 << 19) for _, a, _, v in trace)
             result[name + ("2" if alt else "")] = trace
     return result
 
@@ -124,6 +128,19 @@ def sensors(image, did, ready):
     cpu.run(spec.process)
     channels = tuple(cpu.rd(spec.sample + off, 2) for off in range(2, 12, 2))
     assert channels == (400, 200, 100, 300, 500), channels
+    # The native TIM3 handler mirrors readiness on PB13 *as an input*.
+    # Exercise both transitions without assuming a PCB connection.
+    cpu.run(STARTUP[did].shoe_init)
+    for level, value, pull in ((401, 0, 1), (495, 1, 2), (401, 0, 1)):
+        cpu.wr(spec.sample + 2, level, 2)
+        for _ in range(12):
+            cpu.run(spec.ready)
+        assert cpu.rd(ready) == value
+        cpu.wr(0x4000040C, 1, 4)
+        cpu.wr(0x40000410, 1, 4)
+        cpu.run(cpu.rd(BASE + 4 * (16 + 29), 4) & ~1)
+        assert cpu.rd(0x40020400, 4) >> 24 & 15 == 0
+        assert cpu.rd(0x4002040C, 4) >> 24 & 15 == (pull << 2) | 1
     levels = []
     for level in (401, 402, 447, 448, 504, 505, 509, 510):
         cpu = CPU(image)
@@ -187,7 +204,7 @@ def shoe_trace(image, layout, *, update=False, silent=False):
     for func in calls:
         cpu.u.hook_add(UC_HOOK_CODE, stub, begin=func, end=func)
     cpu.run(start)
-    if update and not silent and frames and image[SHOE:] != b"\xff" * (SIZE - SHOE):
+    if update and not silent and any(f[0] == 0xC0 for f in frames):
         blocks = [f[4:68] for f in frames if len(f) == 70 and f[0] == 0xC0 and f[3] == 64]
         assert len(blocks) == 512
         assert b"".join(blocks) == image[SHOE:].ljust(SIZE - SHOE, b"\xff"), (

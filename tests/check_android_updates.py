@@ -10,6 +10,7 @@ import shutil
 import subprocess
 import sys
 import time
+import traceback
 import xml.etree.ElementTree as ET
 import zipfile
 from pathlib import Path
@@ -39,7 +40,7 @@ def offline_cases(rows):
         if target["mount"]:
             labels.append(target["mount"] + " 卡口")
         labels.append(target["input_version"])
-        cases.append({"family": target["family"], "label": " · ".join(labels),
+        cases.append({"id": name, "family": target["family"], "label": " · ".join(labels),
                       "custom": target["pairing_plan"]["test_sha256"]})
     assert len({row["custom"] for row in cases}) == len(cases)
     return cases
@@ -69,6 +70,17 @@ def prepare_public(work, previous):
     write_expected(work, work / "published.apk", DESKTOP_VERSION, published=True)
 
 
+def copy_build_inputs(work):
+    """Mirror the relative paths used by the disposable app's Gradle project."""
+    for name in ("scripts/firmware/release.json", "studio/firmware_library.json",
+                 "studio/static/messages.json"):
+        target = work / name
+        target.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(ROOT / name, target)
+    shared = Path("android_shared/src/main/kotlin")
+    shutil.copytree(ROOT / shared, work / shared)
+
+
 def prepare(work):
     """Use public APKs on request. The default tests an application update with disposable signing."""
     work.mkdir(parents=True, exist_ok=False)
@@ -96,10 +108,7 @@ def prepare(work):
     assert code > 1
     project = work / "previous"
     project.mkdir()
-    (work / "studio").mkdir()
-    (work / "scripts/firmware").mkdir(parents=True)
-    shutil.copyfile(ROOT / "scripts/firmware/release.json", work / "scripts/firmware/release.json")
-    shutil.copyfile(ROOT / "studio/firmware_library.json", work / "studio/firmware_library.json")
+    copy_build_inputs(work)
     for name in ("build.gradle.kts", "settings.gradle.kts", "gradle.properties"):
         shutil.copyfile(APP / name, project / name)
     shutil.copytree(APP / "app/src/main", project / "app/src/main")
@@ -157,6 +166,34 @@ def write_expected(work, apk, version, *, published):
     print("Prepared offline upgrade to", version, digest)
 
 
+def app_labels(labels, messages):
+    """Return the original control for either language. Preserve model and digest text."""
+    accepted = {label: label for label in labels}
+    for label in labels:
+        if label in messages:
+            accepted[messages[label]] = label
+        for key in ("默认 key ·", "离线固件库 ·", "卡口"):
+            if key in label:
+                accepted[label.replace(key, messages[key])] = label
+    return accepted
+
+
+def control_label(node, accepted, *, allow_description):
+    """A button can expose both a short caption and a separate accessible name."""
+    text = node.get("text", "").casefold()
+    description = node.get("content-desc", "").casefold()
+    if text in accepted or not allow_description:
+        return text
+    return description if description in accepted else text
+
+
+def failure_summary(error):
+    """Only expose the exception class and script line numbers in public CI."""
+    lines = [str(frame.lineno) for frame in traceback.extract_tb(error.__traceback__)
+             if frame.filename == __file__]
+    return " ".join(["ANDROID_FAILURE", type(error).__name__, *lines])
+
+
 def install(work):
     if os.getenv("GITHUB_ACTIONS") != "true" or os.getenv("RUNNER_ENVIRONMENT") != "github-hosted":
         raise RuntimeError("This test runs only on a GitHub-hosted disposable emulator")
@@ -169,10 +206,13 @@ def install(work):
             or PACKAGE in adb("shell", "pm", "list", "packages", PACKAGE)):
         raise RuntimeError("Expected an empty lumaflash-test emulator")
     expected = json.loads((work / "expected.json").read_text())
+    messages = {key.casefold(): value.casefold() for key, value in
+                json.loads((ROOT / "studio/static/messages.json").read_text()).items()}
     adb("shell", "wm", "dismiss-keyguard")
     print(adb("install", work / "previous.apk"))
 
     def tap(packages, labels, *, switch=False, read_only=False, scroll=False, edit=False, timeout=60, report=False):
+        accepted = app_labels(labels, messages) if packages == {PACKAGE} else {key: key for key in labels}
         until = time.monotonic() + timeout
         visible = []
         while time.monotonic() < until:
@@ -194,7 +234,7 @@ def install(work):
                                          if node.get("package") == PACKAGE and node.get("text")][:20])
                 report = False
             for node in tree.iter("node"):
-                label = (node.get("text") or node.get("content-desc", "")).casefold()
+                label = control_label(node, accepted, allow_description=not read_only)
                 package = node.get("package")
                 visible.append((package, label, node.get("resource-id")))
                 if package not in packages or node.get("enabled") != "true":
@@ -207,14 +247,14 @@ def install(work):
                 elif edit:
                     if node.get("class") != "android.widget.EditText":
                         continue
-                elif label not in labels:
+                elif label not in accepted:
                     continue
                 if read_only:
-                    return label
+                    return accepted[label]
                 x1, y1, x2, y2 = map(int, re.findall(r"\d+", node.get("bounds")))
                 adb("shell", "input", "tap", (x1 + x2) // 2, (y1 + y2) // 2)
                 print("Confirmed", package, label or node.get("resource-id"))
-                return label
+                return accepted.get(label, label)
             if scroll and any(row[0] == PACKAGE for row in visible):
                 adb("shell", "input", "swipe", "500", "1550", "500", "1000", "350")
             time.sleep(.5)
@@ -332,18 +372,39 @@ def home_in_focus(dump, component, *, cleared=False):
             and (not old if cleared else all(state in {"STOPPED", "DESTROYED"} for state in old)))
 
 
+def app_windows_gone(dump):
+    # API 34 also dumps SnapshotCache.topApp and other historical references.
+    # Look only at live/queued WindowState records and their actual owner.
+    # A visible Home always has a window. An empty/failed dump proves nothing.
+    if not re.search(r"(?m)^[ \t]*Window #\d+ Window\{[0-9a-f]+ u\d+ .+\}:$", dump):
+        return False
+    for line in dump.splitlines():
+        if PACKAGE not in line:
+            continue
+        if (re.match(r"\s*(?:(?:Window|Removing|Destroy|Resizing|Waiting) )?#\d+ Window\{", line)
+                and re.search(rf"(?<![\w.]){re.escape(PACKAGE)}(?![\w.])", line)):
+            return False
+        if re.match(r"\s*mOwnerUid=", line) and f"package={PACKAGE}" in line.split():
+            return False
+    return True
+
+
 def wait_for_disposed_task(adb, component):
     # API 34 may run a 1 s deferred remove-task process kill after the old
     # ActivityRecord disappears. Keep Home focused with no remaining app
     # activity, window or process for a full interval past that deadline.
     deadline = time.monotonic() + 10
     quiet_since = None
+    home_ready = windows_clear = False
+    process = None
     while time.monotonic() < deadline:
         activities = adb("shell", "dumpsys", "activity", "activities")
         windows = adb("shell", "dumpsys", "window", "windows")
         process = adb("shell", f"pidof {PACKAGE} || true")
         now = time.monotonic()
-        if home_in_focus(activities, component, cleared=True) and PACKAGE not in windows and not process:
+        home_ready = home_in_focus(activities, component, cleared=True)
+        windows_clear = app_windows_gone(windows)
+        if home_ready and windows_clear and not process:
             if quiet_since is None:
                 quiet_since = now
             elif now - quiet_since >= 1.25 and now < deadline:
@@ -351,7 +412,14 @@ def wait_for_disposed_task(adb, component):
         else:
             quiet_since = None
         time.sleep(.25)
-    raise TimeoutError("Old Android task did not clear and settle at Home")
+    # Distinct lines keep the public, line-number-only failure summary useful.
+    if not home_ready:
+        raise TimeoutError("Old Android task did not clear and settle at Home")
+    if not windows_clear:
+        raise TimeoutError("Android window cleanup was not confirmed")
+    if process:
+        raise TimeoutError("Old Android process did not exit")
+    raise TimeoutError("Android cleanup did not stay quiet for the full interval")
 
 
 def foreground_frame(activities, windows):
@@ -444,17 +512,22 @@ def rehearse(adb, tap, case, *, first_control_deadline=None):
     adb("shell", "input", "text", "2867")
     tap({PACKAGE}, {"使用自定义"})
     tap({PACKAGE}, {"离线选择设备"})
-    if case["family"] == "V1mid":
-        tap({PACKAGE}, set(), edit=True)
-        adb("shell", "input", "text", "mid")
+    # Limit the list to the intended target, including mounts below the fold.
+    # Still require separate family and board selections and the exact digest.
+    tap({PACKAGE}, set(), edit=True)
+    adb("shell", "input", "text", case["id"])
     tap({PACKAGE}, {case["family"].casefold()})
     tap({PACKAGE}, {case["label"].casefold()})
     digest = case["custom"]
-    tap({PACKAGE}, {"sha-256  " + digest[:15] + "…" + digest[-7:]}, read_only=True)
+    tap({PACKAGE}, {"sha-256  " + digest[:15] + "…" + digest[-7:]}, read_only=True, scroll=True)
     tap({PACKAGE}, {"模拟演练"}, scroll=True)
     tap({PACKAGE}, {"演练结束，未向硬件写入数据。"}, read_only=True)
     print("Rehearsed", case["label"], digest)
 
 
 if __name__ == "__main__":
-    {"prepare": prepare, "install": install}[sys.argv[1]](Path(sys.argv[2]).resolve())
+    try:
+        {"prepare": prepare, "install": install}[sys.argv[1]](Path(sys.argv[2]).resolve())
+    except Exception as error:
+        print(failure_summary(error), flush=True)
+        raise

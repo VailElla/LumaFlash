@@ -80,10 +80,37 @@ def _selector(profiles):
         a.label(did)
         a.emit(routine)
         a.emit(struct.pack("<6I", words[0], *ram, words[5]))
+    # The two short commands trade lengths between stock layouts. At
+    # both length stores r0 still holds the command, r6 is the O parser
+    # state and r1 must survive. Keep the native checksum seeds and ACK.
+    length = a.label("shoe_length")
+    a.ldr_lit(2, contact.IDENTITY)
+    a.ldr_i(2, 2, 0)
+    for did, (_, words) in profiles.items():
+        a.ldr_lit(3, words[5])
+        a.cmp_r(2, 3)
+        a.bcond("eq", f"four_{contact.LINKS[did].four_byte}")
+    # An unknown boot word may not select a frame layout.
+    from .shutter import SITES
+    a.bw_abs(SITES[LAYOUT].done)
+    for cmd in (0xB1, 0xB2):
+        a.label(f"four_{cmd}")
+        a.cmp_i(0, cmd)
+        a.bcond("eq", "long_frame")
+        a.b("short_frame")
+    a.label("long_frame")
+    a.movs_i(0, 4)
+    a.b("store_length")
+    a.label("short_frame")
+    a.movs_i(0, 3)
+    a.label("store_length")
+    a.strb_i(0, 6, 0x1A)
+    a.bx_lr()
+    a.flush_pool()
     code = a.finalize()
     if len(code) > RECORDS - SELECTOR:
         raise ValueError("V100 boot adapter overflow")
-    return code
+    return code, length
 
 
 def sources(inputs):
@@ -152,12 +179,14 @@ def build(inputs, key=0xD789, *, verify=True):
     with common.local_input_dir(str(inputs)):
         versions = sources(inputs)
         profiles = {did: _boot(data, did) for did, data in versions.items()}
-        selector = _selector(profiles)
+        selector, length = _selector(profiles)
         app = bytearray(carrier(LAYOUT, versions[LAYOUT], key, verify=verify))
     call = contact.STARTUP[LAYOUT]
     for address, old, new in [
         (call.call, _t_bl(call.call, call.identify), _t_bl(call.call, SELECTOR)),
         (SELECTOR, b"\xff" * len(selector), selector),
+        (0x0801882C, bytes.fromhex("0420b076"), _t_bl(0x0801882C, length)),
+        (0x08018840, bytes.fromhex("86f81a80"), _t_bl(0x08018840, length)),
         *_records(),
         *_display_labels(),
     ]:

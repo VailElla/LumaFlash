@@ -150,6 +150,21 @@ class GuideUiTest {
         assertEquals("", pickerVersionGuidance(null, false))
     }
 
+    @Test fun rehearsalSearchKeepsSeparateFamilyAndMountSelections() {
+        val rows = listOf("C", "F", "N", "O", "S").map {
+            entry("v1mid" + it.lowercase(), "V1mid", it, "")
+        } + listOf(entry("ad100", "AD100 Pro", "", ""), entry("ad100proii", "AD100 Pro II", "", ""))
+        val table = rows.associateBy { it.target.id }
+        for (row in rows) {
+            val ids = rows.filter { it.matchesSearch(row.target.id) }.map { it.target.id }
+            val family = firmwareChoices(ids, table, null) { it }.single { it.title == row.family }
+            assertTrue(family.group)
+            val board = firmwareChoices(ids, table, family.family) { it }.single()
+            assertFalse(board.group)
+            assertEquals(row.target.id, board.id)
+        }
+    }
+
     @Test fun pickerSeparatesFamiliesBoardsAndUnknownArchives() {
         val rows = listOf(entry("x2ts_v1", "X2T", "S", "无 Z01"), entry("x2ts", "X2T", "S", "Z01"),
             entry("x2tc", "X2T", "C", "Z02"), entry("x3s", "X3", "S", ""))

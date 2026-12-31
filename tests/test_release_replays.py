@@ -1,12 +1,16 @@
 """No network calls. Exercise the post-publication checks for unmodified clients."""
+import json
 import os
+import tempfile
+from pathlib import Path
 from unittest import TestCase
 from unittest.mock import Mock, call, patch
 
 import check_packaged_updates as packaged
 with patch.dict(os.environ, {"ANDROID_HOME": os.environ.get("ANDROID_HOME", ".")}):
-    from check_android_updates import (PACKAGE, active_network, foreground_frame, launch,
-                                       rehearse, wait_for_disposed_task)
+    from check_android_updates import (PACKAGE, active_network, app_labels, app_windows_gone, control_label,
+                                       copy_build_inputs, failure_summary, foreground_frame, launch,
+                                       offline_cases, rehearse, wait_for_disposed_task)
 
 
 HOME = "com.android.launcher3/.uioverrides.QuickstepLauncher"
@@ -33,6 +37,46 @@ def app_window(draw="HAS_DRAWN", token="123", title=MAIN, kind="BASE_APPLICATION
 
 
 class PublishedReplays(TestCase):
+    def test_disposable_build_includes_shared_sources_and_localized_controls(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            copy_build_inputs(root)
+            self.assertTrue((root / "android_shared/src/main/kotlin/io/github/vailella/lumaflash/V100Image.kt").is_file())
+            self.assertFalse((root / "changes").exists())
+            catalog = json.loads((root / "studio/static/messages.json").read_text())
+        messages = {key.casefold(): value.casefold() for key, value in catalog.items()}
+        controls = {"打开设置", "系统安装", "默认 key · d789", "v1mid · n 卡口 · v1.00", "离线选择设备"}
+        mapped = app_labels(controls, messages)
+        self.assertEqual(mapped["open settings"], "打开设置")
+        self.assertEqual(mapped["install"], "系统安装")
+        self.assertEqual(mapped["default key · d789"], "默认 key · d789")
+        self.assertEqual(mapped["v1mid · n mount · v1.00"], "v1mid · n 卡口 · v1.00")
+        self.assertNotIn("v1mid · f mount · v1.00", mapped)
+        self.assertEqual(mapped["离线选择设备"], mapped["select offline"])
+        node = {"text": "Default…", "content-desc": "Set full firmware pairing key"}
+        controls = app_labels({"设置完整固件的配对 key"}, messages)
+        self.assertEqual(controls[control_label(node, controls, allow_description=True)], "设置完整固件的配对 key")
+        self.assertNotIn(control_label(node, controls, allow_description=False), controls)
+
+    def test_android_public_failure_summary_omits_device_and_exception_text(self):
+        try:
+            offline_cases([{"id": "private-device"}])
+        except KeyError as error:
+            self.assertRegex(failure_summary(error), r"^ANDROID_FAILURE KeyError [0-9]+$")
+        else:
+            self.fail("Missing rehearsal targets must fail")
+
+    def test_android_rehearsal_filter_preserves_individual_mounts(self):
+        ids = ["ad100", "v1midn", "v1midf", "v1mids", "v1midc", "v1mido"]
+        rows = [{"id": name, "family": "AD100 Pro" if i == 0 else "V1mid",
+                 "mount": name[-1].upper() if i else "", "model": name, "input_version": "V1.00",
+                 "pairing_plan": {"test_sha256": f"{i:064x}"}} for i, name in enumerate(ids)]
+        for name, case in zip(ids, offline_cases(rows), strict=True):
+            adb, tap = Mock(), Mock()
+            rehearse(adb, tap, case)
+            adb.assert_called_with("shell", "input", "text", name)
+            tap.assert_any_call({PACKAGE}, {case["label"].casefold()})
+
     @patch("check_android_updates.time.sleep")
     @patch("check_android_updates.wait_for_disposed_task")
     def test_only_clear_after_home_takes_focus_and_only_on_fresh_installs(self, disposed, delay):
@@ -65,14 +109,40 @@ class PublishedReplays(TestCase):
                     *([call("shell", "dumpsys", "activity", "activities"),
                        call("shell", "dumpsys", "window", "windows")] if fresh else [])])
 
+    def test_window_cleanup_requires_real_windows_and_rejects_lingering_owners(self):
+        home = app_window(title=HOME)
+        self.assertTrue(app_windows_gone(home))
+        self.assertTrue(app_windows_gone(home + app_window(title=PACKAGE + ".other/.MainActivity")))
+        for dump in ("", "Can't find service: window", home + app_window(),
+                     home + app_window(title="Splash Screen " + PACKAGE),
+                     home + f"  Destroy #0 Window{{afe u0 {MAIN} EXITING}}\n",
+                     home + "  Window #1 Window{abc u0 Dialog}:\n"
+                            f"    mOwnerUid=10124 showForAllUsers=false package={PACKAGE} appop=NONE\n"):
+            with self.subTest(dump=dump):
+                self.assertFalse(app_windows_gone(dump))
+
+    def test_cached_task_after_pm_clear_allows_one_cold_start_after_quiet_interval(self):
+        now = [0.0]
+        home = activities((HOME, "RESUMED"))
+        windows = (app_window(title=HOME) + "  SnapshotCache Task\n    Entry token=7\n"
+                   f"      topApp=ActivityRecord{{abc u0 {MAIN} t7}}\n")
+        adb = Mock(side_effect=["", "", HOME, "", home, "Success", *([home, windows, ""] * 6),
+                                "Starting", activities((MAIN, "RESUMED"), focus=MAIN), app_window()])
+        with patch("check_android_updates.time.monotonic", lambda: now[0]), \
+                patch("check_android_updates.time.sleep", lambda seconds: now.__setitem__(0, now[0]+seconds)):
+            self.assertEqual(launch(adb, fresh=True), 61.25)
+        self.assertEqual(now[0], 1.25)
+        self.assertEqual(adb.call_args_list.count(call("shell", "am", "start", "-n", MAIN)), 1)
+
     def test_wait_for_old_task_window_process_and_cleanup_quiet(self):
         now = [0.0]
         done = activities((HOME, "RESUMED"))
         old = activities((HOME, "RESUMED"), (MAIN, "STOPPED"))
         # One calm sample is not enough; each lingering Android component resets the quiet period.
-        observations = [(old, "", ""), (done, "", ""), (done, app_window(), ""),
-                        (done, "", ""), (done, "", "123"),
-                        *((done, "", ""),) * 6]
+        home = app_window(title=HOME)
+        observations = [(old, home, ""), (done, home, ""), (done, app_window(), ""),
+                        (done, home, ""), (done, home, "123"),
+                        *((done, home, ""),) * 6]
         adb = Mock(side_effect=[value for row in observations for value in row])
         with patch("check_android_updates.time.monotonic", lambda: now[0]), \
                 patch("check_android_updates.time.sleep", lambda seconds: now.__setitem__(0, now[0]+seconds)):
@@ -81,16 +151,23 @@ class PublishedReplays(TestCase):
         self.assertEqual(adb.call_count, 33)
 
     def test_cleanup_timeout_never_starts_new_process(self):
-        now = [0.0]
         done = activities((HOME, "RESUMED"))
         old = activities((HOME, "RESUMED"), (MAIN, "STOPPED"))
-        adb = Mock(side_effect=["", "", HOME, "", done, "Success",
-                                *([old, app_window(), "123"] * 40), "123", "", ""])
-        with patch("check_android_updates.time.monotonic", lambda: now[0]), \
-                patch("check_android_updates.time.sleep", lambda seconds: now.__setitem__(0, now[0]+seconds)):
-            with self.assertRaisesRegex(TimeoutError, "Old Android task did not"):
-                launch(adb, fresh=True)
-        self.assertNotIn(call("shell", "am", "start", "-n", MAIN), adb.call_args_list)
+        home = app_window(title=HOME)
+        for reason, sample in [
+            ("Old Android task", [old, home, ""]),
+            ("window cleanup", [done, app_window(), ""]),
+            ("window cleanup", [done, "", ""]),
+            ("process did not exit", [done, home, "123"]),
+        ]:
+            now = [0.0]
+            adb = Mock(side_effect=["", "", HOME, "", done, "Success", *(sample * 40), "123", "", ""])
+            with self.subTest(reason=reason), patch("check_android_updates.time.monotonic", lambda: now[0]), \
+                    patch("check_android_updates.time.sleep", lambda seconds: now.__setitem__(0, now[0]+seconds)):
+                with self.assertRaisesRegex(TimeoutError, reason):
+                    launch(adb, fresh=True)
+                self.assertEqual(now[0], 10)
+                self.assertNotIn(call("shell", "am", "start", "-n", MAIN), adb.call_args_list)
 
     @patch("check_android_updates.startup_diagnostics")
     @patch("check_android_updates.wait_for_disposed_task")
@@ -139,7 +216,7 @@ class PublishedReplays(TestCase):
 
     def test_android_rehearsal_accepts_current_and_published_pairing_controls(self):
         digest = "0123456789abcdef" * 4
-        case = {"family": "V1mid", "label": "V1mid · N 卡口 · V1.00", "custom": digest}
+        case = {"id": "v1midn", "family": "V1mid", "label": "V1mid · N 卡口 · V1.00", "custom": digest}
         variants = {"默认 key", "默认 key · d789", "设置完整固件的配对 key", "完整固件 · 默认 key"}
         for visible in variants:
             with self.subTest(visible=visible):
@@ -153,13 +230,13 @@ class PublishedReplays(TestCase):
                 tap = Mock(side_effect=tap_current_screen)
                 rehearse(adb, tap, case)
                 self.assertEqual(adb.call_args_list, [
-                    call("shell", "input", "text", "2867"), call("shell", "input", "text", "mid")])
+                    call("shell", "input", "text", "2867"), call("shell", "input", "text", "v1midn")])
                 self.assertEqual(tap.call_args_list, [
                     call({PACKAGE}, variants), call({PACKAGE}, set(), edit=True),
                     call({PACKAGE}, {"使用自定义"}), call({PACKAGE}, {"离线选择设备"}),
                     call({PACKAGE}, set(), edit=True), call({PACKAGE}, {"v1mid"}),
                     call({PACKAGE}, {case["label"].casefold()}),
-                    call({PACKAGE}, {"sha-256  " + digest[:15] + "…" + digest[-7:]}, read_only=True),
+                    call({PACKAGE}, {"sha-256  " + digest[:15] + "…" + digest[-7:]}, read_only=True, scroll=True),
                     call({PACKAGE}, {"模拟演练"}, scroll=True),
                     call({PACKAGE}, {"演练结束，未向硬件写入数据。"}, read_only=True),
                 ])

@@ -57,6 +57,26 @@ STARTUP = {
 }
 
 
+class ShoeLink(NamedTuple):
+    # First load after SPI ACK (also the C4 no-ACK target), firmware
+    # checksum query BL and target, D0 checksum seed (r8 == sp).
+    dispatch: int
+    load: str
+    query: int
+    checksum: int
+    d1: int
+    four_byte: int  # the other command of B1/B2 has three bytes
+
+
+LINKS = {
+    "v100c": ShoeLink(0x08019362, "2878b021", 0x08019246, 0x08018B74, 0x08018E8A, 0xB2),
+    "v100n": ShoeLink(0x08018970, "99f80000", 0x08018850, 0x08018228, 0x08018510, 0xB2),
+    "v100s": ShoeLink(0x080196C2, "98f80000", 0x08019598, 0x08018EAC, 0x080191BE, 0xB2),
+    "v100f": ShoeLink(0x08019580, "2878b021", 0x0801946A, 0x08018E50, 0x08019120, 0xB2),
+    "v100o": ShoeLink(0x08018A6A, "2878b021", 0x08018958, 0x08018354, 0x0801860A, 0xB1),
+}
+
+
 def patches(did, gr, extension):
     """Bind a single EXTI policy. A bare build never references an extension entry."""
     from .cm4_proii import t32_bl, t32_bw
@@ -96,25 +116,17 @@ def patches(did, gr, extension):
     head = route + 0x34
     yield head, t32_bl(head, board.head), t32_bl(head, labels["contact_local"]), "X-sync local head permission"
     if extension is None:
-        startup = STARTUP[did]
-        init = startup.shoe_init
-        # At boot and wake skip SPI3 multiplexing, initialization and the
-        # PA15 command strobe. Preserve GPIOB/EXTI12, idle GPIO levels and
-        # native initialization of unrelated settings after the IRQ setup.
-        # Keep the native r4 literal. The later GPIOB setup derives its
-        # PB12 mask from r4 >> 18, independent of the caller's registers.
-        yield init + 0xC, bytes.fromhex("4ff4e052"), t32_bw(init + 0xC, init + 0x38), "X-sync pin only"
-        yield init + 0xC8, bytes.fromhex("02220021"), t32_bw(init + 0xC8, init + 0xE4), "No digital strobe"
-        # A stale EXTI15 can only be acknowledged. An already pending SPI3
-        # interrupt drains DR and returns without storing or parsing a byte.
-        strobe = edge + (0x1C if did[-1] in "cn" else 0x1A)
-        ack = edge + (0x2C if did[-1] in "cn" else 0x3E)
-        yield strobe, bytes.fromhex("00bf00bf"), t32_bw(strobe, ack), "Acknowledge stale EXTI15"
-        yield startup.spi_irq + 0x22, bytes.fromhex("05494870"), bytes.fromhex("10bd00bf"), "Discard stale SPI3"
-        yield board.parser, bytes.fromhex("2de9f05f"), bytes.fromhex("704700bf"), "Ignore camera bytes"
-        # The unmodified ROM sends C5 even when every shoe image byte is
-        # erased. Return before that loop so there is no request or wait.
-        yield startup.shoe_update, bytes.fromhex("2de9f84f"), bytes.fromhex("00207047"), "No shoe transfer"
+        link = LINKS[did]
+        # Keep native SPI3, PA15 framing, D0 status and checked ACKs. Both
+        # the ACK tail and the C4 shortcut converge here, before wake,
+        # settings, radio or shot handling. Use the parser's own reset exit.
+        yield link.dispatch, bytes.fromhex(link.load), t32_bw(link.dispatch, layout.done), "Shoe ACK only"
+        yield link.query, t32_bl(link.query, link.checksum), t32_bw(link.query, layout.done), "Ignore shoe CF"
+        # Always take the vendor's erased-slot path, even on a reference
+        # carrier with a populated slot. This preserves the boot pulse and
+        # C5 01 sender with its bounded retries. No update negotiation.
+        skip = STARTUP[did].shoe_update + 0x3C
+        yield skip, bytes.fromhex("03d0"), bytes.fromhex("03e0"), "C5 only"
         signal = {"c": "6179", "n": "b179", "s": "b979", "f": "ba79", "o": "ba79"}[did[-1]]
         sample = route - (0x12 if did == "v100c" else 0x10)
         yield sample, bytes.fromhex(signal), bytes.fromhex("00bf"), "No camera state read"

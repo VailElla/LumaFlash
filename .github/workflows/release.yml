@@ -171,10 +171,12 @@ jobs:
         run: |
           if ! python3 tests/check_android_updates.py prepare "$RUNNER_TEMP/update-test" > "$RUNNER_TEMP/update-prepare.log" 2>&1; then
             echo "Android update fixture preparation failed" >&2
+            sed -nE '/^ANDROID_FAILURE [A-Za-z]+( [0-9]+)+$/p' "$RUNNER_TEMP/update-prepare.log" >&2
             exit 1
           fi
         working-directory: ${{ env.APP_TREE }}
       - name: Confirm the actual system update on a disposable Android 14 emulator
+        working-directory: ${{ env.APP_TREE }}
         timeout-minutes: 10
         shell: bash
         run: |
@@ -217,6 +219,7 @@ jobs:
             if [[ "$(adb -s emulator-5554 shell getprop sys.boot_completed | tr -d '\r')" = 1 ]]; then
               if ! python3 -u tests/check_android_updates.py install "$RUNNER_TEMP/update-test" > "$RUNNER_TEMP/update-install.log" 2>&1; then
                 echo "Android update or offline rehearsal failed" >&2
+                sed -nE '/^ANDROID_FAILURE [A-Za-z]+( [0-9]+)+$/p' "$RUNNER_TEMP/update-install.log" >&2
                 exit 1
               fi
               exit 0
@@ -247,7 +250,9 @@ jobs:
       cancel-in-progress: ${{ github.event_name == 'pull_request' }}
     # Never run untrusted fork code with the input reader or decryption key.
     if: >-
-      needs.scope.outputs.firmware != 'false' && !inputs.published_from &&
+      (needs.scope.outputs.firmware != 'false' ||
+       (github.event_name == 'pull_request' && needs.scope.outputs.apps == 'true')) &&
+      !inputs.published_from &&
       github.repository == 'VailElla/LumaFlash' &&
       (github.actor == github.repository_owner || github.actor == 'github-actions[bot]') &&
       (github.event_name != 'pull_request' ||
@@ -321,12 +326,14 @@ jobs:
         run: |
           LUMAFLASH_FULL_TREE="$RUNNER_TEMP/snapshot/full/tree" python studio/tests/test_guide.py GuideHttp.test_full_downloads_import_without_receipts
           node studio/tests/probe_fw_official.mjs
-      - name: Retain only verified firmware distributions for local signing
+      # The trusted rebuild above also supplies the PR packaging tests. Never
+      # reconstruct an obsolete source archive from a prior release for them.
+      - name: Share the verified distributions with this run's packaging jobs
         id: distributions
         if: >-
-          github.event_name == 'workflow_dispatch' &&
-          inputs.windows_asset && inputs.published_from == '' && github.ref == 'refs/heads/main' &&
-          github.repository == 'VailElla/LumaFlash' && github.actor == github.repository_owner
+          (github.event_name == 'pull_request' && needs.scope.outputs.apps == 'true') ||
+          (github.event_name == 'workflow_dispatch' && inputs.published_from == '' &&
+           github.ref == 'refs/heads/main' && github.actor == github.repository_owner)
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: LumaFlash-Firmware-${{ github.sha }}
@@ -334,7 +341,7 @@ jobs:
             ${{ runner.temp }}/snapshot/full
             ${{ runner.temp }}/snapshot/legacy
           if-no-files-found: error
-          retention-days: 7
+          retention-days: ${{ inputs.windows_asset && 7 || 1 }}
 
   handoff:
     needs: [rebuild, packaged, android]
