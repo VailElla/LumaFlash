@@ -12,6 +12,8 @@
 
 [工作流](../.github/workflows/release.yml)只读。PR 与推送不会创建发布。仓库所有者在最新受审 main 手动运行 **Unified release**，选中 `windows_asset`，留空所有 `published_*`。Linux 验证重建记录和模拟刷写，Windows 和 Android 使用同一快照打包。三项都成功后，`handoff` 将 Windows EXE、未签 APK、完整与差分目录及每个文件的 SHA-256 汇总为保留七天的交接包，绑定运行号、提交和版本。任何 Mac 构建、测试与签名均在本机执行。
 
+默认在临时 Android 14 模拟器上验证安装。经授权以本机模拟验收时，仓库所有者可在上述 main 交接中同时选中 `local_android_replay`。这只跳过托管模拟器步骤，保留 Android 构建、单元测试、离线库回放和新旧 APK 测试包验签。发布记录中应注明本机模拟范围。普通 PR 和已发布版本的回放不受影响。
+
 在本机用带完整标签的干净源码，激活 CPython 3.12 环境，准备 Node、JDK 17+、PyInstaller 6.x 和 Android SDK 的 `apksigner`。在仓库外创建全新 `WORK` 目录，设置 `RUN` 为上述运行号。下列命令只取回已成功的主线运行并在本地验收。
 
 ```sh
