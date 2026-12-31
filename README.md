@@ -10,11 +10,11 @@
 
 ## 下载安装
 
-- [Windows x64 · EXE](https://github.com/VailElla/LumaFlash/releases/download/release-2026.12.30.1/LumaFlash-2026.12.30.1-Windows-x64.exe)
-- [macOS（Apple 芯片）· DMG](https://github.com/VailElla/LumaFlash/releases/download/release-2026.12.30.1/LumaFlash-2026.12.30.1-macOS-arm64.dmg)
-- [Android 8.0 及以上 · APK](https://github.com/VailElla/LumaFlash/releases/download/release-2026.12.30.1/LumaFlash-2026.12.30.1-Android.apk)
+- [Windows x64 · EXE](https://github.com/VailElla/LumaFlash/releases/download/release-26.12.31/LumaFlash-26.12.31-Windows-x64.exe)
+- [macOS（Apple 芯片）· DMG](https://github.com/VailElla/LumaFlash/releases/download/release-26.12.31/LumaFlash-26.12.31-macOS-arm64.dmg)
+- [Android 8.0 及以上 · APK](https://github.com/VailElla/LumaFlash/releases/download/release-26.12.31/LumaFlash-26.12.31-Android.apk)
 
-[应用发布页 · SHA-256 校验值](https://github.com/VailElla/LumaFlash/releases/download/release-2026.12.30.1/SHA256SUMS) · [安装指南](docs/USAGE.zh-CN.md#install) · [应用更新](docs/APP_UPDATES.md)
+[应用发布页 · SHA-256 校验值](https://github.com/VailElla/LumaFlash/releases/download/release-26.12.31/SHA256SUMS) · [安装指南](docs/USAGE.zh-CN.md#install) · [应用更新](docs/APP_UPDATES.md)
 
 ## 刷写增强固件
 
@@ -28,7 +28,7 @@
 
 ## 固件下载与帮助
 
-[完整固件 ZIP · 兼容差分包](https://github.com/VailElla/LumaFlash/releases/tag/release-2026.12.30.1)
+[完整固件 ZIP · 兼容差分包](https://github.com/VailElla/LumaFlash/releases/tag/release-26.12.31)
 
 [逐型号指南](docs/MODEL-WORKFLOWS.md) · [功能与文档](docs/README.md) · [常见问题](docs/USAGE.zh-CN.md#help) · [AI 操作指南](AI-HELP.md) · [报告 Bug](https://github.com/VailElla/LumaFlash/issues/new)
 

@@ -1,6 +1,6 @@
 # 桌面刷写与手动选版
 
-[下载 macOS 和 Windows 刷写器](https://github.com/VailElla/LumaFlash/releases/tag/release-2026.12.30.1) · [查看使用步骤](../docs/USAGE.zh-CN.md)
+[下载 macOS 和 Windows 刷写器](https://github.com/VailElla/LumaFlash/releases/tag/release-26.12.31) · [查看使用步骤](../docs/USAGE.zh-CN.md)
 
 第一次使用请先看[下载安装和完整步骤](../docs/USAGE.zh-CN.md)。桌面端可制作或导入增强固件，再通过 USB 刷写。
 

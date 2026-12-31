@@ -2,7 +2,7 @@
 
 [下载安装](#install) · [刷写增强固件](#flash) · [已有文件或本机制作](#files) · [选择 KEY](#key) · [模拟验证](#practice) · [遇到问题](#help)
 
-LumaFlash 用于制作和刷写闪光灯、引闪器和接收器的增强固件。应用 26.12.30.1 内置同版离线固件库。安装后打开 **刷写固件**，选择机型和版本，再获取并校验固件。可直接导入匹配的完整固件，也可在电脑上制作。要验证分组和灯具设置，可打开 **模拟引闪**。
+LumaFlash 用于制作和刷写闪光灯、引闪器和接收器的增强固件。应用 26.12.31 内置同版离线固件库。安装后打开 **刷写固件**，选择机型和版本，再获取并校验固件。可直接导入匹配的完整固件，也可在电脑上制作。要验证分组和灯具设置，可打开 **模拟引闪**。
 
 | 操作 | 入口 |
 | --- | --- |
@@ -16,15 +16,15 @@ LumaFlash 用于制作和刷写闪光灯、引闪器和接收器的增强固件�
 
 新版本在[同一发布页](https://github.com/VailElla/LumaFlash/releases/latest)提供应用、完整固件、差分包和校验文件。如果旧版未提示更新，请从下表下载对应的新版应用，手动覆盖安装一次。
 
-1. 从下表下载适合自己系统的 **一个应用**。旧版用户可查看[更新说明](APP_UPDATES.md)。从 [GitHub 统一发布页](https://github.com/VailElla/LumaFlash/releases/tag/release-2026.12.30.1)进入时，展开 **Assets** 找对应后缀。第一次安装不需要下载源码、固件整包或应用更新包。
+1. 从下表下载适合自己系统的 **一个应用**。旧版用户可查看[更新说明](APP_UPDATES.md)。从 [GitHub 统一发布页](https://github.com/VailElla/LumaFlash/releases/tag/release-26.12.31)进入时，展开 **Assets** 找对应后缀。第一次安装不需要下载源码、固件整包或应用更新包。
 2. 在发布页的 `SHA256SUMS` 中找到同名文件。SHA-256 是文件的“指纹”，用系统或可信的文件校验工具计算下载文件的 SHA-256，对照全部 64 位字符，英文字母大小写不影响结果。不同就不要打开。
 3. 按下表安装。启动后应能找到 **刷写固件** 和 **模拟引闪** 两个入口。
 
 | 系统 | 怎么安装 |
 | --- | --- |
-| [macOS，Apple 芯片 · DMG](https://github.com/VailElla/LumaFlash/releases/download/release-2026.12.30.1/LumaFlash-2026.12.30.1-macOS-arm64.dmg) | 从苹果菜单的「关于本机」核对芯片。打开 DMG，将 LumaFlash 拖到「应用程序」，再从「应用程序」启动。应用有自己的窗口，无需另开浏览器 |
-| [Windows x64 · EXE](https://github.com/VailElla/LumaFlash/releases/download/release-2026.12.30.1/LumaFlash-2026.12.30.1-Windows-x64.exe) | 把 EXE 保存到容易找到的位置，双击运行。以后从同一位置打开 |
-| [Android 8.0 或更新 · APK](https://github.com/VailElla/LumaFlash/releases/download/release-2026.12.30.1/LumaFlash-2026.12.30.1-Android.apk) | 在手机上点下载好的签名 APK，按系统提示安装。实机刷写要用支持 USB Host 的手机，即手机能通过 OTG 转接头或数据线连接外设。导入文件和模拟测试无需 USB Host |
+| [macOS，Apple 芯片 · DMG](https://github.com/VailElla/LumaFlash/releases/download/release-26.12.31/LumaFlash-26.12.31-macOS-arm64.dmg) | 从苹果菜单的「关于本机」核对芯片。打开 DMG，将 LumaFlash 拖到「应用程序」，再从「应用程序」启动。应用有自己的窗口，无需另开浏览器 |
+| [Windows x64 · EXE](https://github.com/VailElla/LumaFlash/releases/download/release-26.12.31/LumaFlash-26.12.31-Windows-x64.exe) | 把 EXE 保存到容易找到的位置，双击运行。以后从同一位置打开 |
+| [Android 8.0 或更新 · APK](https://github.com/VailElla/LumaFlash/releases/download/release-26.12.31/LumaFlash-26.12.31-Android.apk) | 在手机上点下载好的签名 APK，按系统提示安装。实机刷写要用支持 USB Host 的手机，即手机能通过 OTG 转接头或数据线连接外设。导入文件和模拟测试无需 USB Host |
 
 电脑用户可在下载文件所在文件夹打开终端，按系统选用下面的命令。若浏览器改过文件名，请把命令里的文件名模式换成实际文件名。
 
@@ -84,7 +84,7 @@ KEY 是启用配对时主控和接收端要用的四位代码。它和频道、�
 
 ### 第 3 步　获取完整固件，再演练
 
-26.12.30.1 的[内置库](OFFLINE_LIBRARY.md)覆盖 127 个硬件目标。当前源码新增 V1mid C 和 O，共 129 个。使用成品时请先确认对应卡口已列在所选版本中。新客户端自动选择历史库中含联动的 X3 Pro 镜像，无需另备底包。
+26.12.31 的[内置库](OFFLINE_LIBRARY.md)覆盖 129 个硬件目标，其中 V1mid C 和 O 各有独立固件。使用成品时请先确认对应卡口已列在所选版本中。新客户端自动选择历史库中含联动的 X3 Pro 镜像，无需另备底包。
 
 | 平台 | 获取并检查 | 不接 USB 演练 |
 | --- | --- | --- |
@@ -117,9 +117,9 @@ KEY 是启用配对时主控和接收端要用的四位代码。它和频道、�
 
 **完整固件**包含设备要运行的完整程序。**差分包**只记录改了什么，必须配合指定的起始文件才能制作出完整固件。ZIP 是用来装文件的压缩包。不要直接写入 ZIP、清单或单个 `.lfp` 变更文件。
 
-- **想手动下载完整固件**　从统一发布页下载并解压[整包或分类 ZIP](https://github.com/VailElla/LumaFlash/releases/tag/release-2026.12.30.1)。按同目录 `info.json` 检查硬件版本、大小和 SHA-256，选一份对应的 `.bin`、`.dfu` 或 `.fri`。手动下载的历史版本以同目录的配对记录为准。自定义 KEY 会改动文件，修改后的指纹也会随之改变。电脑选 **已有完整固件 → 选择完整固件并校验**，Android 点 **导入本机文件**。手机还可从支持的 ZIP 中选一项，仔细核对包内路径。电脑向导只接受能核实来源和版本的文件。若提示无法确认，请回到完整下载，切勿强行选版。
+- **想手动下载完整固件**　从统一发布页下载并解压[整包或分类 ZIP](https://github.com/VailElla/LumaFlash/releases/tag/release-26.12.31)。按同目录 `info.json` 检查硬件版本、大小和 SHA-256，选一份对应的 `.bin`、`.dfu` 或 `.fri`。手动下载的历史版本以同目录的配对记录为准。自定义 KEY 会改动文件，修改后的指纹也会随之改变。电脑选 **已有完整固件 → 选择完整固件并校验**，Android 点 **导入本机文件**。手机还可从支持的 ZIP 中选一项，仔细核对包内路径。电脑向导只接受能核实来源和版本的文件。若提示无法确认，请回到完整下载，切勿强行选版。
 - **在电脑上制作**　选 **制作增强固件 → 本机制作 → 选择文件并制作固件**。只选你有权使用且与提示匹配的文件。没有此按钮的版本可改用完整下载。X3 Pro N 如需保留热靴，仍须用本机制作。本机程序内的改动可能和发布包不同。
-- **使用差分包**　电脑选 **制作增强固件 → 联网获取更新包** 或 **用随附更新包制作**，Android 选 **用随附更新包制作** 或通过 **导入本机文件** 选完整的[兼容差分 ZIP](https://github.com/VailElla/LumaFlash/releases/tag/release-2026.12.30.1)。按提示提供匹配文件。26.12.30.1 包的普通版 iT32 和五款 V100 要求指定的增强版作为起点。随附入口只在应用带有相应内容时显示。
+- **使用差分包**　电脑选 **制作增强固件 → 联网获取更新包** 或 **用随附更新包制作**，Android 选 **用随附更新包制作** 或通过 **导入本机文件** 选完整的[兼容差分 ZIP](https://github.com/VailElla/LumaFlash/releases/tag/release-26.12.31)。按提示提供匹配文件。26.12.31 包的普通版 iT32 和五款 V100 要求指定的增强版作为起点。随附入口只在应用带有相应内容时显示。
 
 文件校验通过后，回到第 3 步演练，再连接。命令行制作请查看[发布包说明](PUBLIC_RELEASE.md)。
 
