@@ -11,14 +11,14 @@ import struct
 TARGET = "v100"
 TITLE = "V100 单触点"
 MODELS = ("v100c", "v100n", "v100s", "v100f", "v100o")
-# Keep the last public pre-contact release usable as a recovery file after
+# Match release-2026.12.30.1 (d6dd053b) by full digest for recovery after
 # the bundled release record advances. Never identify a binary by its name.
 PREVIOUS = {
-    "v100c": "f138603c28126fb0537269529e6f1fce976ae881bc82d7d21e5e6360dcfaeeae",
-    "v100n": "858691a03476d60b2b643a0b84c56a8faada9139e493f2869e1a66431b27f4d1",
-    "v100s": "9f78720156e71a8145e7542dc70269b3f9f39bf2a6b9180aef0f5f586db80290",
-    "v100f": "206939f3f2cbbc889d98bbab9360996b7442580ef6f3c2837d4bcafaf670fb90",
-    "v100o": "72490c64438ea9d0fbdddf5338f2239d7ed77a5b1e390c7be471849459918328",
+    "v100c": "171fe2a1cbacadd8eefd033fb3ca9712e894587d3b672c7e37299bcb980cd6a4",
+    "v100n": "5fb959791ce8358c084d59f13f0ecf0691962cf5d9eee9e9a2afd4c61e4ffa73",
+    "v100s": "749e9ea396f52762a616fd135998b496ce94e0809704517ad39de8b65caa535f",
+    "v100f": "64762c10b746f06a71a64675a3b538a6959290cd93dfd2c433fb07b82354b897",
+    "v100o": "9375f57b436656259f1ad9c0bc6131a51abed75be983a970a1f0c1eab00a28b4",
 }
 WORDS = (0x55101A01, 0x55101A02, 0x55101A03, 0x55101A05, 0x55101A04)
 BASE = 0x08008000
